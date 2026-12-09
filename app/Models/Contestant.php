@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+class Contestant extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'division_id',
+        'contest_id',
+        'full_name',
+        'pen_name',
+        'gender',
+        'school',
+        'coach',
+        'school_paper_name',
+    ];
+
+    public function division(): BelongsTo
+    {
+        return $this->belongsTo(Division::class);
+    }
+
+    public function contest(): BelongsTo
+    {
+        return $this->belongsTo(Contest::class);
+    }
+
+    public function teamMembers(): HasMany
+    {
+        return $this->hasMany(TeamMember::class);
+    }
+
+    public function scores(): HasMany
+    {
+        return $this->hasMany(Score::class);
+    }
+
+    public function phaseResults(): HasMany
+    {
+        return $this->hasMany(PhaseResult::class);
+    }
+
+    public function timeRecord(): HasOne
+    {
+        return $this->hasOne(TimeRecord::class);
+    }
+
+    public function finalResult(): HasOne
+    {
+        return $this->hasOne(FinalResult::class);
+    }
+}

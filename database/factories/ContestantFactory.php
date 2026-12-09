@@ -1,0 +1,32 @@
+<?php
+
+namespace Database\Factories;
+
+use App\Models\Division;
+use App\Models\Contestant;
+use Illuminate\Database\Eloquent\Factories\Factory;
+
+/**
+ * @extends Factory<Contestant>
+ */
+class ContestantFactory extends Factory
+{
+    /**
+     * Define the model's default state.
+     *
+     * @return array<string, mixed>
+     */
+    public function definition(): array
+    {
+        return [
+            'division_id' => Division::factory(),
+            'contest_id' => Contest::factory(),
+            'full_name' => fake()->name(),
+            'pen_name' => fake()->unique()->bothify('PEN-#####'),
+            'gender' => null,
+            'school' => fake()->company(),
+            'coach' => fake()->name(),
+            'school_paper_name' => null,
+        ];
+    }
+}
