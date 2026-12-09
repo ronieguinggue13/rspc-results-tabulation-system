@@ -1,0 +1,159 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Contest;
+use App\Models\Contestant;
+use App\Models\ContestCategory;
+use App\Models\Division;
+use App\Models\Judge;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class ContestantRegistrationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_admin_registration_creates_blind_codes_for_each_individual_phase(): void
+    {
+        $contest = $this->createContest('individual');
+        $division = Division::factory()->create();
+
+        $response = $this->actingAs($this->admin())->post(
+            route('admin.registrations.store', $contest),
+            $this->validEntry($division)
+        );
+
+        $contestant = Contestant::query()->sole();
+
+        $response->assertRedirect(route('admin.registrations.show', $contest))
+            ->assertSessionHas('status', 'Registration saved. Blind code: '.$contestant->pen_name);
+        $this->assertSame(
+            $contestant->phaseCodes()->where('phase', 1)->value('code'),
+            $contestant->pen_name
+        );
+        $this->assertSame([1, 2, 3], $contestant->phaseCodes()->orderBy('phase')->pluck('phase')->all());
+    }
+
+    public function test_registration_rejects_a_second_individual_entry_from_the_same_division(): void
+    {
+        $contest = $this->createContest('individual');
+        $division = Division::factory()->create();
+        $this->actingAs($this->admin())
+            ->post(route('admin.registrations.store', $contest), $this->validEntry($division))
+            ->assertRedirect();
+
+        $this->from(route('admin.registrations.create', $contest))
+            ->post(route('admin.registrations.store', $contest), $this->validEntry($division, 'Another Journalist'))
+            ->assertSessionHasErrors('division_id');
+
+        $this->assertDatabaseCount('contestants', 1);
+        $this->assertDatabaseCount('phase_codes', 3);
+    }
+
+    public function test_school_paper_registration_allows_five_entries_per_division_and_rejects_a_sixth(): void
+    {
+        $contest = $this->createContest('school_paper');
+        $division = Division::factory()->create();
+        $admin = $this->admin();
+
+        for ($entryNumber = 1; $entryNumber <= 5; $entryNumber++) {
+            $this->actingAs($admin)
+                ->post(
+                    route('admin.registrations.store', $contest),
+                    $this->validEntry($division, 'Paper Entry '.$entryNumber, 'School Paper '.$entryNumber)
+                )
+                ->assertRedirect(route('admin.registrations.show', $contest));
+        }
+
+        $this->from(route('admin.registrations.create', $contest))
+            ->post(
+                route('admin.registrations.store', $contest),
+                $this->validEntry($division, 'Paper Entry 6', 'School Paper 6')
+            )
+            ->assertSessionHasErrors('division_id');
+
+        $this->assertDatabaseCount('contestants', 5);
+        $this->assertDatabaseCount('phase_codes', 5);
+    }
+
+    public function test_group_registration_saves_team_members_and_rejects_judges(): void
+    {
+        $contest = $this->createContest('group');
+        $division = Division::factory()->create();
+        $entry = $this->validEntry($division);
+        $entry['team_members'] = [
+            ['name' => 'Member One', 'role' => 'Anchor'],
+            ['name' => 'Member Two', 'role' => 'Reporter'],
+        ];
+
+        $this->actingAs($this->admin())
+            ->post(route('admin.registrations.store', $contest), $entry)
+            ->assertRedirect(route('admin.registrations.show', $contest));
+
+        $this->assertDatabaseCount('team_members', 2);
+        $this->assertDatabaseCount('phase_codes', 1);
+        $this->assertDatabaseHas('team_members', ['name' => 'Member One', 'role' => 'Anchor']);
+
+        $judgeUser = User::factory()->create();
+        $judgeUser->assignRole(Role::findOrCreate('judge', 'web'));
+        Judge::create(['user_id' => $judgeUser->id, 'name' => 'Judge User']);
+
+        $this->actingAs($judgeUser)
+            ->get(route('admin.registrations.index'))
+            ->assertForbidden();
+    }
+
+    public function test_locked_contests_reject_new_registrations(): void
+    {
+        $contest = $this->createContest('individual');
+        $contest->update(['status' => 'locked']);
+
+        $this->actingAs($this->admin())
+            ->post(
+                route('admin.registrations.store', $contest),
+                $this->validEntry(Division::factory()->create())
+            )
+            ->assertSessionHasErrors('contest');
+
+        $this->assertDatabaseCount('contestants', 0);
+        $this->assertDatabaseCount('phase_codes', 0);
+    }
+
+    private function createContest(string $type): Contest
+    {
+        $category = ContestCategory::factory()->create(['type' => $type]);
+
+        return Contest::factory()
+            ->for($category, 'category')
+            ->create([
+                'level' => 'Elementary',
+                'language' => 'English',
+            ]);
+    }
+
+    private function admin(): User
+    {
+        $user = User::factory()->create();
+        $user->assignRole(Role::findOrCreate('RTWG_admin', 'web'));
+
+        return $user;
+    }
+
+    private function validEntry(
+        Division $division,
+        string $fullName = 'Sample Contestant',
+        ?string $schoolPaperName = null
+    ): array {
+        return [
+            'division_id' => $division->id,
+            'full_name' => $fullName,
+            'gender' => 'Female',
+            'school' => 'Sample School',
+            'coach' => 'Sample Coach',
+            'school_paper_name' => $schoolPaperName,
+        ];
+    }
+}

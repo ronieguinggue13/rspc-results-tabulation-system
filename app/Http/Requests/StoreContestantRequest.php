@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Http\Requests;
+
+use App\Models\Contest;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreContestantRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->hasAnyRole(['super_admin', 'RTWG_admin']) ?? false;
+    }
+
+    public function rules(): array
+    {
+        /** @var Contest $contest */
+        $contest = $this->route('contest');
+        $contestType = $contest->category->type;
+        $divisionRules = ['required', 'integer', Rule::exists('divisions', 'id')];
+
+        if ($contestType !== 'school_paper') {
+            $divisionRules[] = Rule::unique('contestants', 'division_id')
+                ->where(fn ($query) => $query->where('contest_id', $contest->id));
+        }
+
+        return [
+            'division_id' => $divisionRules,
+            'full_name' => ['required', 'string', 'max:255'],
+            'gender' => ['nullable', 'string', 'max:30'],
+            'school' => ['required', 'string', 'max:255'],
+            'coach' => ['required', 'string', 'max:255'],
+            'school_paper_name' => $contestType === 'school_paper'
+                ? ['required', 'string', 'max:255']
+                : ['prohibited'],
+            'team_members' => $contestType === 'group'
+                ? ['required', 'array', 'min:1']
+                : ['prohibited'],
+            'team_members.*' => ['required', 'array:name,role'],
+            'team_members.*.name' => ['required', 'string', 'max:255'],
+            'team_members.*.role' => ['required', 'string', 'max:100'],
+        ];
+    }
+}

@@ -1,0 +1,114 @@
+<x-app-layout>
+    <x-slot name="header">
+        <h2 class="font-semibold text-xl text-gray-800 leading-tight">Register entry</h2>
+        <p class="mt-1 text-sm text-gray-600">
+            {{ $contest->category->name }} · {{ $contest->level }} / {{ $contest->language }}
+        </p>
+    </x-slot>
+
+    <div class="py-8">
+        <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+            @if ($errors->any())
+                <div class="mb-6 rounded-md bg-red-50 p-4 text-sm text-red-800" role="alert">
+                    <p class="font-medium">Please correct the following:</p>
+                    <ul class="mt-2 list-inside list-disc">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
+            <form method="POST" action="{{ route('admin.registrations.store', $contest) }}" class="space-y-6 rounded-lg bg-white p-6 shadow-sm">
+                @csrf
+
+                <div>
+                    <label for="division_id" class="block text-sm font-medium text-gray-700">Division</label>
+                    <select id="division_id" name="division_id" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        <option value="">Select a division</option>
+                        @foreach ($divisions as $division)
+                            <option value="{{ $division->id }}" @selected(old('division_id') == $division->id)>
+                                {{ $division->code }} — {{ $division->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div>
+                    <label for="full_name" class="block text-sm font-medium text-gray-700">
+                        {{ match ($contest->category->type) {
+                            'group' => 'Team entry name',
+                            'school_paper' => 'Entry name',
+                            default => 'Contestant name',
+                        } }}
+                    </label>
+                    <input id="full_name" name="full_name" value="{{ old('full_name') }}" required maxlength="255"
+                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                </div>
+
+                @if ($contest->category->type === 'school_paper')
+                    <div>
+                        <label for="school_paper_name" class="block text-sm font-medium text-gray-700">School paper name</label>
+                        <input id="school_paper_name" name="school_paper_name" value="{{ old('school_paper_name') }}" required maxlength="255"
+                               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    </div>
+                @endif
+
+                <div>
+                    <label for="gender" class="block text-sm font-medium text-gray-700">Gender</label>
+                    <input id="gender" name="gender" value="{{ old('gender') }}" maxlength="30"
+                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                </div>
+
+                <div>
+                    <label for="school" class="block text-sm font-medium text-gray-700">School</label>
+                    <input id="school" name="school" value="{{ old('school') }}" required maxlength="255"
+                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                </div>
+
+                <div>
+                    <label for="coach" class="block text-sm font-medium text-gray-700">Coach</label>
+                    <input id="coach" name="coach" value="{{ old('coach') }}" required maxlength="255"
+                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                </div>
+
+                @if ($contest->category->type === 'group')
+                    <section x-data="{ members: @js(old('team_members', [['name' => '', 'role' => '']])) }" class="space-y-4 border-t border-gray-200 pt-5">
+                        <div class="flex items-center justify-between gap-3">
+                            <div>
+                                <h3 class="text-sm font-medium text-gray-900">Team members</h3>
+                                <p class="text-xs text-gray-500">Add each member and their assigned team role.</p>
+                            </div>
+                            <button type="button" @click="members.push({ name: '', role: '' })"
+                                    class="text-sm font-medium text-indigo-700 hover:text-indigo-900">
+                                Add member
+                            </button>
+                        </div>
+
+                        <template x-for="(member, index) in members" :key="index">
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label :for="`member-name-${index}`" class="block text-xs font-medium text-gray-700">Member name</label>
+                                    <input :id="`member-name-${index}`" x-model="member.name" :name="`team_members[${index}][name]`" required maxlength="255"
+                                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                </div>
+                                <div>
+                                    <label :for="`member-role-${index}`" class="block text-xs font-medium text-gray-700">Team role</label>
+                                    <input :id="`member-role-${index}`" x-model="member.role" :name="`team_members[${index}][role]`" required maxlength="100"
+                                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                </div>
+                            </div>
+                        </template>
+                    </section>
+                @endif
+
+                <div class="flex items-center justify-between border-t border-gray-200 pt-5">
+                    <a href="{{ route('admin.registrations.show', $contest) }}" class="text-sm text-gray-600 hover:text-gray-900">Cancel</a>
+                    <button type="submit" class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
+                        Save registration
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</x-app-layout>
