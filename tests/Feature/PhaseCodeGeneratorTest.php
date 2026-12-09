@@ -6,6 +6,7 @@ use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
 use App\Models\Division;
+use App\Models\PhaseCode;
 use App\Services\Tabulation\PhaseCodeGenerator;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -34,10 +35,12 @@ class PhaseCodeGeneratorTest extends TestCase
         }
 
         $this->assertTrue($codes->every(
-            static fn ($phaseCode): bool => preg_match(
-                '/^P[1-3]-E\d{4,}-\d{4}$/D',
-                $phaseCode->code
-            ) === 1
+            static fn ($phaseCode): bool => $phaseCode->code === sprintf(
+                'P%d-E%04d-%04d',
+                $phaseCode->phase,
+                $contest->id,
+                $phaseCode->suffix
+            )
         ));
 
         $originalCodes = $codes->mapWithKeys(
@@ -69,14 +72,35 @@ class PhaseCodeGeneratorTest extends TestCase
         $this->assertSame([1], $codes->pluck('phase')->unique()->all());
     }
 
+    public function test_phase_code_factory_creates_a_well_formed_code(): void
+    {
+        $phaseCode = PhaseCode::factory()->create();
+
+        $this->assertSame(
+            sprintf('P1-E%04d-%04d', $phaseCode->contest_id, $phaseCode->suffix),
+            $phaseCode->code
+        );
+    }
+
     public function test_contests_with_more_than_sixty_entries_are_rejected(): void
     {
         $contest = $this->contest('school_paper');
-        $this->addContestants($contest, 61);
+        $this->addSchoolPaperEntries($contest, 61);
 
         $this->expectException(DomainException::class);
 
         app(PhaseCodeGenerator::class)->generateForContest($contest);
+    }
+
+    public function test_school_paper_contests_can_use_the_full_suffix_range(): void
+    {
+        $contest = $this->contest('school_paper');
+        $this->addSchoolPaperEntries($contest, 60);
+
+        $codes = app(PhaseCodeGenerator::class)->generateForContest($contest);
+
+        $this->assertCount(60, $codes);
+        $this->assertSame(range(1, 60), $codes->pluck('suffix')->sort()->values()->all());
     }
 
     private function contest(string $type): Contest
@@ -94,6 +118,18 @@ class PhaseCodeGeneratorTest extends TestCase
             Contestant::factory()->create([
                 'contest_id' => $contest->id,
                 'division_id' => $division->id,
+            ]);
+        }
+    }
+
+    private function addSchoolPaperEntries(Contest $contest, int $count): void
+    {
+        $divisions = Division::factory()->count(12)->create();
+
+        for ($index = 0; $index < $count; $index++) {
+            Contestant::factory()->create([
+                'contest_id' => $contest->id,
+                'division_id' => $divisions[$index % 12]->id,
             ]);
         }
     }

@@ -15,6 +15,7 @@ class FinalResult extends Model
         'contestant_id',
         'rank_sum',
         'final_rank',
+        'needs_committee_decision',
         'tiebreak_note',
         'is_disqualified',
         'dq_reason',
@@ -24,6 +25,7 @@ class FinalResult extends Model
     {
         return [
             'is_disqualified' => 'boolean',
+            'needs_committee_decision' => 'boolean',
         ];
     }
 
