@@ -2,6 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Models\Contest;
+use App\Models\Division;
 use App\Models\OverallPoint;
 use Illuminate\Database\Eloquent\Factories\Factory;
 

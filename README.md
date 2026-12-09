@@ -40,6 +40,8 @@ Steps 1–2 provide the Laravel/Breeze foundation, role-permission support, expo
 
 Local demo accounts are `admin@rspc.local` and `judge01@rspc.local` through `judge05@rspc.local`; all use the `RSPC_DEMO_PASSWORD` value. Replace the placeholder before using these accounts.
 
+Each entry receives a distinct blind code per contest and phase, such as `P1-E0001-0010`. The event segment uses the contest ID; individual contests receive codes for phases 1–3, while group and school-paper contests use phase 1. Suffixes are unique within each contest and phase and are randomly assigned from `0001`–`0060`.
+
 ## Open questions
 
 - `contest_categories.level_allowed` is stored as a nullable string because the required allowed values and representation were not specified.

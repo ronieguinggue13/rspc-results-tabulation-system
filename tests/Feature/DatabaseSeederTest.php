@@ -1,0 +1,69 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Contest;
+use App\Models\ContestCategory;
+use App\Models\Score;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class DatabaseSeederTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_conference_seeders_create_a_repeatable_catalog_and_demo_dataset(): void
+    {
+        $this->seed();
+        $this->seed();
+
+        $this->assertDatabaseCount('divisions', 12);
+        $this->assertDatabaseCount('contest_categories', 20);
+        $this->assertDatabaseCount('contests', 74);
+        $this->assertDatabaseCount('criteria', 65);
+        $this->assertDatabaseCount('users', 6);
+        $this->assertDatabaseCount('judges', 5);
+        $this->assertDatabaseCount('contestants', 888);
+        $this->assertDatabaseCount('contest_judge', 750);
+        $this->assertDatabaseCount('phase_codes', 1800);
+        $this->assertDatabaseCount('roles', 5);
+        $this->assertTrue(User::where('email', 'admin@rspc.local')->firstOrFail()->hasRole('super_admin'));
+        $this->assertSame(190, DB::table('contest_judge')->where('phase', 1)->count());
+        $this->assertSame(190, DB::table('contest_judge')->where('phase', 2)->count());
+        $this->assertSame(190, DB::table('contest_judge')->where('phase', 3)->count());
+        $this->assertSame(180, DB::table('contest_judge')->whereNull('phase')->count());
+        $this->assertSame(888, DB::table('phase_codes')->where('phase', 1)->count());
+        $this->assertSame(456, DB::table('phase_codes')->where('phase', 2)->count());
+        $this->assertSame(456, DB::table('phase_codes')->where('phase', 3)->count());
+
+        $contests = Contest::withCount('contestants')->get();
+        $this->assertTrue($contests->every(
+            static fn (Contest $contest): bool => $contest->contestants_count === 12
+        ));
+
+        $mobileContests = Contest::whereHas('category', fn ($query) => $query->where('name', 'Mobile Journalism'))
+            ->get();
+        $this->assertCount(2, $mobileContests);
+        $this->assertTrue($mobileContests->every(
+            static fn (Contest $contest): bool => $contest->level === 'Secondary'
+        ));
+
+        foreach (ContestCategory::with('criteria')->get() as $category) {
+            $this->assertEquals(
+                100.0,
+                round($category->criteria->sum('weight_percent'), 2),
+                "Criteria weights for {$category->name} should total 100%."
+            );
+        }
+    }
+
+    public function test_score_factory_builds_a_contestant_and_criterion_for_the_same_contest(): void
+    {
+        $score = Score::factory()->create();
+
+        $this->assertSame($score->contest_id, $score->contestant->contest_id);
+        $this->assertSame($score->contest_id, $score->criterion->contest_id);
+    }
+}

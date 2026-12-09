@@ -2,8 +2,9 @@
 
 namespace Database\Factories;
 
-use App\Models\Division;
+use App\Models\Contest;
 use App\Models\Contestant;
+use App\Models\Division;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**

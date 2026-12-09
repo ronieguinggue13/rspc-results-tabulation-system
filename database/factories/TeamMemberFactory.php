@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Contestant;
 use App\Models\TeamMember;
 use Illuminate\Database\Eloquent\Factories\Factory;
 

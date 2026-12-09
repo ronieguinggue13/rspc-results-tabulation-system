@@ -2,6 +2,9 @@
 
 namespace Database\Factories;
 
+use App\Models\Contestant;
+use App\Models\Criterion;
+use App\Models\Judge;
 use App\Models\Score;
 use Illuminate\Database\Eloquent\Factories\Factory;
 

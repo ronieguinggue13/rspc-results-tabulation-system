@@ -2,16 +2,51 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\Judge;
+use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 
 class DemoUsersSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        //
+        if (app()->isProduction()) {
+            $this->command?->warn('Demo user seeding is disabled in production.');
+
+            return;
+        }
+
+        $password = config('app.demo_password');
+
+        if (! is_string($password) || $password === '') {
+            throw new \LogicException('Set RSPC_DEMO_PASSWORD before seeding demo users.');
+        }
+
+        $admin = User::updateOrCreate(
+            ['email' => 'admin@rspc.local'],
+            [
+                'name' => 'RSPC Demo Admin',
+                'password' => Hash::make($password),
+            ]
+        );
+        $admin->syncRoles('super_admin');
+
+        foreach (range(1, 5) as $number) {
+            $name = sprintf('RSPC Demo Judge %02d', $number);
+            $user = User::updateOrCreate(
+                ['email' => sprintf('judge%02d@rspc.local', $number)],
+                [
+                    'name' => $name,
+                    'password' => Hash::make($password),
+                ]
+            );
+            $user->syncRoles('judge');
+
+            Judge::updateOrCreate(
+                ['user_id' => $user->id],
+                ['name' => $name]
+            );
+        }
     }
 }

@@ -2,8 +2,8 @@
 
 namespace Database\Factories;
 
-use App\Models\ContestCategory;
 use App\Models\Contest;
+use App\Models\ContestCategory;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
