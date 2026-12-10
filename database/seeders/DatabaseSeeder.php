@@ -13,7 +13,12 @@ class DatabaseSeeder extends Seeder
             ConferenceCatalogSeeder::class,
         ]);
 
-        if (app()->isProduction()) {
+        $seedDemoAccounts = filter_var(
+            env('RSPC_SEED_DEMO_ACCOUNTS', false),
+            FILTER_VALIDATE_BOOLEAN
+        );
+
+        if (app()->isProduction() && ! $seedDemoAccounts) {
             $this->command?->warn('Demo users and entries were skipped in production.');
 
             return;

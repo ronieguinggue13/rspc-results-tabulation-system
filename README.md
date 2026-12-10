@@ -34,6 +34,28 @@ A results management and tabulation application for the Regional Academic and Sk
    npm run dev
    ```
 
+## Railway deployment
+
+Railway can build this repository using the included `Dockerfile` and `railway.toml`. Add a MySQL database to the Railway project, create a web service, then provide these variables on the web service:
+
+- `APP_NAME=RSPC Results Tabulation System`
+- `APP_ENV=production`
+- `APP_KEY=<generated Laravel application key>`
+- `APP_DEBUG=false`
+- `APP_URL=<Railway public URL>`
+- `DB_CONNECTION=mysql`
+- `DB_HOST=${{MySQL.MYSQLHOST}}`
+- `DB_PORT=${{MySQL.MYSQLPORT}}`
+- `DB_DATABASE=${{MySQL.MYSQLDATABASE}}`
+- `DB_USERNAME=${{MySQL.MYSQLUSER}}`
+- `DB_PASSWORD=${{MySQL.MYSQLPASSWORD}}`
+- `SESSION_DRIVER=database`
+- `CACHE_STORE=database`
+- `QUEUE_CONNECTION=database`
+- `RSPC_DEMO_PASSWORD=<deploy-only password>`
+
+The container runs migrations and production-safe catalog seeding before starting the PHP server. Demo users are skipped when `APP_ENV=production`; set `RSPC_SEED_DEMO_ACCOUNTS=true` only if deployment demo accounts are explicitly requested.
+
 ## Current scope
 
 Steps 1–7 provide the Laravel/Breeze foundation, role-permission support, export dependencies, domain schema and Eloquent relationships, factories, conference catalog, local demo accounts and entries, persisted per-contest/per-phase blind codes, tabulation services, an operational dashboard, admin contestant registration, Enclosure 1A Excel import, and judge score-sheet entry. Demo accounts and entries are skipped in production.

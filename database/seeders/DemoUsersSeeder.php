@@ -11,7 +11,12 @@ class DemoUsersSeeder extends Seeder
 {
     public function run(): void
     {
-        if (app()->isProduction()) {
+        $seedDemoAccounts = filter_var(
+            env('RSPC_SEED_DEMO_ACCOUNTS', false),
+            FILTER_VALIDATE_BOOLEAN
+        );
+
+        if (app()->isProduction() && ! $seedDemoAccounts) {
             $this->command?->warn('Demo user seeding is disabled in production.');
 
             return;
