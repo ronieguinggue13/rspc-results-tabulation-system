@@ -20,6 +20,14 @@
                             {{ __('Score Sheets') }}
                         </x-nav-link>
                     @endrole
+                    @hasanyrole('super_admin|RTWG_admin')
+                        <x-nav-link :href="route('admin.tabulation.index')" :active="request()->routeIs('admin.tabulation.*')">
+                            {{ __('Tabulation') }}
+                        </x-nav-link>
+                        <x-nav-link :href="route('admin.reports.index')" :active="request()->routeIs('admin.reports.*')">
+                            {{ __('Reports') }}
+                        </x-nav-link>
+                    @endhasanyrole
                     @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin']))
                         <x-nav-link :href="route('admin.registrations.index')" :active="request()->routeIs('admin.registrations.*')">
                             {{ __('Registrations') }}

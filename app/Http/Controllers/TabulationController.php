@@ -1,0 +1,178 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\ChangeContestStatusRequest;
+use App\Http\Requests\UpdateTabulationTieRequest;
+use App\Jobs\RecomputeContestTabulation;
+use App\Models\Contest;
+use App\Models\FinalResult;
+use App\Models\JudgeScoreSheet;
+use App\Services\ContestStatusService;
+use App\Services\Tabulation\ContestTabulationService;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class TabulationController extends Controller
+{
+    public function index(): View
+    {
+        $contests = Contest::query()
+            ->withCount('contestants')
+            ->with(['category'])
+            ->orderBy('level')
+            ->orderBy('category_id')
+            ->paginate(20);
+
+        return view('admin.tabulation.index', ['contests' => $contests]);
+    }
+
+    public function show(Contest $contest): View
+    {
+        $criteria = $contest->criteria()->orderBy('sort')->get();
+
+        if ($criteria->isEmpty()) {
+            $criteria = $contest->category->criteria()->orderBy('sort')->get();
+        }
+
+        $contestants = $contest->contestants()
+            ->with(['division', 'phaseCodes'])
+            ->orderBy('id')
+            ->get();
+
+        $judges = $contest->judges()
+            ->orderBy('judges.name')
+            ->get();
+
+        $judgeAssignments = $contest->judges()
+            ->withPivot('phase')
+            ->get()
+            ->groupBy(fn ($judge): string => (string) $judge->pivot->phase);
+
+        $judgeColumns = [];
+
+        if ($contest->category->type === 'individual') {
+            foreach ([1, 2, 3] as $phase) {
+                foreach ($judgeAssignments->get((string) $phase, collect()) as $judge) {
+                    $judgeColumns[] = ['judge' => $judge, 'phase' => $phase];
+                }
+            }
+        } else {
+            foreach ($judges as $judge) {
+                $judgeColumns[] = ['judge' => $judge, 'phase' => null];
+            }
+        }
+
+        $scores = $contest->scores()
+            ->with(['criterion', 'judge'])
+            ->get()
+            ->keyBy(fn ($score): string => $score->contestant_id.'|'.$score->judge_id.'|'.($score->phase_key ?? 0).'|'.$score->criterion_id
+            );
+
+        $phaseResults = $contest->phaseResults()
+            ->get()
+            ->keyBy(fn ($result): string => $result->contestant_id.'|'.$result->phase);
+
+        $finalResults = $contest->finalResults()
+            ->get()
+            ->keyBy('contestant_id');
+
+        $submittedSheets = JudgeScoreSheet::query()
+            ->where('contest_id', $contest->id)
+            ->where('status', 'submitted')
+            ->get()
+            ->count();
+
+        return view('admin.tabulation.show', [
+            'contest' => $contest,
+            'criteria' => $criteria,
+            'contestants' => $contestants,
+            'judges' => $judges,
+            'judgeAssignments' => $judgeAssignments,
+            'judgeColumns' => $judgeColumns,
+            'scores' => $scores,
+            'phaseResults' => $phaseResults,
+            'finalResults' => $finalResults,
+            'submittedSheets' => $submittedSheets,
+        ]);
+    }
+
+    public function recompute(Contest $contest): RedirectResponse
+    {
+        RecomputeContestTabulation::dispatch($contest->id);
+
+        return back()->with('status', 'Contest tabulation recomputation has been queued.');
+    }
+
+    public function recomputeNow(
+        Contest $contest,
+        ContestTabulationService $tabulation
+    ): RedirectResponse {
+        try {
+            $tabulation->recompute($contest);
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors());
+        }
+
+        return back()->with('status', 'Contest tabulation recomputed.');
+    }
+
+    public function updateTie(
+        UpdateTabulationTieRequest $request,
+        Contest $contest
+    ): RedirectResponse {
+        $validated = $request->validated();
+
+        DB::transaction(function () use ($contest, $validated): void {
+            $rankValues = array_values($validated['ranks']);
+            sort($rankValues);
+
+            if ($rankValues !== array_values(array_unique($rankValues))
+                || $rankValues !== range(1, count($rankValues))) {
+                throw ValidationException::withMessages([
+                    'ranks' => 'Final ranks must be a complete set of unique positive ranks.',
+                ]);
+            }
+
+            foreach ($validated['ranks'] as $contestantId => $rank) {
+                $result = FinalResult::query()
+                    ->where('contest_id', $contest->id)
+                    ->where('contestant_id', $contestantId)
+                    ->first();
+
+                if (! $result || ! $result->needs_committee_decision) {
+                    continue;
+                }
+
+                $result->update([
+                    'final_rank' => (int) $rank,
+                    'tiebreak_note' => $validated['tiebreak_note'],
+                    'needs_committee_decision' => false,
+                ]);
+            }
+        });
+
+        return back()->with('status', 'Committee tie-break decision saved.');
+    }
+
+    public function changeStatus(
+        ChangeContestStatusRequest $request,
+        ContestStatusService $statusService,
+        Contest $contest
+    ): RedirectResponse {
+        try {
+            $statusService->change(
+                $contest,
+                $request->validated('action'),
+                (int) $request->user()->id,
+                (string) $request->ip()
+            );
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors());
+        }
+
+        return back()->with('status', 'Contest status updated.');
+    }
+}

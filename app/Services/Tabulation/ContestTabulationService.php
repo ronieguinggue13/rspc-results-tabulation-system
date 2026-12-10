@@ -1,0 +1,450 @@
+<?php
+
+namespace App\Services\Tabulation;
+
+use App\Models\AuditLog;
+use App\Models\Contest;
+use App\Models\FinalResult;
+use App\Models\JudgeScoreSheet;
+use App\Models\PhaseResult;
+use App\Models\Score;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class ContestTabulationService
+{
+    public function __construct(
+        private readonly PhaseRanker $phaseRanker,
+        private readonly RankSumCalculator $rankSumCalculator,
+        private readonly GroupRanker $groupRanker,
+    ) {}
+
+    public function recompute(Contest $contest): void
+    {
+        $criteria = $contest->criteria()->orderBy('sort')->get();
+
+        if ($criteria->isEmpty()) {
+            $criteria = $contest->category->criteria()->orderBy('sort')->get();
+        }
+
+        if ($criteria->isEmpty()) {
+            throw ValidationException::withMessages([
+                'criteria' => 'Configure at least one criterion before recomputing.',
+            ]);
+        }
+
+        $criterionRows = $criteria->map(static fn ($criterion): array => [
+            'id' => $criterion->id,
+            'weight_percent' => (float) $criterion->weight_percent,
+            'max_points' => (float) $criterion->max_points,
+            'name' => $criterion->name,
+        ])->all();
+
+        $contestantIds = $contest->contestants()->pluck('contestants.id')->all();
+
+        if ($contestantIds === []) {
+            throw ValidationException::withMessages([
+                'contestants' => 'Register at least one contestant before recomputing.',
+            ]);
+        }
+
+        $disqualifiedIds = FinalResult::query()
+            ->where('contest_id', $contest->id)
+            ->where('is_disqualified', true)
+            ->pluck('contestant_id')
+            ->all();
+
+        $zeroedCriteriaByContestant = $this->zeroedCriteriaByContestant($contest);
+
+        DB::transaction(function () use (
+            $contest,
+            $criterionRows,
+            $contestantIds,
+            $disqualifiedIds,
+            $zeroedCriteriaByContestant
+        ): void {
+            if ($contest->category->type === 'individual') {
+                $this->recomputeIndividual(
+                    $contest,
+                    $criterionRows,
+                    $contestantIds,
+                    $disqualifiedIds,
+                    $zeroedCriteriaByContestant
+                );
+            } elseif ($contest->category->type === 'group') {
+                $this->recomputeGroup(
+                    $contest,
+                    $criterionRows,
+                    $contestantIds,
+                    $disqualifiedIds,
+                    $zeroedCriteriaByContestant
+                );
+            } else {
+                $this->recomputeSchoolPaper(
+                    $contest,
+                    $criterionRows,
+                    $contestantIds,
+                    $disqualifiedIds,
+                    $zeroedCriteriaByContestant
+                );
+            }
+        });
+
+        AuditLog::create([
+            'user_id' => null,
+            'action' => 'recomputed_tabulation',
+            'model' => Contest::class,
+            'model_id' => (string) $contest->id,
+            'old' => null,
+            'new' => ['status' => 'recomputed'],
+            'ip' => null,
+        ]);
+    }
+
+    private function recomputeIndividual(
+        Contest $contest,
+        array $criterionRows,
+        array $contestantIds,
+        array $disqualifiedIds,
+        array $zeroedCriteriaByContestant
+    ): void {
+        $phaseRanksByContestant = [];
+
+        foreach ([1, 2, 3] as $phase) {
+            $judgeScores = $this->submittedJudgeScores($contest, $phase, $contestantIds);
+
+            $phaseResults = $this->phaseRanker->rank(
+                $phase,
+                $contestantIds,
+                $criterionRows,
+                $judgeScores,
+                $disqualifiedIds,
+                $zeroedCriteriaByContestant
+            );
+
+            foreach ($phaseResults as $result) {
+                $contestantId = (int) $result['contestant_id'];
+
+                PhaseResult::query()->updateOrCreate(
+                    [
+                        'contest_id' => $contest->id,
+                        'contestant_id' => $contestantId,
+                        'phase' => $phase,
+                    ],
+                    [
+                        'total_score' => $result['total_score'],
+                        'rank' => $result['rank'],
+                    ]
+                );
+
+                if (! $result['is_disqualified']) {
+                    $phaseRanksByContestant[$contestantId][$phase] = $result['rank'];
+                }
+            }
+        }
+
+        $calculated = $this->rankSumCalculator->calculate(
+            $phaseRanksByContestant,
+            $disqualifiedIds
+        );
+
+        $this->persistFinalResults($contest, $calculated);
+    }
+
+    private function recomputeGroup(
+        Contest $contest,
+        array $criterionRows,
+        array $contestantIds,
+        array $disqualifiedIds,
+        array $zeroedCriteriaByContestant
+    ): void {
+        $judgeRankings = [];
+        $judgeIdAssignments = $contest->judges()->whereNull('contest_judge.phase')->pluck('judges.id')->all();
+
+        if ($judgeIdAssignments === []) {
+            throw ValidationException::withMessages([
+                'judges' => 'Assign at least one judge before recomputing.',
+            ]);
+        }
+
+        foreach ($judgeIdAssignments as $judgeId) {
+            $judgeScores = $this->submittedJudgeScoresForJudge($contest, null, $judgeId, $contestantIds);
+            $judgeTotals = [];
+
+            foreach ($contestantIds as $contestantId) {
+                if (in_array($contestantId, $disqualifiedIds, true)) {
+                    continue;
+                }
+
+                $criterionScores = $judgeScores[(string) $contestantId] ?? null;
+
+                if ($criterionScores === null) {
+                    throw ValidationException::withMessages([
+                        'scores' => 'Every judge must submit every team score before recomputing.',
+                    ]);
+                }
+
+                $judgeTotals[$contestantId] = $this->weightedTotal(
+                    $criterionRows,
+                    $criterionScores,
+                    $zeroedCriteriaByContestant[$contestantId] ?? []
+                );
+            }
+
+            arsort($judgeTotals);
+            $previousScore = null;
+            $rank = 0;
+
+            foreach ($judgeTotals as $contestantId => $total) {
+                if ($previousScore === null || $total !== $previousScore) {
+                    $rank = count($judgeRankings[$judgeId] ?? []) + 1;
+                }
+
+                $judgeRankings[$judgeId][$contestantId] = $rank;
+                $previousScore = $total;
+            }
+        }
+
+        $ranked = $this->groupRanker->rank($judgeRankings, $disqualifiedIds);
+        $calculated = array_map(static fn (array $entry): array => [
+            'contestant_id' => $entry['contestant_id'],
+            'rank_sum' => $entry['rank_total'],
+            'final_rank' => $entry['rank'],
+            'needs_committee_decision' => false,
+            'is_disqualified' => $entry['is_disqualified'],
+        ], $ranked);
+
+        $this->persistFinalResults($contest, $calculated);
+    }
+
+    private function recomputeSchoolPaper(
+        Contest $contest,
+        array $criterionRows,
+        array $contestantIds,
+        array $disqualifiedIds,
+        array $zeroedCriteriaByContestant
+    ): void {
+        $judgeIds = $contest->judges()->whereNull('contest_judge.phase')->pluck('judges.id')->all();
+
+        if ($judgeIds === []) {
+            throw ValidationException::withMessages([
+                'judges' => 'Assign at least one judge before recomputing.',
+            ]);
+        }
+
+        $results = [];
+
+        foreach ($contestantIds as $contestantId) {
+            if (in_array($contestantId, $disqualifiedIds, true)) {
+                continue;
+            }
+
+            $totals = [];
+
+            foreach ($judgeIds as $judgeId) {
+                $scores = $this->submittedJudgeScoresForJudge($contest, null, $judgeId, [$contestantId]);
+                $criterionScores = $scores[(string) $contestantId] ?? null;
+
+                if ($criterionScores === null) {
+                    throw ValidationException::withMessages([
+                        'scores' => 'Every judge must submit every school-paper score before recomputing.',
+                    ]);
+                }
+
+                $totals[] = $this->weightedTotal(
+                    $criterionRows,
+                    $criterionScores,
+                    $zeroedCriteriaByContestant[$contestantId] ?? []
+                );
+            }
+
+            $results[] = [
+                'contestant_id' => $contestantId,
+                'total_score' => round(array_sum($totals) / count($totals), 2),
+            ];
+        }
+
+        usort($results, static fn (array $a, array $b): int => $b['total_score'] <=> $a['total_score']);
+
+        $previousScore = null;
+        $rank = 0;
+        $calculated = [];
+
+        foreach ($results as $index => $result) {
+            if ($index === 0 || $result['total_score'] !== $previousScore) {
+                $rank = $index + 1;
+            }
+
+            $calculated[] = [
+                'contestant_id' => $result['contestant_id'],
+                'rank_sum' => $result['total_score'],
+                'final_rank' => $rank <= 5 ? $rank : null,
+                'needs_committee_decision' => false,
+                'is_disqualified' => false,
+            ];
+            $previousScore = $result['total_score'];
+        }
+
+        foreach ($disqualifiedIds as $contestantId) {
+            $calculated[] = [
+                'contestant_id' => $contestantId,
+                'rank_sum' => null,
+                'final_rank' => null,
+                'needs_committee_decision' => false,
+                'is_disqualified' => true,
+            ];
+        }
+
+        $this->persistFinalResults($contest, $calculated);
+    }
+
+    private function submittedJudgeScores(
+        Contest $contest,
+        int $phase,
+        array $contestantIds
+    ): array {
+        $judgeIds = $contest->judges()
+            ->where('contest_judge.phase', $phase)
+            ->pluck('judges.id')
+            ->all();
+
+        if ($judgeIds === []) {
+            throw ValidationException::withMessages([
+                'judges' => "Assign at least one judge to phase {$phase}.",
+            ]);
+        }
+
+        $judgeScoresByContestant = array_fill_keys(
+            array_map('strval', $contestantIds),
+            []
+        );
+
+        foreach ($judgeIds as $judgeId) {
+            $judgeScores = $this->submittedJudgeScoresForJudge(
+                $contest,
+                $phase,
+                $judgeId,
+                $contestantIds
+            );
+
+            foreach ($contestantIds as $contestantId) {
+                $criterionScores = $judgeScores[(string) $contestantId] ?? null;
+
+                if ($criterionScores === null) {
+                    throw ValidationException::withMessages([
+                        'scores' => "Every judge must submit all contestant scores for phase {$phase}.",
+                    ]);
+                }
+
+                $judgeScoresByContestant[(string) $contestantId][] = $criterionScores;
+            }
+        }
+
+        return $judgeScoresByContestant;
+    }
+
+    private function submittedJudgeScoresForJudge(
+        Contest $contest,
+        ?int $phase,
+        int $judgeId,
+        array $contestantIds
+    ): array {
+        $sheet = JudgeScoreSheet::query()
+            ->where('contest_id', $contest->id)
+            ->where('judge_id', $judgeId)
+            ->where('phase_key', $phase ?? 0)
+            ->where('status', 'submitted')
+            ->first();
+
+        if (! $sheet) {
+            return [];
+        }
+
+        $scores = Score::query()
+            ->where('contest_id', $contest->id)
+            ->where('judge_id', $judgeId)
+            ->where('phase_key', $phase ?? 0)
+            ->whereIn('contestant_id', $contestantIds)
+            ->get();
+
+        $byContestant = [];
+
+        foreach ($scores as $score) {
+            $byContestant[(string) $score->contestant_id][$score->criterion_id] = (float) $score->raw_score;
+        }
+
+        return $byContestant;
+    }
+
+    private function weightedTotal(
+        array $criteria,
+        array $criterionScores,
+        array $zeroedCriterionIds
+    ): float {
+        $total = 0.0;
+        $zeroed = array_fill_keys(array_map('strval', $zeroedCriterionIds), true);
+
+        foreach ($criteria as $criterion) {
+            $criterionId = (string) $criterion['id'];
+
+            if (! isset($criterionScores[$criterion['id']]) || isset($zeroed[$criterionId])) {
+                continue;
+            }
+
+            $raw = (float) $criterionScores[$criterion['id']];
+            $total += ($raw / (float) $criterion['max_points']) * (float) $criterion['weight_percent'];
+        }
+
+        return round($total, 2);
+    }
+
+    private function zeroedCriteriaByContestant(Contest $contest): array
+    {
+        $zeroed = [];
+
+        foreach ($contest->finalResults()->get() as $result) {
+            if ($result->dq_reason === 'copyrighted_music_in_infomercial') {
+                foreach ($contest->criteria as $criterion) {
+                    if (str_starts_with(strtolower($criterion->name), 'infomercial')) {
+                        $zeroed[(string) $result->contestant_id][] = $criterion->id;
+                    }
+                }
+            }
+        }
+
+        return $zeroed;
+    }
+
+    private function persistFinalResults(Contest $contest, array $results): void
+    {
+        foreach ($results as $result) {
+            $existing = FinalResult::query()
+                ->where('contest_id', $contest->id)
+                ->where('contestant_id', $result['contestant_id'])
+                ->first();
+
+            FinalResult::query()->updateOrCreate(
+                [
+                    'contest_id' => $contest->id,
+                    'contestant_id' => $result['contestant_id'],
+                ],
+                [
+                    'rank_sum' => $result['rank_sum'],
+                    'final_rank' => $result['final_rank'],
+                    'needs_committee_decision' => $result['needs_committee_decision'],
+                    'tiebreak_note' => $existing?->tiebreak_note,
+                    'is_disqualified' => $result['is_disqualified'],
+                    'dq_reason' => $existing?->dq_reason,
+                ]
+            );
+        }
+
+        FinalResult::query()
+            ->where('contest_id', $contest->id)
+            ->whereNotIn(
+                'contestant_id',
+                array_column($results, 'contestant_id')
+            )
+            ->delete();
+    }
+}

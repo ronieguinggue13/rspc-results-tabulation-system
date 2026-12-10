@@ -1,0 +1,218 @@
+<x-app-layout>
+    <x-slot name="header">
+        <h2 class="font-semibold text-xl text-gray-800 leading-tight">
+            Tabulation · {{ $contest->category->name }}
+        </h2>
+    </x-slot>
+
+    <div class="py-8">
+        <div class="mx-auto max-w-full px-4 sm:px-6 lg:px-8">
+            @if (session('status'))
+                <div class="mb-4 rounded-md bg-green-50 p-4 text-sm text-green-800" role="status">
+                    {{ session('status') }}
+                </div>
+            @endif
+
+            @if ($errors->any())
+                <div class="mb-4 rounded-md bg-red-50 p-4 text-sm text-red-800">
+                    <ul class="list-disc pl-5">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
+            <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+                <p class="text-sm text-gray-600">
+                    {{ $contest->level }} / {{ $contest->language }} ·
+                    {{ $submittedSheets }} submitted judge sheet(s) · Status: <strong>{{ ucfirst($contest->status) }}</strong>
+                </p>
+                <div class="flex gap-3">
+                    <form method="POST" action="{{ route('admin.tabulation.recompute-now', $contest) }}">
+                        @csrf
+                        <button type="submit" class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700">
+                            Recompute now
+                        </button>
+                    </form>
+                    <form method="POST" action="{{ route('admin.tabulation.recompute', $contest) }}">
+                        @csrf
+                        <button type="submit" class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">
+                            Queue recompute
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="mb-6 rounded-lg bg-white p-4 shadow-sm">
+                <h3 class="text-sm font-semibold text-gray-900">Contest status</h3>
+                <div class="mt-3 flex flex-wrap gap-3">
+                    @if (in_array($contest->status, ['draft', 'ongoing'], true))
+                        <form method="POST" action="{{ route('admin.contest.status', $contest) }}">
+                            @csrf
+                            <input type="hidden" name="action" value="lock">
+                            <input type="hidden" name="confirmed" value="1">
+                            <button type="submit"
+                                    onclick="return confirm('Lock this contest? Judge and registration changes will be blocked.')"
+                                    class="rounded-md border border-red-700 px-4 py-2 text-sm font-medium text-red-700">
+                                Lock contest
+                            </button>
+                        </form>
+                    @endif
+                    @if (in_array($contest->status, ['locked', 'published'], true))
+                        <form method="POST" action="{{ route('admin.contest.status', $contest) }}">
+                            @csrf
+                            <input type="hidden" name="action" value="unlock">
+                            <input type="hidden" name="confirmed" value="1">
+                            <button type="submit"
+                                    onclick="return confirm('Unlock this contest? This will reopen editing.')"
+                                    class="rounded-md border border-amber-700 px-4 py-2 text-sm font-medium text-amber-700">
+                                Unlock contest
+                            </button>
+                        </form>
+                    @endif
+                    @if ($contest->status === 'locked')
+                        <form method="POST" action="{{ route('admin.contest.status', $contest) }}">
+                            @csrf
+                            <input type="hidden" name="action" value="publish">
+                            <input type="hidden" name="confirmed" value="1">
+                            <button type="submit"
+                                    onclick="return confirm('Publish this contest? Public results will become available.')"
+                                    class="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white">
+                                Publish contest
+                            </button>
+                        </form>
+                    @endif
+                </div>
+            </div>
+
+            <div class="mb-6 overflow-x-auto rounded-lg bg-white shadow-sm">
+                <table class="min-w-full divide-y divide-gray-200 text-sm">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-4 py-3 text-left font-medium text-gray-700">Entry</th>
+                            @foreach ($judgeColumns as $judgeColumn)
+                                @php
+                                    $judge = $judgeColumn['judge'];
+                                    $judgePhase = $judgeColumn['phase'];
+                                @endphp
+                                <th class="px-4 py-3 text-left font-medium text-gray-700">
+                                    {{ $judge->name }}
+                                    @if ($judgePhase !== null)
+                                        · P{{ $judgePhase }}
+                                    @endif
+                                </th>
+                            @endforeach
+                            @foreach ([1, 2, 3] as $phase)
+                                @if ($contest->category->type === 'individual')
+                                    <th class="px-4 py-3 text-right font-medium text-gray-700">P{{ $phase }} score</th>
+                                    <th class="px-4 py-3 text-right font-medium text-gray-700">P{{ $phase }} rank</th>
+                                @endif
+                            @endforeach
+                            <th class="px-4 py-3 text-right font-medium text-gray-700">Rank sum</th>
+                            <th class="px-4 py-3 text-right font-medium text-gray-700">Final rank</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100 bg-white">
+                        @foreach ($contestants as $contestant)
+                            @php
+                                $blindCode = $contest->category->type === 'individual'
+                                    ? ($contestant->phaseCodes->first()?->code ?? $contestant->pen_name)
+                                    : $contestant->pen_name;
+                                $final = $finalResults->get($contestant->id);
+                            @endphp
+                            <tr>
+                                <td class="whitespace-nowrap px-4 py-3 font-medium text-gray-900">
+                                    {{ $blindCode }}
+                                    @if ($final?->is_disqualified)
+                                        <span class="ml-2 text-xs font-semibold text-red-700">DQ</span>
+                                    @endif
+                                </td>
+                                @foreach ($judgeColumns as $judgeColumn)
+                                    @php
+                                        $judge = $judgeColumn['judge'];
+                                        $judgePhase = $judgeColumn['phase'];
+                                        $judgeTotal = null;
+                                        $criterionScores = [];
+                                        foreach ($criteria as $criterion) {
+                                            $score = $scores->get(
+                                                $contestant->id.'|'.$judge->id.'|'.($judgePhase ?? 0).'|'.$criterion->id
+                                            );
+                                            if ($score) {
+                                                $criterionScores[$criterion->id] = (float) $score->raw_score;
+                                            }
+                                        }
+                                        if (count($criterionScores) === $criteria->count()) {
+                                            $judgeTotal = 0;
+                                            foreach ($criteria as $criterion) {
+                                                $judgeTotal += ($criterionScores[$criterion->id] / (float) $criterion->max_points)
+                                                    * (float) $criterion->weight_percent;
+                                            }
+                                        }
+                                    @endphp
+                                    <td class="whitespace-nowrap px-4 py-3 text-right">
+                                        {{ $judgeTotal === null ? '—' : number_format($judgeTotal, 2) }}
+                                    </td>
+                                @endforeach
+                                @foreach ([1, 2, 3] as $phase)
+                                    @if ($contest->category->type === 'individual')
+                                        @php
+                                            $phaseResult = $phaseResults->get($contestant->id.'|'.$phase);
+                                        @endphp
+                                        <td class="whitespace-nowrap px-4 py-3 text-right">
+                                            {{ $phaseResult?->total_score !== null ? number_format((float) $phaseResult->total_score, 2) : '—' }}
+                                        </td>
+                                        <td class="whitespace-nowrap px-4 py-3 text-right">
+                                            {{ $phaseResult?->rank ?? '—' }}
+                                        </td>
+                                    @endif
+                                @endforeach
+                                <td class="whitespace-nowrap px-4 py-3 text-right">{{ $final?->rank_sum ?? '—' }}</td>
+                                <td class="whitespace-nowrap px-4 py-3 text-right">
+                                    {{ $final?->final_rank ?? '—' }}
+                                    @if ($final?->needs_committee_decision)
+                                        <span class="ml-1 text-xs font-semibold text-amber-700">Committee</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            @php
+                $tiedResults = $finalResults->filter(fn ($result): bool => $result->needs_committee_decision);
+            @endphp
+            @if ($tiedResults->isNotEmpty())
+                <form method="POST" action="{{ route('admin.tabulation.tie', $contest) }}"
+                      class="rounded-lg bg-white p-6 shadow-sm">
+                    @csrf
+                    <h3 class="font-semibold text-gray-900">Committee tie-break</h3>
+                    <p class="mt-1 text-sm text-gray-600">Assign one unique final rank to each tied entry.</p>
+                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                        @foreach ($tiedResults as $contestantId => $result)
+                            @php
+                                $contestant = $contestants->firstWhere('id', $contestantId);
+                            @endphp
+                            <label class="block text-sm text-gray-700">
+                                {{ $contestant?->pen_name ?? "Entry {$contestantId}" }}
+                                <input type="number" name="ranks[{{ $contestantId }}]"
+                                       value="{{ old("ranks.{$contestantId}", $result->final_rank) }}"
+                                       min="1" required
+                                       class="mt-1 block w-full rounded-md border-gray-300">
+                            </label>
+                        @endforeach
+                    </div>
+                    <label class="mt-4 block text-sm text-gray-700">
+                        Committee decision / tiebreak note
+                        <textarea name="tiebreak_note" rows="3" required
+                                  class="mt-1 block w-full rounded-md border-gray-300">{{ old('tiebreak_note', $tiedResults->first()->tiebreak_note) }}</textarea>
+                    </label>
+                    <button type="submit" class="mt-4 rounded-md bg-amber-700 px-4 py-2 text-sm font-medium text-white">
+                        Save committee decision
+                    </button>
+                </form>
+            @endif
+        </div>
+    </div>
+</x-app-layout>

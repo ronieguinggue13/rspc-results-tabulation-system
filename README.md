@@ -52,6 +52,14 @@ The Enclosure 1A importer expects a heading row with `Level`, `Category`, `Mediu
 
 Judge score sheets show only phase-specific or non-phased blind codes, never contestant identity fields. Raw scores are saved as drafts or submitted; submission locks the sheet, requires every contestant/criterion score, and rejects values outside the criterion maximum. Weighted totals are calculated in the browser from each criterion's weight and maximum. Draft, submission, and saved score changes are audit logged.
 
+Administrators can open a per-contest tabulation matrix showing judge totals, individual phase totals/ranks, rank sums, final ranks, and committee-tie flags. Recompute can run synchronously for verification or be dispatched through the configured database queue. Individual contests use the three-phase rank-sum services, group contests sum judge rankings, and school-paper contests average judge weighted totals and award ranks only to the top five. A committee tie override saves unique final ranks with a required decision note.
+
+Contest status controls require administrator confirmation. Locking closes judge editing and registration, unlock changes a locked contest back to ongoing or removes publication from a published contest, and publication is allowed only after locking. Every status change is written to the audit log.
+
+The reports section provides official contest PDF/Excel output, judge score-sheet PDF/Excel printouts with a signature line, division consolidation reports, overall division standings, and a winners/certificate list. Official individual/group reports show the top three; school-paper reports show the top five.
+
+Public `/results` pages expose only published contests. They show the top three individual/group or top five school-paper results and published-contest division standings without judge-level scores.
+
 ## Open questions
 
 - `contest_categories.level_allowed` is stored as a nullable string because the required allowed values and representation were not specified.

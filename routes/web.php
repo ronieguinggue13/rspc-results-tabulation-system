@@ -4,6 +4,9 @@ use App\Http\Controllers\ContestantRegistrationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\JudgeScoreSheetController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PublicResultsController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\TabulationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -13,6 +16,11 @@ Route::get('/', function () {
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
+
+Route::get('/results', [PublicResultsController::class, 'index'])
+    ->name('public.results.index');
+Route::get('/results/{contest}', [PublicResultsController::class, 'show'])
+    ->name('public.results.show');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -34,6 +42,40 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('registrations.create');
         Route::post('/contests/{contest}/registrations', [ContestantRegistrationController::class, 'store'])
             ->name('registrations.store');
+        Route::get('/tabulation', [TabulationController::class, 'index'])
+            ->name('tabulation.index');
+        Route::get('/contests/{contest}/tabulation', [TabulationController::class, 'show'])
+            ->name('tabulation.show');
+        Route::post('/contests/{contest}/tabulation/recompute', [TabulationController::class, 'recompute'])
+            ->name('tabulation.recompute');
+        Route::post('/contests/{contest}/tabulation/recompute-now', [TabulationController::class, 'recomputeNow'])
+            ->name('tabulation.recompute-now');
+        Route::post('/contests/{contest}/tabulation/tie', [TabulationController::class, 'updateTie'])
+            ->name('tabulation.tie');
+        Route::post('/contests/{contest}/status', [TabulationController::class, 'changeStatus'])
+            ->name('contest.status');
+        Route::get('/reports', [ReportController::class, 'index'])
+            ->name('reports.index');
+        Route::get('/contests/{contest}/reports/official.pdf', [ReportController::class, 'contestPdf'])
+            ->name('reports.contest.pdf');
+        Route::get('/contests/{contest}/reports/official.xlsx', [ReportController::class, 'contestExcel'])
+            ->name('reports.contest.xlsx');
+        Route::get('/contests/{contest}/judges/{judge}/sheets/{phase?}.pdf', [ReportController::class, 'judgeSheetPdf'])
+            ->name('reports.judge.pdf');
+        Route::get('/contests/{contest}/judges/{judge}/sheets/{phase?}.xlsx', [ReportController::class, 'judgeSheetExcel'])
+            ->name('reports.judge.xlsx');
+        Route::get('/divisions/{division}/reports/consolidated.pdf', [ReportController::class, 'divisionPdf'])
+            ->name('reports.division.pdf');
+        Route::get('/divisions/{division}/reports/consolidated.xlsx', [ReportController::class, 'divisionExcel'])
+            ->name('reports.division.xlsx');
+        Route::get('/reports/standings.pdf', [ReportController::class, 'standingsPdf'])
+            ->name('reports.standings.pdf');
+        Route::get('/reports/standings.xlsx', [ReportController::class, 'standingsExcel'])
+            ->name('reports.standings.xlsx');
+        Route::get('/reports/certificates.pdf', [ReportController::class, 'certificatesPdf'])
+            ->name('reports.certificates.pdf');
+        Route::get('/reports/certificates.xlsx', [ReportController::class, 'certificatesExcel'])
+            ->name('reports.certificates.xlsx');
     });
 
 Route::middleware(['auth', 'verified', 'role:judge'])
