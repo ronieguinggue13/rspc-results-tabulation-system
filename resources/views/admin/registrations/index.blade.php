@@ -11,7 +11,63 @@
                 </div>
             @endif
 
+            @if ($report = session('import_report'))
+                <section class="mb-6 space-y-4 rounded-lg bg-white p-6 shadow-sm" aria-label="Import report">
+                    <div>
+                        <h3 class="font-semibold text-gray-900">Import report</h3>
+                        <p class="mt-1 text-sm text-gray-600">
+                            {{ $report['imported'] }} imported · {{ $report['failed'] }} failed ·
+                            {{ $report['rows_processed'] }} non-empty rows processed
+                        </p>
+                    </div>
+
+                    @if ($report['errors'] !== [])
+                        <ul class="space-y-1 text-sm text-red-800">
+                            @foreach ($report['errors'] as $error)
+                                <li>Sheet {{ $error['sheet'] }}, row {{ $error['row'] ?? '—' }}: {{ $error['message'] }}</li>
+                            @endforeach
+                        </ul>
+                        @if ($report['failed'] > count($report['errors']))
+                            <p class="text-xs text-gray-500">Showing the first {{ count($report['errors']) }} row errors.</p>
+                        @endif
+                    @endif
+
+                    @if ($report['warnings'] !== [])
+                        <ul class="space-y-1 text-sm text-amber-800">
+                            @foreach ($report['warnings'] as $warning)
+                                <li>Sheet {{ $warning['sheet'] }}, row {{ $warning['row'] }}: {{ $warning['message'] }}</li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </section>
+            @endif
+
             <div class="overflow-hidden rounded-lg bg-white shadow-sm">
+                <div class="border-b border-gray-200 px-6 py-5">
+                    <h3 class="text-lg font-semibold text-gray-900">Import Enclosure 1A</h3>
+                    <p class="mt-1 text-sm text-gray-600">
+                        Workbook headings: Level, Category, Medium, Name, Gender, Coach, School, Division.
+                        Individual and group contests are supported; school-paper entries must be registered separately.
+                    </p>
+                    <p class="mt-1 text-xs text-amber-700">
+                        Group rows are imported as team entries without roster members; add rosters before tabulation.
+                    </p>
+                    <form method="POST" action="{{ route('admin.registrations.import') }}" enctype="multipart/form-data" class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+                        @csrf
+                        <div class="flex-1">
+                            <label for="import-file" class="block text-sm font-medium text-gray-700">Excel workbook (.xlsx or .xls)</label>
+                            <input id="import-file" type="file" name="file" accept=".xlsx,.xls" required
+                                   class="mt-1 block w-full text-sm text-gray-700 file:mr-4 file:rounded-md file:border-0 file:bg-gray-100 file:px-4 file:py-2 file:text-sm file:font-medium">
+                            @error('file')
+                                <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <button type="submit" class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
+                            Import workbook
+                        </button>
+                    </form>
+                </div>
+
                 <div class="border-b border-gray-200 px-6 py-4">
                     <h3 class="text-lg font-semibold text-gray-900">Select a contest</h3>
                 </div>

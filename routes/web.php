@@ -25,6 +25,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
     ->group(function () {
         Route::get('/registrations', [ContestantRegistrationController::class, 'index'])
             ->name('registrations.index');
+        Route::post('/registrations/import', [ContestantRegistrationController::class, 'import'])
+            ->name('registrations.import');
         Route::get('/contests/{contest}/registrations', [ContestantRegistrationController::class, 'show'])
             ->name('registrations.show');
         Route::get('/contests/{contest}/registrations/create', [ContestantRegistrationController::class, 'create'])

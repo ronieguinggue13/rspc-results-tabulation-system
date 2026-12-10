@@ -1,0 +1,282 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Contest;
+use App\Models\ContestCategory;
+use App\Models\Division;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Str;
+
+class Enclosure1AContestantImportService
+{
+    private const REQUIRED_HEADINGS = [
+        'level',
+        'category',
+        'medium',
+        'name',
+        'gender',
+        'coach',
+        'school',
+        'division',
+    ];
+
+    private const MAX_REPORT_DETAILS = 100;
+
+    public function __construct(private readonly ContestantRegistrationService $registrationService) {}
+
+    public function importRows(Collection $rows): array
+    {
+        $report = [
+            'rows_processed' => 0,
+            'imported' => 0,
+            'failed' => 0,
+            'errors' => [],
+            'warnings' => [],
+        ];
+
+        if ($rows->isEmpty()) {
+            $this->recordFailure($report, 1, 'The workbook contains no data rows.');
+
+            return $report;
+        }
+
+        $headings = $rows->first() instanceof Collection
+            ? $rows->first()->keys()->all()
+            : array_keys((array) $rows->first());
+        $missingHeadings = array_values(array_diff(self::REQUIRED_HEADINGS, $headings));
+
+        if ($missingHeadings !== []) {
+            $this->recordFailure(
+                $report,
+                1,
+                'Missing required headings: '.implode(', ', $missingHeadings).'.'
+            );
+
+            return $report;
+        }
+
+        $categoriesByName = $this->categoryLookup();
+        $divisionsByLabel = $this->divisionLookup();
+        $contestsByKey = $this->contestLookup();
+
+        foreach ($rows as $offset => $row) {
+            $row = $row instanceof Collection ? $row : collect((array) $row);
+
+            if ($this->isBlankRow($row)) {
+                continue;
+            }
+
+            $rowNumber = (int) $offset + 2;
+            $report['rows_processed']++;
+            $rowErrors = [];
+
+            $level = $this->normalizeLevel($this->cell($row, 'level'));
+            $language = $this->normalizeLanguage($this->cell($row, 'medium'));
+            $categoryName = $this->cell($row, 'category');
+            $divisionLabel = $this->cell($row, 'division');
+            $name = $this->cell($row, 'name');
+            $school = $this->cell($row, 'school');
+            $coach = $this->cell($row, 'coach');
+            $gender = $this->cell($row, 'gender');
+
+            foreach ([
+                'Level' => $this->cell($row, 'level'),
+                'Category' => $categoryName,
+                'Medium' => $this->cell($row, 'medium'),
+                'Name' => $name,
+                'Coach' => $coach,
+                'School' => $school,
+                'Division' => $divisionLabel,
+            ] as $field => $value) {
+                if ($value === '') {
+                    $rowErrors[] = "{$field} is required.";
+                }
+            }
+
+            if ($name !== '' && mb_strlen($name) > 255) {
+                $rowErrors[] = 'Name must not exceed 255 characters.';
+            }
+
+            if ($school !== '' && mb_strlen($school) > 255) {
+                $rowErrors[] = 'School must not exceed 255 characters.';
+            }
+
+            if ($coach !== '' && mb_strlen($coach) > 255) {
+                $rowErrors[] = 'Coach must not exceed 255 characters.';
+            }
+
+            if ($gender !== '' && mb_strlen($gender) > 30) {
+                $rowErrors[] = 'Gender must not exceed 30 characters.';
+            }
+
+            if ($level === null) {
+                $rowErrors[] = 'Level must be Elem/Elementary or Sec/Secondary.';
+            }
+
+            if ($language === null) {
+                $rowErrors[] = 'Medium must be English or Filipino.';
+            }
+
+            $categoryKey = $this->normalize($categoryName);
+            $category = $categoriesByName[$categoryKey] ?? null;
+
+            if ($category === null && $categoryName !== '') {
+                $rowErrors[] = 'Category is unknown or ambiguous.';
+            }
+
+            $divisionKey = $this->normalize($divisionLabel);
+            $division = $divisionsByLabel[$divisionKey] ?? null;
+
+            if ($division === null && $divisionLabel !== '') {
+                $rowErrors[] = 'Division is unknown or ambiguous; use its division code.';
+            }
+
+            $contest = null;
+
+            if ($category !== null && $category->type === 'school_paper') {
+                $rowErrors[] = 'School-paper entries are not supported by this Enclosure 1A import.';
+            } elseif ($category !== null && $level !== null && $language !== null) {
+                $contestKey = $category->id.'|'.$level.'|'.$language;
+                $contest = $contestsByKey[$contestKey] ?? null;
+
+                if ($contest === null) {
+                    $rowErrors[] = 'No contest is configured for this category, level, and medium.';
+                }
+            }
+
+            if ($rowErrors !== []) {
+                $this->recordFailure($report, $rowNumber, implode(' ', $rowErrors));
+
+                continue;
+            }
+
+            try {
+                $this->registrationService->register($contest, [
+                    'division_id' => $division->id,
+                    'full_name' => $name,
+                    'gender' => $gender === '' ? null : $gender,
+                    'school' => $school,
+                    'coach' => $coach,
+                    'school_paper_name' => null,
+                    'team_members' => [],
+                ]);
+                $report['imported']++;
+
+                if ($category->type === 'group') {
+                    $this->recordWarning(
+                        $report,
+                        $rowNumber,
+                        'Group entry imported without roster members; add its roster before tabulation.'
+                    );
+                }
+            } catch (ValidationException $exception) {
+                $messages = collect($exception->errors())->flatten()->all();
+                $this->recordFailure($report, $rowNumber, implode(' ', $messages));
+            }
+        }
+
+        return $report;
+    }
+
+    private function categoryLookup(): array
+    {
+        $lookup = [];
+
+        foreach (ContestCategory::query()->where('is_active', true)->get() as $category) {
+            $this->addLookup($lookup, $category->name, $category);
+        }
+
+        return $lookup;
+    }
+
+    private function divisionLookup(): array
+    {
+        $lookup = [];
+
+        foreach (Division::query()->get() as $division) {
+            $this->addLookup($lookup, $division->code, $division);
+            $this->addLookup($lookup, $division->name, $division);
+        }
+
+        return $lookup;
+    }
+
+    private function contestLookup(): array
+    {
+        $lookup = [];
+
+        foreach (Contest::query()->with('category')->get() as $contest) {
+            $lookup[$contest->category_id.'|'.$contest->level.'|'.$contest->language] = $contest;
+        }
+
+        return $lookup;
+    }
+
+    private function addLookup(array &$lookup, string $label, mixed $value): void
+    {
+        $key = $this->normalize($label);
+
+        if (array_key_exists($key, $lookup) && $lookup[$key] !== $value) {
+            $lookup[$key] = null;
+
+            return;
+        }
+
+        $lookup[$key] ??= $value;
+    }
+
+    private function normalizeLevel(string $value): ?string
+    {
+        return match ($this->normalize($value)) {
+            'elem', 'elementary' => 'Elementary',
+            'sec', 'secondary' => 'Secondary',
+            default => null,
+        };
+    }
+
+    private function normalizeLanguage(string $value): ?string
+    {
+        return match ($this->normalize($value)) {
+            'eng', 'english' => 'English',
+            'fil', 'filipino' => 'Filipino',
+            default => null,
+        };
+    }
+
+    private function normalize(string $value): string
+    {
+        return Str::lower(trim($value));
+    }
+
+    private function cell(Collection $row, string $heading): string
+    {
+        $value = $row->get($heading);
+
+        return is_scalar($value) ? trim((string) $value) : '';
+    }
+
+    private function isBlankRow(Collection $row): bool
+    {
+        return $row->every(
+            fn ($value): bool => $value === null || (is_string($value) && trim($value) === '')
+        );
+    }
+
+    private function recordFailure(array &$report, ?int $row, string $message): void
+    {
+        $report['failed']++;
+
+        if (count($report['errors']) < self::MAX_REPORT_DETAILS) {
+            $report['errors'][] = ['row' => $row, 'message' => $message];
+        }
+    }
+
+    private function recordWarning(array &$report, int $row, string $message): void
+    {
+        if (count($report['warnings']) < self::MAX_REPORT_DETAILS) {
+            $report['warnings'][] = ['row' => $row, 'message' => $message];
+        }
+    }
+}
