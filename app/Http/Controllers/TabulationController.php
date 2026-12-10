@@ -85,6 +85,10 @@ class TabulationController extends Controller
             ->get()
             ->count();
 
+        $timeRecords = $contest->timeRecords()
+            ->get()
+            ->keyBy('contestant_id');
+
         return view('admin.tabulation.show', [
             'contest' => $contest,
             'criteria' => $criteria,
@@ -96,6 +100,7 @@ class TabulationController extends Controller
             'phaseResults' => $phaseResults,
             'finalResults' => $finalResults,
             'submittedSheets' => $submittedSheets,
+            'timeRecords' => $timeRecords,
         ]);
     }
 

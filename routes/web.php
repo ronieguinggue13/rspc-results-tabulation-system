@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\ContestantPenaltyController;
 use App\Http\Controllers\ContestantRegistrationController;
+use App\Http\Controllers\CriterionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\JudgeScoreSheetController;
 use App\Http\Controllers\ProfileController;
@@ -54,6 +56,12 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('tabulation.tie');
         Route::post('/contests/{contest}/status', [TabulationController::class, 'changeStatus'])
             ->name('contest.status');
+        Route::get('/criteria', [CriterionController::class, 'index'])
+            ->name('criteria.index');
+        Route::post('/categories/{category}/criteria', [CriterionController::class, 'update'])
+            ->name('criteria.update');
+        Route::post('/contests/{contest}/contestants/{contestant}/penalty', [ContestantPenaltyController::class, 'update'])
+            ->name('contestants.penalty');
         Route::get('/reports', [ReportController::class, 'index'])
             ->name('reports.index');
         Route::get('/contests/{contest}/reports/official.pdf', [ReportController::class, 'contestPdf'])

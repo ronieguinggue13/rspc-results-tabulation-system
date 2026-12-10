@@ -27,6 +27,9 @@
                         <x-nav-link :href="route('admin.reports.index')" :active="request()->routeIs('admin.reports.*')">
                             {{ __('Reports') }}
                         </x-nav-link>
+                        <x-nav-link :href="route('admin.criteria.index')" :active="request()->routeIs('admin.criteria.*')">
+                            {{ __('Criteria') }}
+                        </x-nav-link>
                     @endhasanyrole
                     @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin']))
                         <x-nav-link :href="route('admin.registrations.index')" :active="request()->routeIs('admin.registrations.*')">

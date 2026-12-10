@@ -86,6 +86,60 @@
                 </div>
             </div>
 
+            @if ($contest->category->type === 'group')
+                <section class="mb-6 rounded-lg bg-white p-6 shadow-sm">
+                    <h3 class="font-semibold text-gray-900">Time records and disqualification</h3>
+                    <div class="mt-4 space-y-4">
+                        @foreach ($contestants as $contestant)
+                            @php
+                                $timeRecord = $timeRecords->get($contestant->id);
+                                $final = $finalResults->get($contestant->id);
+                            @endphp
+                            <form method="POST"
+                                  action="{{ route('admin.contestants.penalty', ['contest' => $contest, 'contestant' => $contestant]) }}"
+                                  class="grid gap-3 rounded-md border border-gray-200 p-4 sm:grid-cols-4">
+                                @csrf
+                                <div>
+                                    <p class="text-sm font-medium text-gray-900">{{ $contestant->pen_name }}</p>
+                                    @if ($timeRecord)
+                                        <p class="text-xs text-gray-500">Deduction: {{ $timeRecord->deduction_points }} points</p>
+                                    @endif
+                                </div>
+                                <label class="text-sm text-gray-700">
+                                    Seconds over/under
+                                    <input type="number" name="seconds_over_under"
+                                           value="{{ old('seconds_over_under', $timeRecord?->seconds_over_under ?? 0) }}"
+                                           min="-86400" max="86400"
+                                           class="mt-1 block w-full rounded-md border-gray-300">
+                                </label>
+                                <label class="text-sm text-gray-700">
+                                    Disqualification reason
+                                    <select name="dq_reason" class="mt-1 block w-full rounded-md border-gray-300">
+                                        <option value="">None</option>
+                                        <option value="plagiarism" @selected($final?->dq_reason === 'plagiarism')>Plagiarism</option>
+                                        <option value="late_laptop_submission" @selected($final?->dq_reason === 'late_laptop_submission')>Late laptop submission</option>
+                                        <option value="unauthorized_equipment" @selected($final?->dq_reason === 'unauthorized_equipment')>Unauthorized equipment</option>
+                                        <option value="identifying_marks" @selected($final?->dq_reason === 'identifying_marks')>Identifying marks</option>
+                                        <option value="copyrighted_music_in_infomercial" @selected($final?->dq_reason === 'copyrighted_music_in_infomercial')>Copyrighted music in infomercial</option>
+                                    </select>
+                                </label>
+                                <div class="flex items-end">
+                                    <label class="mb-2 flex items-center gap-2 text-sm text-gray-700">
+                                        <input type="checkbox" name="is_disqualified" value="1"
+                                               @checked($final?->is_disqualified)
+                                               class="rounded border-gray-300">
+                                        Disqualified
+                                    </label>
+                                </div>
+                                <button type="submit" class="sm:col-span-4 justify-self-end rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700">
+                                    Save penalty
+                                </button>
+                            </form>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+
             <div class="mb-6 overflow-x-auto rounded-lg bg-white shadow-sm">
                 <table class="min-w-full divide-y divide-gray-200 text-sm">
                     <thead class="bg-gray-50">

@@ -60,6 +60,8 @@ The reports section provides official contest PDF/Excel output, judge score-shee
 
 Public `/results` pages expose only published contests. They show the top three individual/group or top five school-paper results and published-contest division standings without judge-level scores.
 
+Administrators can edit category criterion names, groups, weights, maximum points, and sorting. Criterion weight sets must total exactly 100%. Tabulator/admin controls save over/undertime and disqualification penalties for group entries; DQ reasons and time deductions are audit logged.
+
 ## Open questions
 
 - `contest_categories.level_allowed` is stored as a nullable string because the required allowed values and representation were not specified.
