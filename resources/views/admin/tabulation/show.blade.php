@@ -86,6 +86,47 @@
                 </div>
             </div>
 
+            @if ($contest->category->type === 'school_paper')
+                <section class="mb-6 rounded-lg bg-white p-6 shadow-sm">
+                    <h3 class="font-semibold text-gray-900">Plagiarism offenses</h3>
+                    <p class="mt-1 text-sm text-gray-600">
+                        1st offense disqualifies; 2nd offense notifies SDS; 3rd offense applies a 3-year ban.
+                    </p>
+                    <div class="mt-4 space-y-3">
+                        @foreach ($contestants as $contestant)
+                            @php
+                                $offenses = $contestant->schoolPaperOffenses()->latest('offense_count')->get();
+                            @endphp
+                            <div class="flex flex-col gap-3 rounded-md border border-gray-200 p-4 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    <p class="font-medium text-gray-900">{{ $contestant->pen_name }}</p>
+                                    <p class="text-sm text-gray-600">
+                                        {{ $offenses->count() }} offense(s)
+                                        @if ($offenses->isNotEmpty())
+                                            · Latest: {{ str_replace('_', ' ', $offenses->first()->action) }}
+                                        @endif
+                                    </p>
+                                </div>
+                                <form method="POST" action="{{ route('admin.contestants.school-paper-offense', $contestant) }}"
+                                      class="flex items-end gap-3">
+                                    @csrf
+                                    <label class="text-sm text-gray-700">
+                                        Note
+                                        <input type="text" name="note" maxlength="2000"
+                                               class="mt-1 block rounded-md border-gray-300">
+                                    </label>
+                                    <button type="submit"
+                                            onclick="return confirm('Record the next plagiarism offense for this school-paper entry?')"
+                                            class="rounded-md border border-red-700 px-4 py-2 text-sm font-medium text-red-700">
+                                        Record offense
+                                    </button>
+                                </form>
+                            </div>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+
             @if ($contest->category->type === 'group')
                 <section class="mb-6 rounded-lg bg-white p-6 shadow-sm">
                     <h3 class="font-semibold text-gray-900">Time records and disqualification</h3>

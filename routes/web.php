@@ -9,6 +9,7 @@ use App\Http\Controllers\JudgeScoreSheetController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicResultsController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SchoolPaperOffenseController;
 use App\Http\Controllers\TabulationController;
 use Illuminate\Support\Facades\Route;
 
@@ -67,6 +68,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('settings.placement-points');
         Route::post('/contests/{contest}/contestants/{contestant}/penalty', [ContestantPenaltyController::class, 'update'])
             ->name('contestants.penalty');
+        Route::post('/contestants/{contestant}/school-paper-offenses', [SchoolPaperOffenseController::class, 'store'])
+            ->name('contestants.school-paper-offense');
         Route::get('/reports', [ReportController::class, 'index'])
             ->name('reports.index');
         Route::get('/contests/{contest}/reports/official.pdf', [ReportController::class, 'contestPdf'])

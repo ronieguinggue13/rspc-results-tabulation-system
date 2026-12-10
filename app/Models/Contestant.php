@@ -62,4 +62,9 @@ class Contestant extends Model
     {
         return $this->hasOne(FinalResult::class);
     }
+
+    public function schoolPaperOffenses(): HasMany
+    {
+        return $this->hasMany(SchoolPaperOffense::class);
+    }
 }
