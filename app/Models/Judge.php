@@ -33,4 +33,9 @@ class Judge extends Model
     {
         return $this->hasMany(Score::class);
     }
+
+    public function scoreSheets(): HasMany
+    {
+        return $this->hasMany(JudgeScoreSheet::class);
+    }
 }

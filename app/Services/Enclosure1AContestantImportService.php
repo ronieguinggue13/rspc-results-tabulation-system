@@ -6,8 +6,8 @@ use App\Models\Contest;
 use App\Models\ContestCategory;
 use App\Models\Division;
 use Illuminate\Support\Collection;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class Enclosure1AContestantImportService
 {

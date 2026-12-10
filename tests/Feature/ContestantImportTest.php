@@ -27,23 +27,27 @@ class ContestantImportTest extends TestCase
         $this->createContest('Radio Script Writing & Broadcasting', 'group', 'Secondary', 'Filipino');
         $this->createContest('News', 'school_paper', 'Elementary', 'English');
 
-        $response = $this->actingAs($this->admin())->post(
-            route('admin.registrations.import'),
-            ['file' => $this->workbook([
-                ['Elem', 'News Writing', 'Eng', 'Reporter One', 'Female', 'Coach One', 'School One', 'ADN'],
-                ['Sec', 'Radio Script Writing & Broadcasting', 'Fil', 'Radio Team', '', 'Coach Two', 'School Two', 'Agusan del Norte'],
-                ['Elem', 'News', 'Eng', 'School Paper Title', '', 'Coach Three', 'School Three', 'ADN'],
-            ])]
-        );
+        $response = $this->actingAs($this->admin())
+            ->followingRedirects()
+            ->post(
+                route('admin.registrations.import'),
+                ['file' => $this->workbook([
+                    ['Elem', 'News Writing', 'Eng', 'Reporter One', 'Female', 'Coach One', 'School One', 'ADN'],
+                    ['Sec', 'Radio Script Writing & Broadcasting', 'Fil', 'Radio Team', '', 'Coach Two', 'School Two', 'Agusan del Norte'],
+                    ['Elem', 'News', 'Eng', 'School Paper Title', '', 'Coach Three', 'School Three', 'ADN'],
+                    ['Elem', 'News Writing', 'Eng', 'Duplicate Reporter', '', 'Coach Four', 'School Four', 'ADN'],
+                ])]
+            );
 
-        $report = session('import_report');
-
-        $response->assertRedirect(route('admin.registrations.index'));
-        $this->assertSame(3, $report['rows_processed']);
-        $this->assertSame(2, $report['imported']);
-        $this->assertSame(1, $report['failed']);
-        $this->assertSame(4, $report['errors'][0]['row']);
-        $this->assertSame(3, $report['warnings'][0]['row']);
+        $response->assertOk()
+            ->assertSee('Import report')
+            ->assertSee('2 imported')
+            ->assertSee('2 failed')
+            ->assertSee('4 non-empty rows processed')
+            ->assertSee('row 4')
+            ->assertSee('row 5')
+            ->assertSee('row 3')
+            ->assertSee('roster members');
         $this->assertDatabaseCount('contestants', 2);
         $this->assertDatabaseCount('team_members', 0);
         $this->assertSame(4, PhaseCode::query()->count());
@@ -104,7 +108,8 @@ class ContestantImportTest extends TestCase
         'Coach',
         'School',
         'Division',
-    ]): File {
+    ]): File
+    {
         $export = new class($rows, $headings) implements FromArray, WithHeadings
         {
             public function __construct(

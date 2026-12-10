@@ -15,6 +15,11 @@
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
                     </x-nav-link>
+                    @role('judge')
+                        <x-nav-link :href="route('judge.score-sheets.index')" :active="request()->routeIs('judge.score-sheets.*')">
+                            {{ __('Score Sheets') }}
+                        </x-nav-link>
+                    @endrole
                     @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin']))
                         <x-nav-link :href="route('admin.registrations.index')" :active="request()->routeIs('admin.registrations.*')">
                             {{ __('Registrations') }}

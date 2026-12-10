@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ContestantRegistrationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\JudgeScoreSheetController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -33,6 +34,20 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('registrations.create');
         Route::post('/contests/{contest}/registrations', [ContestantRegistrationController::class, 'store'])
             ->name('registrations.store');
+    });
+
+Route::middleware(['auth', 'verified', 'role:judge'])
+    ->prefix('judge')
+    ->name('judge.')
+    ->group(function () {
+        Route::get('/score-sheets', [JudgeScoreSheetController::class, 'index'])
+            ->name('score-sheets.index');
+        Route::get('/contests/{contest}/phases/{phase?}', [JudgeScoreSheetController::class, 'edit'])
+            ->whereNumber('phase')
+            ->name('score-sheets.edit');
+        Route::post('/contests/{contest}/phases/{phase?}', [JudgeScoreSheetController::class, 'update'])
+            ->whereNumber('phase')
+            ->name('score-sheets.update');
     });
 
 require __DIR__.'/auth.php';
