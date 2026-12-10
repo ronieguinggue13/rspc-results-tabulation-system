@@ -4,11 +4,15 @@ namespace App\Services\Reports;
 
 use App\Models\Contest;
 use App\Models\Division;
+use App\Services\PlacementPointsService;
 use App\Services\Tabulation\OverallStandingsService;
 
 class ReportDataService
 {
-    public function __construct(private readonly OverallStandingsService $standingsService) {}
+    public function __construct(
+        private readonly OverallStandingsService $standingsService,
+        private readonly PlacementPointsService $placementPoints
+    ) {}
 
     public function officialResults(Contest $contest): array
     {
@@ -48,7 +52,10 @@ class ReportDataService
             }
         }
 
-        return $this->standingsService->calculate($contestResults);
+        return $this->standingsService->calculate(
+            $contestResults,
+            $this->placementPoints->getPointsMap()
+        );
     }
 
     public function divisionResults(Division $division): array

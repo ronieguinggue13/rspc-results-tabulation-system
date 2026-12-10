@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminSettingController;
 use App\Http\Controllers\ContestantPenaltyController;
 use App\Http\Controllers\ContestantRegistrationController;
 use App\Http\Controllers\CriterionController;
@@ -60,6 +61,10 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('criteria.index');
         Route::post('/categories/{category}/criteria', [CriterionController::class, 'update'])
             ->name('criteria.update');
+        Route::get('/settings', [AdminSettingController::class, 'index'])
+            ->name('settings.index');
+        Route::post('/settings/placement-points', [AdminSettingController::class, 'updatePlacementPoints'])
+            ->name('settings.placement-points');
         Route::post('/contests/{contest}/contestants/{contestant}/penalty', [ContestantPenaltyController::class, 'update'])
             ->name('contestants.penalty');
         Route::get('/reports', [ReportController::class, 'index'])
