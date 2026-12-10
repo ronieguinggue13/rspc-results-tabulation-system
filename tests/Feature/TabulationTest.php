@@ -47,6 +47,12 @@ class TabulationTest extends TestCase
             'rank_sum' => 3,
             'final_rank' => 1,
         ]);
+        $this->assertDatabaseHas('overall_points', [
+            'division_id' => $fixture['contestant_a']->division_id,
+            'contest_id' => $fixture['contest']->id,
+            'rank' => 1,
+            'points_awarded' => 10,
+        ]);
     }
 
     private function createIndividualFixture(): array

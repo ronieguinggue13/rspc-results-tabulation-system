@@ -42,7 +42,7 @@ Local demo accounts are `admin@rspc.local` and `judge01@rspc.local` through `jud
 
 Each entry receives a distinct blind code per contest and phase, such as `P1-E0001-0010`. The event segment uses the contest ID; individual contests receive codes for phases 1–3, while group and school-paper contests use phase 1. Suffixes are unique within each contest and phase and are randomly assigned from `0001`–`0060`.
 
-The tabulation services validate weighted criterion sets, average weighted scores across judges for phase ranks, calculate individual three-phase rank sums and tie-breaks, sum group judge ranks, resolve disqualifications, compute time deductions, and build division standings. Unresolved individual ties are flagged for committee decisions. Placement points are configured in `config/tabulation.php` (default 10/7/5). Time deduction results identify whether the deduction applies to the time criterion or overall score; persistence and score-entry workflows will be added in later steps.
+The tabulation services validate weighted criterion sets, average weighted scores across judges for phase ranks, calculate individual three-phase rank sums and tie-breaks, sum group judge ranks, resolve disqualifications, compute time deductions, and build division standings. Unresolved individual ties are flagged for committee decisions. Placement points are persisted in app settings (default 10/7/5). Time deduction results identify whether the deduction applies to the time criterion or overall score.
 
 The dashboard reports judge-sheet completion, pending committee ties, and locked contests. A judge sees only assigned contests and phases. A sheet counts as complete when every contestant has a score for every configured criterion.
 

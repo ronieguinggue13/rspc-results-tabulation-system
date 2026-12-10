@@ -6,8 +6,10 @@ use App\Models\AuditLog;
 use App\Models\Contest;
 use App\Models\FinalResult;
 use App\Models\JudgeScoreSheet;
+use App\Models\OverallPoint;
 use App\Models\PhaseResult;
 use App\Models\Score;
+use App\Services\PlacementPointsService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,6 +19,7 @@ class ContestTabulationService
         private readonly PhaseRanker $phaseRanker,
         private readonly RankSumCalculator $rankSumCalculator,
         private readonly GroupRanker $groupRanker,
+        private readonly PlacementPointsService $placementPoints,
     ) {}
 
     public function recompute(Contest $contest): void
@@ -149,6 +152,7 @@ class ContestTabulationService
         );
 
         $this->persistFinalResults($contest, $calculated);
+        $this->persistOverallPoints($contest, $calculated);
     }
 
     private function recomputeGroup(
@@ -215,6 +219,7 @@ class ContestTabulationService
         ], $ranked);
 
         $this->persistFinalResults($contest, $calculated);
+        $this->persistOverallPoints($contest, $calculated);
     }
 
     private function recomputeSchoolPaper(
@@ -413,6 +418,40 @@ class ContestTabulationService
         }
 
         return $zeroed;
+    }
+
+    private function persistOverallPoints(Contest $contest, array $results): void
+    {
+        OverallPoint::query()
+            ->where('contest_id', $contest->id)
+            ->delete();
+
+        $points = $this->placementPoints->getPointsMap();
+
+        foreach ($results as $result) {
+            if (
+                $result['is_disqualified']
+                || ! is_numeric($result['final_rank'])
+                || ! isset($points[(int) $result['final_rank']])
+            ) {
+                continue;
+            }
+
+            $contestant = $contest->contestants()
+                ->whereKey($result['contestant_id'])
+                ->first();
+
+            if (! $contestant) {
+                continue;
+            }
+
+            OverallPoint::create([
+                'division_id' => $contestant->division_id,
+                'contest_id' => $contest->id,
+                'rank' => (int) $result['final_rank'],
+                'points_awarded' => $points[(int) $result['final_rank']],
+            ]);
+        }
     }
 
     private function persistFinalResults(Contest $contest, array $results): void
