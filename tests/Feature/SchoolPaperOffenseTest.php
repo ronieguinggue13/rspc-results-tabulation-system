@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Contest;
-use App\Models\ContestCategory;
 use App\Models\Contestant;
+use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\User;
 use App\Services\SchoolPaperOffenseService;

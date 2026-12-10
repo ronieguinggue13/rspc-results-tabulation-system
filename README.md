@@ -64,6 +64,8 @@ Administrators can edit category criterion names, groups, weights, maximum point
 
 The settings page configures the overall 1st/2nd/3rd placement points and provides a paginated audit trail. Placement values default to 10/7/5 and are persisted with audit metadata.
 
+School-paper contests track repeated plagiarism offenses per entry: the first offense disqualifies the entry, the second notifies SDS, and the third applies the documented 3-year ban action.
+
 ## Open questions
 
 - `contest_categories.level_allowed` is stored as a nullable string because the required allowed values and representation were not specified.
