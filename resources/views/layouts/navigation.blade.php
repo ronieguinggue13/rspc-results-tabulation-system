@@ -40,6 +40,9 @@
                         <x-nav-link :href="route('admin.tabulation.index')" :active="request()->routeIs('admin.tabulation.*')">
                             {{ __('Tabulation') }}
                         </x-nav-link>
+                        <x-nav-link :href="route('admin.assignments.index')" :active="request()->routeIs('admin.assignments.*')">
+                            {{ __('Assignments') }}
+                        </x-nav-link>
                     @endhasanyrole
                     @hasanyrole('super_admin|RTWG_admin|tabulator')
                         <x-nav-link :href="route('dashboard.school-papers')" :active="request()->routeIs('dashboard.school-papers')">

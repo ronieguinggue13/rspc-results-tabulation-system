@@ -6,6 +6,7 @@ use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\PhaseCode;
 use App\Services\Tabulation\PhaseCodeGenerator;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -22,6 +23,19 @@ class ContestantRegistrationService
                 ->with('category')
                 ->lockForUpdate()
                 ->findOrFail($contest->id);
+
+            $user = Auth::user();
+
+            if (
+                $user
+                && $user->hasRole('registrar')
+                && ! $user->hasAnyRole(['super_admin', 'RTWG_admin'])
+                && ! $lockedContest->registrars()->where('users.id', $user->id)->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'contest' => 'This registrar is not assigned to the contest.',
+                ]);
+            }
 
             if (in_array($lockedContest->status, ['locked', 'published'], true)) {
                 throw ValidationException::withMessages([

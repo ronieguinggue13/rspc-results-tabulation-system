@@ -16,10 +16,16 @@
                                     · {{ $contest->contestants_count }} entries
                                 </p>
                             </div>
-                            <a href="{{ route('admin.tabulation.show', $contest) }}"
-                               class="text-sm font-medium text-indigo-700 hover:text-indigo-900">
-                                Open tabulation
-                            </a>
+                            <div class="flex gap-4">
+                                <a href="{{ route('admin.scores.edit', $contest) }}"
+                                   class="text-sm font-medium text-indigo-700 hover:text-indigo-900">
+                                    Input scores
+                                </a>
+                                <a href="{{ route('admin.tabulation.show', $contest) }}"
+                                   class="text-sm font-medium text-indigo-700 hover:text-indigo-900">
+                                    Open tabulation
+                                </a>
+                            </div>
                         </article>
                     @empty
                         <p class="px-6 py-8 text-sm text-gray-600">No contests are configured.</p>

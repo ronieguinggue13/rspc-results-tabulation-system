@@ -92,6 +92,10 @@ The dedicated School Paper dashboard indicates school-paper category events as o
 
 User roles now include `registrar` (registration entry/import only), `validator` (recompute, confirm, and lock contest results), and the existing tabulator role. Individual-events, group-events, combined overall standings, and school-paper dashboards are separate. Individual/group combined standings exclude school-paper categories. Validators may print Phase 2 blind codes only after confirming an individual contest.
 
+Phase 1 and Phase 2 use competition ranking, so equal weighted scores receive the same rank. Phase 1/2 ties remain eligible for later rank-sum tie-break rules; unresolved Phase 3 ties remain available for committee resolution.
+
+Administrators can assign judges to individual phases or group/school-paper one-phase assignments, and assign registrar accounts to contests. The admin Tabulation screen also includes a direct score-entry form for an assigned judge and phase. Settings includes user-account creation, role assignment, password updates, and account deletion. Contest registration labels school-paper contests separately and identifies them as one-phase events.
+
 ## Open questions
 
 - `contest_categories.level_allowed` is stored as a nullable string because the required allowed values and representation were not specified.

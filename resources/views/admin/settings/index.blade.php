@@ -48,6 +48,118 @@
                 </button>
             </form>
 
+            <section class="rounded-lg bg-white p-6 shadow-sm">
+                <h3 class="font-semibold text-gray-900">User accounts</h3>
+                <p class="mt-1 text-sm text-gray-600">
+                    Create registrar, validator, judge, tabulator, viewer, RTWG admin, or super admin accounts.
+                </p>
+
+                <form method="POST" action="{{ route('admin.settings.users.store') }}"
+                      class="mt-4 grid gap-4 rounded-md border border-gray-200 p-4 sm:grid-cols-2">
+                    @csrf
+                    <label class="text-sm text-gray-700">
+                        Name
+                        <input type="text" name="name" value="{{ old('name') }}" required
+                               class="mt-1 block w-full rounded-md border-gray-300">
+                    </label>
+                    <label class="text-sm text-gray-700">
+                        Email
+                        <input type="email" name="email" value="{{ old('email') }}" required
+                               class="mt-1 block w-full rounded-md border-gray-300">
+                    </label>
+                    <label class="text-sm text-gray-700">
+                        Password
+                        <input type="password" name="password" required
+                               class="mt-1 block w-full rounded-md border-gray-300">
+                    </label>
+                    <label class="text-sm text-gray-700">
+                        Confirm password
+                        <input type="password" name="password_confirmation" required
+                               class="mt-1 block w-full rounded-md border-gray-300">
+                    </label>
+                    <fieldset class="sm:col-span-2">
+                        <legend class="text-sm font-medium text-gray-700">Roles</legend>
+                        <div class="mt-2 flex flex-wrap gap-4">
+                            @foreach ($roles as $role)
+                                <label class="flex items-center gap-2 text-sm text-gray-700">
+                                    <input type="checkbox" name="roles[]" value="{{ $role->name }}"
+                                           class="rounded border-gray-300">
+                                    {{ $role->name }}
+                                </label>
+                            @endforeach
+                        </div>
+                    </fieldset>
+                    <button type="submit" class="sm:col-span-2 justify-self-start rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">
+                        Create account
+                    </button>
+                </form>
+
+                <div class="mt-6 overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200 text-sm">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-4 py-3 text-left font-medium text-gray-700">Name</th>
+                                <th class="px-4 py-3 text-left font-medium text-gray-700">Email</th>
+                                <th class="px-4 py-3 text-left font-medium text-gray-700">Roles</th>
+                                <th class="px-4 py-3 text-right font-medium text-gray-700">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            @foreach ($users as $user)
+                                <tr>
+                                    <td class="px-4 py-3 font-medium text-gray-900">{{ $user->name }}</td>
+                                    <td class="px-4 py-3 text-gray-600">{{ $user->email }}</td>
+                                    <td class="px-4 py-3 text-gray-600">{{ implode(', ', $user->getRoleNames()->all()) }}</td>
+                                    <td class="px-4 py-3">
+                                        <details class="text-right">
+                                            <summary class="cursor-pointer text-sm font-medium text-indigo-700">Manage</summary>
+                                            <form method="POST" action="{{ route('admin.settings.users.update', $user) }}"
+                                                  class="mt-3 grid gap-3 text-left">
+                                                @csrf
+                                                @method('PUT')
+                                                <input type="text" name="name" value="{{ $user->name }}" required
+                                                       class="rounded-md border-gray-300">
+                                                <input type="email" name="email" value="{{ $user->email }}" required
+                                                       class="rounded-md border-gray-300">
+                                                <input type="password" name="password" placeholder="New password (optional)"
+                                                       class="rounded-md border-gray-300">
+                                                <input type="password" name="password_confirmation" placeholder="Confirm password"
+                                                       class="rounded-md border-gray-300">
+                                                <div class="flex flex-wrap gap-3">
+                                                    @foreach ($roles as $role)
+                                                        <label class="flex items-center gap-2">
+                                                            <input type="checkbox" name="roles[]" value="{{ $role->name }}"
+                                                                   @checked($user->hasRole($role->name))
+                                                                   class="rounded border-gray-300">
+                                                            {{ $role->name }}
+                                                        </label>
+                                                    @endforeach
+                                                </div>
+                                                <button type="submit" class="justify-self-start rounded-md border border-indigo-700 px-3 py-2 text-sm font-medium text-indigo-700">
+                                                    Save
+                                                </button>
+                                            </form>
+                                            @if ($user->id !== auth()->id())
+                                                <form method="POST" action="{{ route('admin.settings.users.destroy', $user) }}"
+                                                      class="mt-3 text-left"
+                                                      onsubmit="return confirm('Delete this user account?')">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="text-sm font-medium text-red-700">Delete account</button>
+                                                </form>
+                                            @endif
+                                        </details>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                    @if ($users->hasPages())
+                        <div class="mt-4">{{ $users->links() }}</div>
+                    @endif
+                </div>
+            </section>
+
             <section class="overflow-hidden rounded-lg bg-white shadow-sm">
                 <div class="border-b border-gray-200 px-6 py-4">
                     <h3 class="font-semibold text-gray-900">Audit log</h3>

@@ -38,6 +38,30 @@ class TabulationRankingTest extends TestCase
         $this->assertSame(3, $byContestant['C']['rank']);
     }
 
+    public function test_phase_one_and_phase_two_allow_competition_ties(): void
+    {
+        $phaseRanker = new PhaseRanker;
+        $criterion = [['id' => 1, 'weight_percent' => 100, 'max_points' => 100]];
+
+        foreach ([1, 2] as $phase) {
+            $results = $phaseRanker->rank(
+                $phase,
+                ['A', 'B', 'C'],
+                $criterion,
+                [
+                    'A' => ['judge1' => [1 => 90]],
+                    'B' => ['judge1' => [1 => 90]],
+                    'C' => ['judge1' => [1 => 80]],
+                ]
+            );
+            $byContestant = array_column($results, null, 'contestant_id');
+
+            $this->assertSame(1, $byContestant['A']['rank']);
+            $this->assertSame(1, $byContestant['B']['rank']);
+            $this->assertSame(3, $byContestant['C']['rank']);
+        }
+    }
+
     public function test_phase_ranker_rejects_criterion_sets_that_do_not_total_one_hundred(): void
     {
         $this->expectException(InvalidArgumentException::class);

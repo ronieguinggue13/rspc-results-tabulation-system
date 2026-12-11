@@ -2,7 +2,16 @@
     <x-slot name="header">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-                <h2 class="font-semibold text-xl text-gray-800 leading-tight">{{ $contest->category->name }}</h2>
+                <h2 class="font-semibold text-xl text-gray-800 leading-tight">
+                    {{ $contest->category->name }}
+                    @if ($contest->category->type === 'school_paper')
+                        · School Paper · 1 Phase
+                    @elseif ($contest->category->type === 'individual')
+                        · Individual · 3 Phases
+                    @else
+                        · Group · 1 Phase
+                    @endif
+                </h2>
                 <p class="mt-1 text-sm text-gray-600">{{ $contest->level }} / {{ $contest->language }}</p>
             </div>
             <a href="{{ route('admin.registrations.create', $contest) }}"

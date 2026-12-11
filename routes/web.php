@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\AdminScoreEntryController;
 use App\Http\Controllers\AdminSettingController;
 use App\Http\Controllers\ContestantPenaltyController;
 use App\Http\Controllers\ContestantRegistrationController;
+use App\Http\Controllers\ContestAssignmentController;
 use App\Http\Controllers\CriterionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EventStandingDashboardController;
@@ -83,6 +85,14 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
+        Route::get('/assignments', [ContestAssignmentController::class, 'index'])
+            ->name('assignments.index');
+        Route::post('/contests/{contest}/assignments', [ContestAssignmentController::class, 'update'])
+            ->name('assignments.update');
+        Route::get('/contests/{contest}/scores', [AdminScoreEntryController::class, 'edit'])
+            ->name('scores.edit');
+        Route::post('/contests/{contest}/scores', [AdminScoreEntryController::class, 'update'])
+            ->name('scores.update');
         Route::get('/tabulation', [TabulationController::class, 'index'])
             ->name('tabulation.index');
         Route::get('/contests/{contest}/tabulation', [TabulationController::class, 'show'])
@@ -103,6 +113,12 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('settings.index');
         Route::post('/settings/placement-points', [AdminSettingController::class, 'updatePlacementPoints'])
             ->name('settings.placement-points');
+        Route::post('/settings/users', [AdminSettingController::class, 'storeUser'])
+            ->name('settings.users.store');
+        Route::put('/settings/users/{user}', [AdminSettingController::class, 'updateUser'])
+            ->name('settings.users.update');
+        Route::delete('/settings/users/{user}', [AdminSettingController::class, 'destroyUser'])
+            ->name('settings.users.destroy');
         Route::post('/contests/{contest}/contestants/{contestant}/penalty', [ContestantPenaltyController::class, 'update'])
             ->name('contestants.penalty');
         Route::post('/contestants/{contestant}/school-paper-offenses', [SchoolPaperOffenseController::class, 'store'])

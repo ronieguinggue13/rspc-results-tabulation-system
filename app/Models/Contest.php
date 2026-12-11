@@ -84,4 +84,10 @@ class Contest extends Model
     {
         return $this->hasMany(OverallPoint::class);
     }
+
+    public function registrars(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'contest_registrar', 'contest_id', 'user_id')
+            ->withTimestamps();
+    }
 }

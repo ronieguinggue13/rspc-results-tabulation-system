@@ -76,7 +76,22 @@
                     @forelse ($contests as $contest)
                         <article class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
                             <div>
-                                <h4 class="font-medium text-gray-900">{{ $contest->category->name }}</h4>
+                                <h4 class="font-medium text-gray-900">
+                                    {{ $contest->category->name }}
+                                    @if ($contest->category->type === 'school_paper')
+                                        <span class="ml-2 rounded-full bg-violet-100 px-2 py-1 text-xs font-semibold text-violet-800">
+                                            School Paper · 1 Phase
+                                        </span>
+                                    @elseif ($contest->category->type === 'individual')
+                                        <span class="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">
+                                            Individual · 3 Phases
+                                        </span>
+                                    @else
+                                        <span class="ml-2 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800">
+                                            Group · 1 Phase
+                                        </span>
+                                    @endif
+                                </h4>
                                 <p class="text-sm text-gray-600">
                                     {{ $contest->level }} / {{ $contest->language }} · {{ $contest->contestants_count }} entries
                                 </p>

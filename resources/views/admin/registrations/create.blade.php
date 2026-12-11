@@ -2,7 +2,15 @@
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">Register entry</h2>
         <p class="mt-1 text-sm text-gray-600">
-            {{ $contest->category->name }} · {{ $contest->level }} / {{ $contest->language }}
+            {{ $contest->category->name }}
+            @if ($contest->category->type === 'school_paper')
+                · School Paper · 1 Phase
+            @elseif ($contest->category->type === 'individual')
+                · Individual · 3 Phases
+            @else
+                · Group · 1 Phase
+            @endif
+            · {{ $contest->level }} / {{ $contest->language }}
         </p>
     </x-slot>
 
