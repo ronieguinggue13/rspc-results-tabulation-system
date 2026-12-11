@@ -8,7 +8,7 @@ class StoreEnclosure1AImportRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->hasAnyRole(['super_admin', 'RTWG_admin']) ?? false;
+        return $this->user()?->hasAnyRole(['super_admin', 'RTWG_admin', 'registrar']) ?? false;
     }
 
     public function rules(): array

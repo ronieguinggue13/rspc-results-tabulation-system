@@ -23,13 +23,15 @@ class DatabaseSeederTest extends TestCase
         $this->assertDatabaseCount('contest_categories', 20);
         $this->assertDatabaseCount('contests', 74);
         $this->assertDatabaseCount('criteria', 65);
-        $this->assertDatabaseCount('users', 6);
+        $this->assertDatabaseCount('users', 8);
         $this->assertDatabaseCount('judges', 5);
         $this->assertDatabaseCount('contestants', 888);
         $this->assertDatabaseCount('contest_judge', 750);
         $this->assertDatabaseCount('phase_codes', 1800);
-        $this->assertDatabaseCount('roles', 5);
+        $this->assertDatabaseCount('roles', 7);
         $this->assertTrue(User::where('email', 'admin@rspc.local')->firstOrFail()->hasRole('super_admin'));
+        $this->assertTrue(User::where('email', 'registrar@rspc.local')->firstOrFail()->hasRole('registrar'));
+        $this->assertTrue(User::where('email', 'validator@rspc.local')->firstOrFail()->hasRole('validator'));
         $this->assertSame(190, DB::table('contest_judge')->where('phase', 1)->count());
         $this->assertSame(190, DB::table('contest_judge')->where('phase', 2)->count());
         $this->assertSame(190, DB::table('contest_judge')->where('phase', 3)->count());

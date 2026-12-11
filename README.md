@@ -60,7 +60,7 @@ The container runs migrations and production-safe catalog seeding before startin
 
 Steps 1–7 provide the Laravel/Breeze foundation, role-permission support, export dependencies, domain schema and Eloquent relationships, factories, conference catalog, local demo accounts and entries, persisted per-contest/per-phase blind codes, tabulation services, an operational dashboard, admin contestant registration, Enclosure 1A Excel import, and judge score-sheet entry. Demo accounts and entries are skipped in production.
 
-Local demo accounts are `admin@rspc.local` and `judge01@rspc.local` through `judge05@rspc.local`; all use the `RSPC_DEMO_PASSWORD` value. Replace the placeholder before using these accounts.
+Local demo accounts are `admin@rspc.local`, `registrar@rspc.local`, `validator@rspc.local`, and `judge01@rspc.local` through `judge05@rspc.local`; all use the `RSPC_DEMO_PASSWORD` value. Replace the placeholder before using these accounts.
 
 Each entry receives a distinct blind code per contest and phase, such as `P1-E0001-0010`. The event segment uses the contest ID; individual contests receive codes for phases 1–3, while group and school-paper contests use phase 1. Suffixes are unique within each contest and phase and are randomly assigned from `0001`–`0060`.
 
@@ -89,6 +89,8 @@ The settings page configures the overall 1st/2nd/3rd placement points and provid
 School-paper contests track repeated plagiarism offenses per entry: the first offense disqualifies the entry, the second notifies SDS, and the third applies the documented 3-year ban action.
 
 The dedicated School Paper dashboard indicates school-paper category events as one-phase contests and provides top-five division standings overall and for Elementary, Elementary English, Elementary Filipino, Secondary, Secondary English, and Secondary Filipino. School-paper division standings rank divisions by top-five placement count, then lowest rank sum, then best rank.
+
+User roles now include `registrar` (registration entry/import only), `validator` (recompute, confirm, and lock contest results), and the existing tabulator role. Individual-events, group-events, combined overall standings, and school-paper dashboards are separate. Individual/group combined standings exclude school-paper categories. Validators may print Phase 2 blind codes only after confirming an individual contest.
 
 ## Open questions
 

@@ -5,6 +5,7 @@ use App\Http\Controllers\ContestantPenaltyController;
 use App\Http\Controllers\ContestantRegistrationController;
 use App\Http\Controllers\CriterionController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EventStandingDashboardController;
 use App\Http\Controllers\JudgeScoreSheetController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicResultsController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SchoolPaperDashboardController;
 use App\Http\Controllers\SchoolPaperOffenseController;
 use App\Http\Controllers\TabulationController;
+use App\Http\Controllers\ValidatorController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -26,6 +28,30 @@ Route::get('/dashboard/school-papers', SchoolPaperDashboardController::class)
     ->middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|tabulator'])
     ->name('dashboard.school-papers');
 
+Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|tabulator'])
+    ->prefix('dashboards')
+    ->name('dashboards.')
+    ->group(function () {
+        Route::get('/individual', [EventStandingDashboardController::class, 'individual'])
+            ->name('individual');
+        Route::get('/group', [EventStandingDashboardController::class, 'group'])
+            ->name('group');
+        Route::get('/combined', [EventStandingDashboardController::class, 'combined'])
+            ->name('combined');
+    });
+
+Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
+    ->prefix('validator')
+    ->name('validator.')
+    ->group(function () {
+        Route::get('/', [ValidatorController::class, 'index'])
+            ->name('index');
+        Route::post('/contests/{contest}/confirm', [ValidatorController::class, 'confirm'])
+            ->name('confirm');
+        Route::get('/contests/{contest}/phase-2-codes', [ValidatorController::class, 'printPhaseTwoCodes'])
+            ->name('phase-two-codes');
+    });
+
 Route::get('/results', [PublicResultsController::class, 'index'])
     ->name('public.results.index');
 Route::get('/results/{contest}', [PublicResultsController::class, 'show'])
@@ -37,7 +63,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
-Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
+Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
@@ -51,6 +77,12 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('registrations.create');
         Route::post('/contests/{contest}/registrations', [ContestantRegistrationController::class, 'store'])
             ->name('registrations.store');
+    });
+
+Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function () {
         Route::get('/tabulation', [TabulationController::class, 'index'])
             ->name('tabulation.index');
         Route::get('/contests/{contest}/tabulation', [TabulationController::class, 'show'])

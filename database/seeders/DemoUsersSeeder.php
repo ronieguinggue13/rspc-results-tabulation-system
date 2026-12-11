@@ -37,6 +37,24 @@ class DemoUsersSeeder extends Seeder
         );
         $admin->syncRoles('super_admin');
 
+        $registrar = User::updateOrCreate(
+            ['email' => 'registrar@rspc.local'],
+            [
+                'name' => 'RSPC Demo Registrar',
+                'password' => Hash::make($password),
+            ]
+        );
+        $registrar->syncRoles('registrar');
+
+        $validator = User::updateOrCreate(
+            ['email' => 'validator@rspc.local'],
+            [
+                'name' => 'RSPC Demo Validator',
+                'password' => Hash::make($password),
+            ]
+        );
+        $validator->syncRoles('validator');
+
         foreach (range(1, 5) as $number) {
             $name = sprintf('RSPC Demo Judge %02d', $number);
             $user = User::updateOrCreate(

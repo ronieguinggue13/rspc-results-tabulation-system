@@ -1,0 +1,93 @@
+<x-app-layout>
+    <x-slot name="header">
+        <h2 class="font-semibold text-xl text-gray-800 leading-tight">{{ $title }}</h2>
+    </x-slot>
+
+    <div class="py-8">
+        <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+            <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                @foreach ([
+                    'Events' => $summary['contest_count'],
+                    'Individual' => $summary['individual_count'],
+                    'Group' => $summary['group_count'],
+                    'Locked' => $summary['locked_count'],
+                    'Published' => $summary['published_count'],
+                ] as $label => $value)
+                    <article class="rounded-lg bg-white p-5 shadow-sm">
+                        <h3 class="text-sm font-medium text-gray-500">{{ $label }}</h3>
+                        <p class="mt-2 text-2xl font-semibold text-gray-900">{{ $value }}</p>
+                    </article>
+                @endforeach
+            </section>
+
+            <section class="overflow-hidden rounded-lg bg-white shadow-sm">
+                <div class="border-b border-gray-200 px-6 py-4">
+                    <h3 class="text-lg font-semibold text-gray-900">Overall Division Standings</h3>
+                    <p class="mt-1 text-sm text-gray-500">{{ $event_label }}</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Rank</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Division</th>
+                                <th class="px-6 py-3 text-right text-xs font-medium uppercase text-gray-500">Points</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            @forelse ($standings as $division)
+                                <tr>
+                                    <td class="px-6 py-4 text-sm font-semibold text-gray-900">{{ $division['rank'] }}</td>
+                                    <td class="px-6 py-4 text-sm text-gray-900">
+                                        {{ $division['division_code'] }} · {{ $division['division_name'] }}
+                                    </td>
+                                    <td class="px-6 py-4 text-right text-sm text-gray-700">
+                                        {{ number_format($division['total_points'], 2) }}
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="3" class="px-6 py-8 text-center text-sm text-gray-500">
+                                        No individual or group overall-standing results are available.
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="overflow-hidden rounded-lg bg-white shadow-sm">
+                <div class="border-b border-gray-200 px-6 py-4">
+                    <h3 class="text-lg font-semibold text-gray-900">Category Events</h3>
+                </div>
+                <div class="divide-y divide-gray-200">
+                    @forelse ($contests as $contest)
+                        <article class="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <p class="font-medium text-gray-900">
+                                    {{ $contest->category->name }}
+                                    @if ($contest->category->type === 'individual')
+                                        <span class="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">
+                                            Individual · 3 Phases
+                                        </span>
+                                    @else
+                                        <span class="ml-2 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800">
+                                            Group · 1 Phase
+                                        </span>
+                                    @endif
+                                </p>
+                                <p class="mt-1 text-sm text-gray-600">
+                                    {{ $contest->level }} / {{ $contest->language }} · {{ $contest->contestants_count }} entries
+                                </p>
+                            </div>
+                            <span class="text-sm capitalize text-gray-600">{{ $contest->status }}</span>
+                        </article>
+                    @empty
+                        <p class="px-6 py-8 text-sm text-gray-600">No category events are configured.</p>
+                    @endforelse
+                </div>
+            </section>
+        </div>
+    </div>
+</x-app-layout>

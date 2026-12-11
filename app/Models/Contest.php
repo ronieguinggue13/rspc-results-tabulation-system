@@ -17,7 +17,21 @@ class Contest extends Model
         'level',
         'language',
         'status',
+        'validator_confirmed_at',
+        'validator_confirmed_by',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'validator_confirmed_at' => 'datetime',
+        ];
+    }
+
+    public function validator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'validator_confirmed_by');
+    }
 
     public function category(): BelongsTo
     {

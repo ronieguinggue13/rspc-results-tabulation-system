@@ -20,6 +20,22 @@
                             {{ __('Score Sheets') }}
                         </x-nav-link>
                     @endrole
+                    @hasanyrole('super_admin|RTWG_admin|tabulator')
+                        <x-nav-link :href="route('dashboards.individual')" :active="request()->routeIs('dashboards.individual')">
+                            {{ __('Individual Events') }}
+                        </x-nav-link>
+                        <x-nav-link :href="route('dashboards.group')" :active="request()->routeIs('dashboards.group')">
+                            {{ __('Group Events') }}
+                        </x-nav-link>
+                        <x-nav-link :href="route('dashboards.combined')" :active="request()->routeIs('dashboards.combined')">
+                            {{ __('Combined Standings') }}
+                        </x-nav-link>
+                    @endhasanyrole
+                    @hasanyrole('super_admin|RTWG_admin|validator')
+                        <x-nav-link :href="route('validator.index')" :active="request()->routeIs('validator.*')">
+                            {{ __('Validator') }}
+                        </x-nav-link>
+                    @endhasanyrole
                     @hasanyrole('super_admin|RTWG_admin')
                         <x-nav-link :href="route('admin.tabulation.index')" :active="request()->routeIs('admin.tabulation.*')">
                             {{ __('Tabulation') }}
@@ -41,7 +57,7 @@
                             {{ __('Settings') }}
                         </x-nav-link>
                     @endhasanyrole
-                    @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin']))
+                    @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin', 'registrar']))
                         <x-nav-link :href="route('admin.registrations.index')" :active="request()->routeIs('admin.registrations.*')">
                             {{ __('Registrations') }}
                         </x-nav-link>
@@ -101,7 +117,7 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
-            @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin']))
+            @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin', 'registrar']))
                 <x-responsive-nav-link :href="route('admin.registrations.index')" :active="request()->routeIs('admin.registrations.*')">
                     {{ __('Registrations') }}
                 </x-responsive-nav-link>
