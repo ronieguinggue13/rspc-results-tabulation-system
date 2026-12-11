@@ -62,10 +62,16 @@
                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                 </div>
 
-                @if ($contest->category->type === 'school_paper')
+                @if (! $contest->category->usesStationName())
                     <div>
-                        <label for="school_paper_name" class="block text-sm font-medium text-gray-700">School paper name</label>
-                        <input id="school_paper_name" name="school_paper_name" value="{{ old('school_paper_name', $contestant->school_paper_name ?? '') }}" required maxlength="255"
+                        <label for="school_paper_name" class="block text-sm font-medium text-gray-700">
+                            School paper name
+                            @if ($contest->category->type !== 'school_paper')
+                                <span class="font-normal text-gray-500">(optional)</span>
+                            @endif
+                        </label>
+                        <input id="school_paper_name" name="school_paper_name" value="{{ old('school_paper_name', $contestant->school_paper_name ?? '') }}"
+                               @required($contest->category->type === 'school_paper') maxlength="255"
                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                     </div>
                 @endif

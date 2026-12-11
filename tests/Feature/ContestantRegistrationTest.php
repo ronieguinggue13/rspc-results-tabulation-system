@@ -145,6 +145,12 @@ class ContestantRegistrationTest extends TestCase
         $entry['team_members'] = [['name' => 'Member One', 'role' => 'Anchor']];
 
         $this->actingAs($this->admin())
+            ->get(route('admin.registrations.create', $contest))
+            ->assertOk()
+            ->assertSee('Station name')
+            ->assertDontSee('School paper name');
+
+        $this->actingAs($this->admin())
             ->from(route('admin.registrations.create', $contest))
             ->post(route('admin.registrations.store', $contest), $entry)
             ->assertSessionHasErrors('station_name');
@@ -159,6 +165,37 @@ class ContestantRegistrationTest extends TestCase
             'contest_id' => $contest->id,
             'station_name' => 'Caraga Campus Radio',
         ]);
+    }
+
+    public function test_school_paper_name_is_available_for_individual_and_non_broadcast_group_entries(): void
+    {
+        foreach ([
+            ['individual', 'News Writing'],
+            ['group', 'Collaborative Desktop Publishing'],
+        ] as [$type, $categoryName]) {
+            $contest = $this->createContest($type, $categoryName);
+            $division = Division::factory()->create();
+            $entry = $this->validEntry($division);
+            $entry['school_paper_name'] = 'The Campus Voice';
+
+            if ($type === 'group') {
+                $entry['team_members'] = [['name' => 'Member One', 'role' => 'Designer']];
+            }
+
+            $this->actingAs($this->admin())
+                ->get(route('admin.registrations.create', $contest))
+                ->assertOk()
+                ->assertSee('School paper name');
+
+            $this->actingAs($this->admin())
+                ->post(route('admin.registrations.store', $contest), $entry)
+                ->assertRedirect(route('admin.registrations.show', $contest));
+
+            $this->assertDatabaseHas('contestants', [
+                'contest_id' => $contest->id,
+                'school_paper_name' => 'The Campus Voice',
+            ]);
+        }
     }
 
     public function test_locked_contests_reject_new_registrations(): void

@@ -42,7 +42,7 @@
                                 <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">Division</th>
                                 <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">Entry</th>
                                 <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">School</th>
-                                @if ($contest->category->type === 'school_paper')
+                                @if (! $contest->category->usesStationName())
                                     <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">School paper</th>
                                 @endif
                                 @if ($contest->category->usesStationName())
@@ -65,7 +65,7 @@
                                         @endif
                                     </td>
                                     <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->school }}</td>
-                                    @if ($contest->category->type === 'school_paper')
+                                    @if (! $contest->category->usesStationName())
                                         <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->school_paper_name }}</td>
                                     @endif
                                     @if ($contest->category->usesStationName())
@@ -85,7 +85,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="{{ 5 + ($contest->category->type === 'school_paper' ? 1 : 0) + ($contest->category->usesStationName() ? 1 : 0) }}" class="px-6 py-8 text-sm text-gray-600">
+                                    <td colspan="6" class="px-6 py-8 text-sm text-gray-600">
                                         No entries registered for this contest.
                                     </td>
                                 </tr>

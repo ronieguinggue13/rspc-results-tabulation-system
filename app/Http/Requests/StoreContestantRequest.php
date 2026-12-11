@@ -41,7 +41,9 @@ class StoreContestantRequest extends FormRequest
             'coach' => ['required', 'string', 'max:255'],
             'school_paper_name' => $contestType === 'school_paper'
                 ? ['required', 'string', 'max:255']
-                : ['prohibited'],
+                : ($contest->category->usesStationName()
+                    ? ['prohibited']
+                    : ['nullable', 'string', 'max:255']),
             'station_name' => $contest->category->usesStationName()
                 ? ['required', 'string', 'max:255']
                 : ['prohibited'],
