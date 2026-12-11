@@ -104,6 +104,88 @@ class ContestTabulationService
         ]);
     }
 
+    public function recomputePhase(Contest $contest, int $phase): void
+    {
+        if ($contest->category->type !== 'individual' || $phase < 1 || $phase > 3) {
+            throw ValidationException::withMessages([
+                'phase' => 'Only phases 1 through 3 of individual contests can be verified.',
+            ]);
+        }
+
+        if (! $contest->canScorePhase($phase)) {
+            throw ValidationException::withMessages([
+                'phase' => 'This phase is already verified or its preceding phase has not been verified.',
+            ]);
+        }
+
+        $criteria = $contest->criteria()->orderBy('sort')->get();
+
+        if ($criteria->isEmpty()) {
+            $criteria = $contest->category->criteria()->orderBy('sort')->get();
+        }
+
+        if ($criteria->isEmpty()) {
+            throw ValidationException::withMessages([
+                'criteria' => 'Configure at least one criterion before verifying phase results.',
+            ]);
+        }
+
+        $criterionRows = $criteria->map(static fn ($criterion): array => [
+            'id' => $criterion->id,
+            'weight_percent' => (float) $criterion->weight_percent,
+            'max_points' => (float) $criterion->max_points,
+            'name' => $criterion->name,
+        ])->all();
+        $contestantIds = $contest->contestants()->pluck('contestants.id')->all();
+
+        if ($contestantIds === []) {
+            throw ValidationException::withMessages([
+                'contestants' => 'Register at least one contestant before verifying phase results.',
+            ]);
+        }
+
+        $judgeScores = $this->submittedJudgeScores($contest, $phase, $contestantIds);
+        $disqualifiedIds = FinalResult::query()
+            ->where('contest_id', $contest->id)
+            ->where('is_disqualified', true)
+            ->pluck('contestant_id')
+            ->all();
+        $results = $this->phaseRanker->rank(
+            $phase,
+            $contestantIds,
+            $criterionRows,
+            $judgeScores,
+            $disqualifiedIds,
+            $this->zeroedCriteriaByContestant($contest)
+        );
+
+        DB::transaction(function () use ($contest, $results, $phase): void {
+            foreach ($results as $result) {
+                PhaseResult::query()->updateOrCreate(
+                    [
+                        'contest_id' => $contest->id,
+                        'contestant_id' => $result['contestant_id'],
+                        'phase' => $phase,
+                    ],
+                    [
+                        'total_score' => $result['total_score'],
+                        'rank' => $result['rank'],
+                    ]
+                );
+            }
+        });
+
+        AuditLog::create([
+            'user_id' => null,
+            'action' => 'recomputed_phase_results',
+            'model' => Contest::class,
+            'model_id' => (string) $contest->id,
+            'old' => null,
+            'new' => ['phase' => $phase],
+            'ip' => null,
+        ]);
+    }
+
     private function recomputeIndividual(
         Contest $contest,
         array $criterionRows,

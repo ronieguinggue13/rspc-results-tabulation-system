@@ -65,6 +65,38 @@ class Contest extends Model
         return $this->hasMany(PhaseResult::class);
     }
 
+    public function phaseVerifications(): HasMany
+    {
+        return $this->hasMany(ContestPhaseVerification::class);
+    }
+
+    public function isPhaseVerified(int $phase): bool
+    {
+        if ($this->relationLoaded('phaseVerifications')) {
+            return $this->phaseVerifications->contains('phase', $phase);
+        }
+
+        return $this->phaseVerifications()->where('phase', $phase)->exists();
+    }
+
+    public function canScorePhase(int $phase): bool
+    {
+        return $this->category->type === 'individual'
+            && $phase >= 1
+            && $phase <= 3
+            && ! in_array($this->status, ['locked', 'published'], true)
+            && ! $this->isPhaseVerified($phase)
+            && ($phase === 1 || $this->isPhaseVerified($phase - 1));
+    }
+
+    public function canPrintPhaseCodes(int $phase): bool
+    {
+        return $this->category->type === 'individual'
+            && $phase >= 1
+            && $phase <= 3
+            && ($phase === 1 || $this->isPhaseVerified($phase - 1));
+    }
+
     public function phaseCodes(): HasMany
     {
         return $this->hasMany(PhaseCode::class);

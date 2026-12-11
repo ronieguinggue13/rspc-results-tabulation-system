@@ -36,6 +36,7 @@ class JudgeScoreSheetController extends Controller
                     'contest' => $contest,
                     'phase' => $phase,
                     'sheet_status' => $sheet?->status ?? 'not_started',
+                    'phase_available' => $phase === null || $contest->canScorePhase($phase),
                 ];
             });
 
@@ -130,6 +131,10 @@ class JudgeScoreSheetController extends Controller
 
         if ($contest->status === 'locked' || $contest->status === 'published') {
             abort(403, 'This contest is locked.');
+        }
+
+        if ($phase !== null && ! $contest->canScorePhase($phase)) {
+            abort(403, 'This phase is not open for scoring until the preceding phase result is verified.');
         }
 
         return $judge;

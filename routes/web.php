@@ -50,6 +50,11 @@ Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
             ->name('index');
         Route::post('/contests/{contest}/confirm', [ValidatorController::class, 'confirm'])
             ->name('confirm');
+        Route::post('/contests/{contest}/phases/{phase}/verify', [ValidatorController::class, 'verifyPhase'])
+            ->whereNumber('phase')
+            ->name('phase.verify');
+        Route::get('/blind-codes', [ValidatorController::class, 'printBlindCodes'])
+            ->name('blind-codes');
         Route::get('/contests/{contest}/phase-2-codes', [ValidatorController::class, 'printPhaseTwoCodes'])
             ->name('phase-two-codes');
     });

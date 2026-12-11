@@ -37,11 +37,19 @@
                                             : 'bg-gray-100 text-gray-700') }}">
                                     {{ str_replace('_', ' ', ucfirst($assignment['sheet_status'])) }}
                                 </span>
-                                @if (! in_array($contest->status, ['locked', 'published'], true))
+                                @if (! in_array($contest->status, ['locked', 'published'], true) && $assignment['phase_available'])
                                     <a class="text-sm font-medium text-indigo-700 hover:text-indigo-900"
                                        href="{{ route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => $phase]) }}">
                                         {{ $assignment['sheet_status'] === 'submitted' ? 'View sheet' : 'Open sheet' }}
                                     </a>
+                                @elseif ($phase !== null && ! $assignment['phase_available'])
+                                    <span class="text-sm text-amber-700">
+                                        @if ($contest->isPhaseVerified($phase))
+                                            Verified and locked
+                                        @else
+                                            Waiting for Phase {{ $phase - 1 }} verification
+                                        @endif
+                                    </span>
                                 @else
                                     <span class="text-sm text-gray-500">Locked</span>
                                 @endif

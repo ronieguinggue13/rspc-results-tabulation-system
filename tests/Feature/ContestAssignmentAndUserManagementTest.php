@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
+use App\Models\ContestPhaseVerification;
 use App\Models\Criterion;
 use App\Models\Division;
 use App\Models\Judge;
@@ -113,6 +114,69 @@ class ContestAssignmentAndUserManagementTest extends TestCase
             'contestant_id' => $contestant->id,
             'judge_id' => $judge->id,
             'phase' => 1,
+            'criterion_id' => $criterion->id,
+            'raw_score' => 88,
+        ]);
+    }
+
+    public function test_admin_score_entry_cannot_bypass_phase_verification_gate(): void
+    {
+        foreach (['super_admin', 'judge'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+
+        $category = ContestCategory::factory()->create([
+            'name' => 'News Writing',
+            'type' => 'individual',
+        ]);
+        $contest = Contest::factory()->for($category, 'category')->create([
+            'status' => 'ongoing',
+        ]);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id,
+            'group_name' => 'General',
+            'name' => 'Content',
+            'weight_percent' => 100,
+            'max_points' => 100,
+            'sort' => 1,
+        ]);
+        $division = Division::factory()->create();
+        $contestant = Contestant::factory()->for($division)->for($contest)->create();
+        $judgeUser = User::factory()->create();
+        $judgeUser->assignRole('judge');
+        $judge = Judge::create(['user_id' => $judgeUser->id, 'name' => 'Judge One']);
+        $contest->judges()->attach($judge->id, ['phase' => 2]);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $payload = [
+            'judge_id' => $judge->id,
+            'phase' => 2,
+            'action' => 'draft',
+            'scores' => [
+                $contestant->id => [$criterion->id => 88],
+            ],
+        ];
+
+        $this->actingAs($admin)
+            ->post(route('admin.scores.update', $contest), $payload)
+            ->assertSessionHasErrors('phase');
+
+        ContestPhaseVerification::query()->create([
+            'contest_id' => $contest->id,
+            'phase' => 1,
+            'verified_by' => $admin->id,
+            'verified_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.scores.update', $contest), $payload)
+            ->assertSessionHas('status', 'Admin score entry saved.');
+
+        $this->assertDatabaseHas('scores', [
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'judge_id' => $judge->id,
+            'phase' => 2,
             'criterion_id' => $criterion->id,
             'raw_score' => 88,
         ]);

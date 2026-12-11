@@ -25,6 +25,12 @@ class JudgeScoreSheetService
             ]);
         }
 
+        if ($phase !== null && ! $contest->canScorePhase($phase)) {
+            throw ValidationException::withMessages([
+                'phase' => 'This phase is not open for scoring until the preceding phase result is verified.',
+            ]);
+        }
+
         $sheet = JudgeScoreSheet::query()->where([
             'contest_id' => $contest->id,
             'judge_id' => $judge->id,

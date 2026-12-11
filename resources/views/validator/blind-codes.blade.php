@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Phase 2 Blind Codes</title>
+    <title>Phase {{ $phase }} Blind Codes</title>
     <style>
         body { font-family: DejaVu Sans, sans-serif; margin: 24px; color: #111; }
         h1, h2 { margin: 0; text-align: center; }
@@ -18,13 +18,13 @@
 </head>
 <body>
     <button type="button" class="print-button" onclick="window.print()">Print</button>
-    <h1>Phase 2 Blind Codes</h1>
+    <h1>Phase {{ $phase }} Blind Codes</h1>
     <h2>{{ $contest->category->name }} · {{ $contest->level }} · {{ $contest->language }}</h2>
     <table>
         <thead>
             <tr>
                 <th>Sequence</th>
-                <th>Phase 2 Blind Code</th>
+                <th>Blind Code</th>
             </tr>
         </thead>
         <tbody>
@@ -35,7 +35,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="2">No Phase 2 blind codes are available.</td>
+                    <td colspan="2">No blind codes are available for this phase.</td>
                 </tr>
             @endforelse
         </tbody>

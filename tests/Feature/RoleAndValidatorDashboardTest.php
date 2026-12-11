@@ -108,6 +108,49 @@ class RoleAndValidatorDashboardTest extends TestCase
         $validator->assignRole('validator');
 
         $this->actingAs($validator)
+            ->get(route('validator.index'))
+            ->assertOk()
+            ->assertSee('Print Blind Codes by Contest')
+            ->assertSee('Verify Phase 1 Results');
+
+        $this->actingAs($validator)
+            ->get(route('validator.blind-codes', ['contest_id' => $contest->id, 'phase' => 2]))
+            ->assertNotFound();
+
+        $this->actingAs($judgeUser)
+            ->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 2]))
+            ->assertForbidden();
+
+        $this->actingAs($validator)
+            ->post(route('validator.phase.verify', [$contest, 2]))
+            ->assertSessionHasErrors('phase');
+
+        $this->actingAs($validator)
+            ->post(route('validator.phase.verify', [$contest, 1]))
+            ->assertSessionHas('status', 'Phase 1 results verified.');
+
+        $this->actingAs($judgeUser)
+            ->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 2]))
+            ->assertOk();
+
+        $this->actingAs($validator)
+            ->get(route('validator.blind-codes', ['contest_id' => $contest->id, 'phase' => 2]))
+            ->assertOk()
+            ->assertSee('ADN-001-P2');
+
+        $this->actingAs($validator)
+            ->post(route('validator.phase.verify', [$contest, 2]))
+            ->assertSessionHas('status', 'Phase 2 results verified.');
+
+        $this->actingAs($judgeUser)
+            ->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 3]))
+            ->assertOk();
+
+        $this->actingAs($validator)
+            ->post(route('validator.phase.verify', [$contest, 3]))
+            ->assertSessionHas('status', 'Phase 3 results verified.');
+
+        $this->actingAs($validator)
             ->post(route('validator.confirm', $contest))
             ->assertSessionHas('status');
 

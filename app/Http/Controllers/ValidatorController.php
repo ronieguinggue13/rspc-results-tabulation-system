@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Contest;
+use App\Models\ContestPhaseVerification;
 use App\Models\FinalResult;
 use App\Services\ContestStatusService;
 use App\Services\Tabulation\ContestTabulationService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,7 +19,7 @@ class ValidatorController extends Controller
     public function index(): View
     {
         $contests = Contest::query()
-            ->with(['category'])
+            ->with(['category', 'phaseVerifications'])
             ->withCount('contestants')
             ->orderBy('status')
             ->orderBy('category_id')
@@ -37,6 +39,16 @@ class ValidatorController extends Controller
         ContestStatusService $statusService
     ): RedirectResponse {
         try {
+            if ($contest->category->type === 'individual') {
+                foreach ([1, 2, 3] as $phase) {
+                    if (! $contest->isPhaseVerified($phase)) {
+                        throw ValidationException::withMessages([
+                            'contest' => "Verify phase {$phase} results before confirming and locking this contest.",
+                        ]);
+                    }
+                }
+            }
+
             $tabulation->recompute($contest);
 
             $pendingTies = FinalResult::query()
@@ -80,23 +92,84 @@ class ValidatorController extends Controller
         return back()->with('status', 'Validator confirmed the results and locked the contest.');
     }
 
+    public function verifyPhase(
+        Contest $contest,
+        int $phase,
+        ContestTabulationService $tabulation
+    ): RedirectResponse {
+        if (! $contest->canScorePhase($phase)) {
+            return back()->withErrors([
+                'phase' => 'This phase cannot be verified until the preceding phase result is verified.',
+            ]);
+        }
+
+        try {
+            $tabulation->recomputePhase($contest, $phase);
+
+            DB::transaction(function () use ($contest, $phase): void {
+                $verification = ContestPhaseVerification::query()->create([
+                    'contest_id' => $contest->id,
+                    'phase' => $phase,
+                    'verified_by' => auth()->id(),
+                    'verified_at' => now(),
+                ]);
+
+                AuditLog::create([
+                    'user_id' => auth()->id(),
+                    'action' => 'verified_contest_phase',
+                    'model' => ContestPhaseVerification::class,
+                    'model_id' => (string) $verification->id,
+                    'old' => null,
+                    'new' => [
+                        'contest_id' => $contest->id,
+                        'phase' => $phase,
+                        'verified_at' => $verification->verified_at->toIso8601String(),
+                    ],
+                    'ip' => (string) request()->ip(),
+                ]);
+            });
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors());
+        }
+
+        return back()->with('status', "Phase {$phase} results verified.");
+    }
+
+    public function printBlindCodes(Request $request): View
+    {
+        $validated = $request->validate([
+            'contest_id' => ['required', 'integer', 'exists:contests,id'],
+            'phase' => ['required', 'integer', 'in:1,2,3'],
+        ]);
+
+        $contest = Contest::query()
+            ->with('category')
+            ->findOrFail($validated['contest_id']);
+
+        return $this->blindCodesView($contest, (int) $validated['phase']);
+    }
+
     public function printPhaseTwoCodes(Contest $contest): View
     {
+        return $this->blindCodesView($contest, 2);
+    }
+
+    private function blindCodesView(Contest $contest, int $phase): View
+    {
         abort_unless(
-            $contest->category->type === 'individual',
+            $contest->canPrintPhaseCodes($phase),
             404,
-            'Phase 2 blind-code printing is available only for individual contests.'
+            'Blind codes are available only for an open individual contest phase.'
         );
 
-        abort_unless($contest->validator_confirmed_at !== null, 403, 'Validator confirmation is required first.');
-
         $codes = $contest->phaseCodes()
-            ->where('phase', 2)
+            ->where('phase', $phase)
             ->orderBy('suffix')
             ->get();
 
-        return view('validator.phase-two-codes', [
+        return view('validator.blind-codes', [
             'contest' => $contest,
+            'phase' => $phase,
             'codes' => $codes,
         ]);
     }

@@ -39,8 +39,12 @@
                         <label class="text-sm text-gray-700">
                             Phase
                             <select name="phase" required class="mt-1 block w-full rounded-md border-gray-300">
-                                @foreach ([1, 2, 3] as $phase)
-                                    <option value="{{ $phase }}" @selected(old('phase') == $phase)>Phase {{ $phase }}</option>
+                                @foreach ($phases as $phaseOption)
+                                    <option value="{{ $phaseOption['phase'] }}"
+                                            @selected(old('phase') == $phaseOption['phase'])
+                                            @disabled(! $phaseOption['available'])>
+                                        Phase {{ $phaseOption['phase'] }}@if (! $phaseOption['available']) (previous phase not verified)@endif
+                                    </option>
                                 @endforeach
                             </select>
                         </label>

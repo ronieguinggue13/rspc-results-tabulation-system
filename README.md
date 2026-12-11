@@ -90,7 +90,7 @@ School-paper contests track repeated plagiarism offenses per entry: the first of
 
 The dedicated School Paper dashboard indicates school-paper category events as one-phase contests and provides top-five division standings overall and for Elementary, Elementary English, Elementary Filipino, Secondary, Secondary English, and Secondary Filipino. School-paper division standings rank divisions by top-five placement count, then lowest rank sum, then best rank.
 
-User roles now include `registrar` (registration entry/import only), `validator` (recompute, confirm, and lock contest results), and the existing tabulator role. Individual-events, group-events, combined overall standings, and school-paper dashboards are separate. Individual/group combined standings exclude school-paper categories. Validators may print Phase 2 blind codes only after confirming an individual contest.
+User roles now include `registrar` (registration entry/import only), `validator` (verify each individual phase, then confirm and lock contest results), and the existing tabulator role. Phase 2 scoring is unavailable until Phase 1 results are verified; Phase 3 scoring is unavailable until Phase 2 results are verified. Validators can select an individual contest and an available phase to print its blind-code list.
 
 Phase 1 and Phase 2 use competition ranking, so equal weighted scores receive the same rank. Phase 1/2 ties remain eligible for later rank-sum tie-break rules; unresolved Phase 3 ties remain available for committee resolution.
 

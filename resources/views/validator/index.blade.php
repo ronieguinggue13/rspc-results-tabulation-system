@@ -27,6 +27,10 @@
                 </div>
                 <div class="divide-y divide-gray-200">
                     @forelse ($contests as $contest)
+                        @php
+                            $allPhasesVerified = $contest->category->type !== 'individual'
+                                || collect([1, 2, 3])->every(fn ($phase) => $contest->isPhaseVerified($phase));
+                        @endphp
                         <article class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                                 <p class="font-medium text-gray-900">
@@ -48,16 +52,44 @@
                                         Confirmed {{ $contest->validator_confirmed_at->toDayDateTimeString() }}
                                     </p>
                                 @endif
+                                @if ($contest->category->type === 'individual')
+                                    <div class="mt-4 flex flex-wrap gap-2">
+                                        @foreach ([1, 2, 3] as $phase)
+                                            @if ($contest->isPhaseVerified($phase))
+                                                <span class="rounded-md bg-green-100 px-3 py-2 text-xs font-medium text-green-800">
+                                                    Phase {{ $phase }} verified
+                                                </span>
+                                            @elseif ($contest->canScorePhase($phase))
+                                                <form method="POST" action="{{ route('validator.phase.verify', [$contest, $phase]) }}">
+                                                    @csrf
+                                                    <button type="submit"
+                                                            onclick="return confirm('Recompute and verify Phase {{ $phase }} results? Scores for this phase will be locked.')"
+                                                            class="rounded-md border border-indigo-700 px-3 py-2 text-xs font-medium text-indigo-700">
+                                                        Verify Phase {{ $phase }} Results
+                                                    </button>
+                                                </form>
+                                            @else
+                                                <span class="rounded-md bg-gray-100 px-3 py-2 text-xs text-gray-600">
+                                                    Phase {{ $phase }} · verify Phase {{ $phase - 1 }} first
+                                                </span>
+                                            @endif
+                                        @endforeach
+                                    </div>
+                                @endif
                             </div>
                             @if (! in_array($contest->status, ['locked', 'published'], true))
-                                <form method="POST" action="{{ route('validator.confirm', $contest) }}">
-                                    @csrf
-                                    <button type="submit"
-                                            onclick="return confirm('Confirm these results, compute standings, and lock the contest?')"
-                                            class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">
-                                        Confirm & Lock
-                                    </button>
-                                </form>
+                                @if ($allPhasesVerified)
+                                    <form method="POST" action="{{ route('validator.confirm', $contest) }}">
+                                        @csrf
+                                        <button type="submit"
+                                                onclick="return confirm('Confirm these results, compute standings, and lock the contest?')"
+                                                class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">
+                                            Confirm & Lock
+                                        </button>
+                                    </form>
+                                @else
+                                    <span class="text-sm text-amber-700">Verify all phases before locking.</span>
+                                @endif
                             @endif
                         </article>
                     @empty
@@ -68,24 +100,34 @@
 
             @if ($individualContests->isNotEmpty())
                 <section class="rounded-lg bg-white p-6 shadow-sm">
-                    <h3 class="text-lg font-semibold text-gray-900">Print Phase 2 Blind Codes</h3>
+                    <h3 class="text-lg font-semibold text-gray-900">Print Blind Codes by Contest</h3>
                     <p class="mt-1 text-sm text-gray-600">
-                        Available after validator confirmation.
+                        Choose a contest and phase. Later-phase codes are available only after the previous phase results are verified.
                     </p>
                     <div class="mt-4 grid gap-3 sm:grid-cols-2">
                         @foreach ($individualContests as $contest)
                             <article class="rounded-md border border-gray-200 p-4">
                                 <p class="font-medium text-gray-900">{{ $contest->category->name }}</p>
                                 <p class="text-sm text-gray-600">{{ $contest->level }} / {{ $contest->language }}</p>
-                                @if ($contest->validator_confirmed_at)
-                                    <a href="{{ route('validator.phase-two-codes', $contest) }}"
-                                       target="_blank"
-                                       class="mt-3 inline-block rounded-md border border-indigo-700 px-3 py-2 text-sm font-medium text-indigo-700">
-                                        Print Phase 2 Codes
-                                    </a>
-                                @else
-                                    <p class="mt-3 text-xs text-amber-700">Requires validator confirmation.</p>
-                                @endif
+                                <form method="GET" action="{{ route('validator.blind-codes') }}"
+                                      target="_blank" class="mt-3 flex flex-wrap items-end gap-3">
+                                    <input type="hidden" name="contest_id" value="{{ $contest->id }}">
+                                    <label class="text-sm text-gray-700">
+                                        Phase
+                                        <select name="phase" required class="mt-1 block rounded-md border-gray-300">
+                                            @foreach ([1, 2, 3] as $phase)
+                                                <option value="{{ $phase }}"
+                                                        @disabled(! $contest->canPrintPhaseCodes($phase))>
+                                                    Phase {{ $phase }}@if (! $contest->canPrintPhaseCodes($phase)) (verify Phase {{ $phase - 1 }} first)@endif
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </label>
+                                    <button type="submit"
+                                            class="rounded-md border border-indigo-700 px-3 py-2 text-sm font-medium text-indigo-700">
+                                        Print blind codes
+                                    </button>
+                                </form>
                             </article>
                         @endforeach
                     </div>

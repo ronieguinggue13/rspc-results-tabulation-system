@@ -17,7 +17,10 @@ class AdminScoreEntryController extends Controller
         $judges = $contest->judges()->with('user')->orderBy('name')->get();
 
         $phases = $contest->category->type === 'individual'
-            ? [1, 2, 3]
+            ? collect([1, 2, 3])->map(fn (int $phase): array => [
+                'phase' => $phase,
+                'available' => $contest->canScorePhase($phase),
+            ])
             : [null];
 
         $criteria = $contest->criteria()->orderBy('sort')->get();
@@ -48,6 +51,12 @@ class AdminScoreEntryController extends Controller
 
         if ($contest->category->type === 'individual' && $phase === null) {
             return back()->withErrors(['phase' => 'Individual contests require a phase.'])->withInput();
+        }
+
+        if ($phase !== null && ! $contest->canScorePhase((int) $phase)) {
+            return back()->withErrors([
+                'phase' => 'This phase is not open for scoring until the preceding phase result is verified.',
+            ])->withInput();
         }
 
         $assigned = $contest->judges()
