@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\PhaseCode;
@@ -55,7 +56,7 @@ class ContestantRegistrationService
 
             $contestant = $lockedContest->contestants()->create([
                 'division_id' => $data['division_id'],
-                'full_name' => $data['full_name'],
+                'full_name' => Str::upper($data['full_name']),
                 'pen_name' => (string) Str::uuid(),
                 'gender' => $data['gender'] ?? null,
                 'school' => $data['school'],
@@ -125,7 +126,7 @@ class ContestantRegistrationService
 
             $lockedContestant->fill([
                 'division_id' => $data['division_id'],
-                'full_name' => $data['full_name'],
+                'full_name' => Str::upper($data['full_name']),
                 'gender' => $data['gender'] ?? null,
                 'school' => $data['school'],
                 'coach' => $data['coach'],
@@ -139,6 +140,59 @@ class ContestantRegistrationService
             }
 
             return $lockedContestant;
+        });
+    }
+
+    public function delete(Contest $contest, Contestant $contestant): void
+    {
+        DB::transaction(function () use ($contest, $contestant): void {
+            $lockedContest = Contest::query()
+                ->with('category')
+                ->lockForUpdate()
+                ->findOrFail($contest->id);
+
+            $this->ensureRegistrarAssigned($lockedContest);
+
+            if (in_array($lockedContest->status, ['locked', 'published'], true)) {
+                throw ValidationException::withMessages([
+                    'contest' => 'Entries cannot be removed from locked or published contests.',
+                ]);
+            }
+
+            $lockedContestant = $lockedContest->contestants()
+                ->lockForUpdate()
+                ->findOrFail($contestant->id);
+
+            if (
+                $lockedContestant->scores()->exists()
+                || $lockedContestant->phaseResults()->exists()
+                || $lockedContestant->finalResult()->exists()
+                || $lockedContestant->timeRecord()->exists()
+                || $lockedContestant->schoolPaperOffenses()->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'contestant' => 'This entry cannot be removed because scoring or result records already exist.',
+                ]);
+            }
+
+            AuditLog::create([
+                'user_id' => Auth::id(),
+                'action' => 'deleted_contestant_registration',
+                'model' => Contestant::class,
+                'model_id' => (string) $lockedContestant->id,
+                'old' => [
+                    'contest_id' => $lockedContest->id,
+                    'division_id' => $lockedContestant->division_id,
+                    'full_name' => $lockedContestant->full_name,
+                    'pen_name' => $lockedContestant->pen_name,
+                    'school_paper_name' => $lockedContestant->school_paper_name,
+                    'station_name' => $lockedContestant->station_name,
+                ],
+                'new' => null,
+                'ip' => (string) request()->ip(),
+            ]);
+
+            $lockedContestant->delete();
         });
     }
 

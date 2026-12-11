@@ -7,6 +7,7 @@ use App\Models\Contestant;
 use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\Judge;
+use App\Models\PhaseResult;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
@@ -34,6 +35,7 @@ class ContestantRegistrationTest extends TestCase
             $contestant->phaseCodes()->where('phase', 1)->value('code'),
             $contestant->pen_name
         );
+        $this->assertSame('SAMPLE CONTESTANT', $contestant->full_name);
         $this->assertSame([1, 2, 3], $contestant->phaseCodes()->orderBy('phase')->pluck('phase')->all());
     }
 
@@ -132,7 +134,7 @@ class ContestantRegistrationTest extends TestCase
             ->assertSessionHas('status', 'Registration updated. Blind code remains: '.$blindCode);
 
         $contestant->refresh();
-        $this->assertSame('Corrected Contestant', $contestant->full_name);
+        $this->assertSame('CORRECTED CONTESTANT', $contestant->full_name);
         $this->assertSame($blindCode, $contestant->pen_name);
         $this->assertSame($phaseCodes, $contestant->phaseCodes()->orderBy('phase')->pluck('code')->all());
     }
@@ -212,6 +214,115 @@ class ContestantRegistrationTest extends TestCase
 
         $this->assertDatabaseCount('contestants', 0);
         $this->assertDatabaseCount('phase_codes', 0);
+    }
+
+    public function test_unscored_registration_can_be_cleared_and_its_blind_codes_are_removed(): void
+    {
+        $contest = $this->createContest('individual');
+        $this->actingAs($this->admin())
+            ->post(
+                route('admin.registrations.store', $contest),
+                $this->validEntry(Division::factory()->create())
+            )
+            ->assertRedirect();
+
+        $contestant = Contestant::query()->sole();
+
+        $this->actingAs($this->admin())
+            ->delete(route('admin.registrations.destroy', [$contest, $contestant]))
+            ->assertRedirect(route('admin.registrations.show', $contest))
+            ->assertSessionHas('status', 'Registration entry removed.');
+
+        $this->assertDatabaseMissing('contestants', ['id' => $contestant->id]);
+        $this->assertDatabaseMissing('phase_codes', ['contestant_id' => $contestant->id]);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'deleted_contestant_registration',
+            'model_id' => (string) $contestant->id,
+        ]);
+    }
+
+    public function test_registration_with_phase_results_cannot_be_cleared(): void
+    {
+        $contest = $this->createContest('individual');
+        $this->actingAs($this->admin())
+            ->post(
+                route('admin.registrations.store', $contest),
+                $this->validEntry(Division::factory()->create())
+            )
+            ->assertRedirect();
+
+        $contestant = Contestant::query()->sole();
+        PhaseResult::create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'phase' => 1,
+            'total_score' => 90,
+            'rank' => 1,
+        ]);
+
+        $this->actingAs($this->admin())
+            ->from(route('admin.registrations.show', $contest))
+            ->delete(route('admin.registrations.destroy', [$contest, $contestant]))
+            ->assertSessionHasErrors('contestant');
+
+        $this->assertDatabaseHas('contestants', ['id' => $contestant->id]);
+    }
+
+    public function test_registration_list_can_be_sorted_and_printed_with_signature_column(): void
+    {
+        $contest = $this->createContest('individual');
+        $admin = $this->admin();
+
+        foreach ([
+            ['ADN', 'Agusan del Norte', 'Alpha Reporter'],
+            ['ADS', 'Agusan del Sur', 'Zebra Reporter'],
+        ] as [$code, $divisionName, $fullName]) {
+            $division = Division::factory()->create(['code' => $code, 'name' => $divisionName]);
+            $this->actingAs($admin)
+                ->post(
+                    route('admin.registrations.store', $contest),
+                    $this->validEntry($division, $fullName)
+                )
+                ->assertRedirect();
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.show', [
+                'contest' => $contest,
+                'sort' => 'entry',
+                'direction' => 'desc',
+            ]))
+            ->assertOk()
+            ->assertSee('Signature')
+            ->assertSee('Clear entry')
+            ->assertViewHas(
+                'contestants',
+                fn ($contestants): bool => $contestants->getCollection()->pluck('full_name')->all()
+                    === ['ZEBRA REPORTER', 'ALPHA REPORTER']
+            );
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.show', [
+                'contest' => $contest,
+                'sort' => 'division',
+                'direction' => 'asc',
+            ]))
+            ->assertViewHas(
+                'contestants',
+                fn ($contestants): bool => $contestants->getCollection()->pluck('full_name')->all()
+                    === ['ALPHA REPORTER', 'ZEBRA REPORTER']
+            );
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.print', [
+                'contest' => $contest,
+                'sort' => 'entry',
+                'direction' => 'desc',
+            ]))
+            ->assertOk()
+            ->assertSee('Contest Registration List')
+            ->assertSee('ZEBRA REPORTER')
+            ->assertSee('Signature');
     }
 
     private function createContest(string $type, string $name = 'Test Contest'): Contest

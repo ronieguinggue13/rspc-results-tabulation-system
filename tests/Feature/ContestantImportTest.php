@@ -53,7 +53,7 @@ class ContestantImportTest extends TestCase
         $this->assertSame(4, PhaseCode::query()->count());
         $this->assertDatabaseHas('contestants', [
             'division_id' => $division->id,
-            'full_name' => 'Reporter One',
+            'full_name' => 'REPORTER ONE',
             'school' => 'School One',
         ]);
     }

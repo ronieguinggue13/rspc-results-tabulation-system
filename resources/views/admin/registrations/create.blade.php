@@ -59,6 +59,7 @@
                         } }}
                     </label>
                     <input id="full_name" name="full_name" value="{{ old('full_name', $contestant->full_name ?? '') }}" required maxlength="255"
+                           style="text-transform: uppercase"
                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                 </div>
 

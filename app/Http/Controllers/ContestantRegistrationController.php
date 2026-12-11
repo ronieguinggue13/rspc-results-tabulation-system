@@ -12,6 +12,8 @@ use App\Services\ContestantRegistrationService;
 use App\Services\Enclosure1AContestantImportService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 
 class ContestantRegistrationController extends Controller
@@ -40,16 +42,34 @@ class ContestantRegistrationController extends Controller
             ->with('import_report', $import->report());
     }
 
-    public function show(Contest $contest): View
+    public function show(Request $request, Contest $contest): View
     {
         $contest->load('category');
-        $contestants = $contest->contestants()
-            ->with(['division', 'teamMembers'])
-            ->orderBy('division_id')
-            ->orderBy('id')
-            ->paginate(25);
+        $validated = $request->validate([
+            'sort' => ['sometimes', Rule::in($this->sortOptions($contest))],
+            'direction' => ['sometimes', Rule::in(['asc', 'desc'])],
+        ]);
+        $sort = $validated['sort'] ?? 'division';
+        $direction = $validated['direction'] ?? 'asc';
+        $contestants = $this->registrationListQuery($contest, $sort, $direction)
+            ->paginate(25)
+            ->withQueryString();
 
-        return view('admin.registrations.show', compact('contest', 'contestants'));
+        return view('admin.registrations.show', compact('contest', 'contestants', 'sort', 'direction'));
+    }
+
+    public function printList(Request $request, Contest $contest): View
+    {
+        $contest->load('category');
+        $validated = $request->validate([
+            'sort' => ['sometimes', Rule::in($this->sortOptions($contest))],
+            'direction' => ['sometimes', Rule::in(['asc', 'desc'])],
+        ]);
+        $sort = $validated['sort'] ?? 'division';
+        $direction = $validated['direction'] ?? 'asc';
+        $contestants = $this->registrationListQuery($contest, $sort, $direction)->get();
+
+        return view('admin.registrations.print', compact('contest', 'contestants'));
     }
 
     public function create(Contest $contest): View|RedirectResponse
@@ -114,5 +134,48 @@ class ContestantRegistrationController extends Controller
 
         return to_route('admin.registrations.show', $contest)
             ->with('status', 'Registration updated. Blind code remains: '.$contestant->pen_name);
+    }
+
+    public function destroy(
+        Contest $contest,
+        Contestant $contestant,
+        ContestantRegistrationService $registrationService
+    ): RedirectResponse {
+        $registrationService->delete($contest, $contestant);
+
+        return to_route('admin.registrations.show', $contest)
+            ->with('status', 'Registration entry removed.');
+    }
+
+    private function registrationListQuery(Contest $contest, string $sort, string $direction)
+    {
+        $query = $contest->contestants()->with(['division', 'teamMembers']);
+
+        if ($sort === 'division') {
+            $query->orderBy(
+                Division::query()
+                    ->select('name')
+                    ->whereColumn('divisions.id', 'contestants.division_id'),
+                $direction
+            );
+        } else {
+            $column = match ($sort) {
+                'entry' => 'full_name',
+                'school' => 'school',
+                'paper' => 'school_paper_name',
+                'station' => 'station_name',
+                'code' => 'pen_name',
+            };
+            $query->orderBy($column, $direction);
+        }
+
+        return $query->orderBy('contestants.id');
+    }
+
+    private function sortOptions(Contest $contest): array
+    {
+        return $contest->category->usesStationName()
+            ? ['division', 'entry', 'school', 'station', 'code']
+            : ['division', 'entry', 'school', 'paper', 'code'];
     }
 }

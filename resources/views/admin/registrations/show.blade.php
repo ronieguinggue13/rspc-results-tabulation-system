@@ -14,10 +14,17 @@
                 </h2>
                 <p class="mt-1 text-sm text-gray-600">{{ $contest->level }} / {{ $contest->language }}</p>
             </div>
-            <a href="{{ route('admin.registrations.create', $contest) }}"
-               class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
-                Register entry
-            </a>
+            <div class="flex flex-wrap gap-2">
+                <a href="{{ route('admin.registrations.print', ['contest' => $contest, 'sort' => $sort, 'direction' => $direction]) }}"
+                   target="_blank"
+                   class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
+                    Printable list
+                </a>
+                <a href="{{ route('admin.registrations.create', $contest) }}"
+                   class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
+                    Register entry
+                </a>
+            </div>
         </div>
     </x-slot>
 
@@ -33,22 +40,49 @@
                     {{ session('error') }}
                 </div>
             @endif
+            @if ($errors->any())
+                <div class="mb-4 rounded-md bg-red-50 p-4 text-sm text-red-800" role="alert">
+                    <ul class="list-inside list-disc">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
             <div class="overflow-hidden rounded-lg bg-white shadow-sm">
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50">
                             <tr>
-                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">Division</th>
-                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">Entry</th>
-                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">School</th>
+                                <th scope="col" aria-sort="{{ $sort === 'division' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
+                                    class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                                    <a href="{{ request()->fullUrlWithQuery(['sort' => 'division', 'direction' => $sort === 'division' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">Division</a>
+                                </th>
+                                <th scope="col" aria-sort="{{ $sort === 'entry' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
+                                    class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                                    <a href="{{ request()->fullUrlWithQuery(['sort' => 'entry', 'direction' => $sort === 'entry' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">Entry</a>
+                                </th>
+                                <th scope="col" aria-sort="{{ $sort === 'school' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
+                                    class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                                    <a href="{{ request()->fullUrlWithQuery(['sort' => 'school', 'direction' => $sort === 'school' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">School</a>
+                                </th>
                                 @if (! $contest->category->usesStationName())
-                                    <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">School paper</th>
+                                    <th scope="col" aria-sort="{{ $sort === 'paper' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
+                                        class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                                        <a href="{{ request()->fullUrlWithQuery(['sort' => 'paper', 'direction' => $sort === 'paper' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">School paper</a>
+                                    </th>
+                                @else
+                                    <th scope="col" aria-sort="{{ $sort === 'station' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
+                                        class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                                        <a href="{{ request()->fullUrlWithQuery(['sort' => 'station', 'direction' => $sort === 'station' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">Station</a>
+                                    </th>
                                 @endif
-                                @if ($contest->category->usesStationName())
-                                    <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">Station</th>
-                                @endif
-                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">Blind code</th>
+                                <th scope="col" aria-sort="{{ $sort === 'code' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
+                                    class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                                    <a href="{{ request()->fullUrlWithQuery(['sort' => 'code', 'direction' => $sort === 'code' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">Blind code</a>
+                                </th>
+                                <th scope="col" class="min-w-48 px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">Signature</th>
                                 <th scope="col" class="px-6 py-3 text-right text-xs font-medium uppercase tracking-wide text-gray-500">Actions</th>
                             </tr>
                         </thead>
@@ -57,7 +91,7 @@
                                 <tr>
                                     <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-700">{{ $contestant->division->name }}</td>
                                     <td class="px-6 py-4 text-sm text-gray-900">
-                                        <div class="font-medium">{{ $contestant->full_name }}</div>
+                                        <div class="font-medium uppercase">{{ $contestant->full_name }}</div>
                                         @if ($contestant->teamMembers->isNotEmpty())
                                             <div class="mt-1 text-xs text-gray-500">
                                                 {{ $contestant->teamMembers->count() }} team members
@@ -72,12 +106,25 @@
                                         <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->station_name }}</td>
                                     @endif
                                     <td class="whitespace-nowrap px-6 py-4 font-mono text-sm text-gray-700">{{ $contestant->pen_name }}</td>
+                                    <td class="px-6 py-4">
+                                        <div class="h-8 w-40 border-b border-gray-500"></div>
+                                    </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-right text-sm">
                                         @if (! in_array($contest->status, ['locked', 'published'], true))
-                                            <a href="{{ route('admin.registrations.edit', [$contest, $contestant]) }}"
-                                               class="font-medium text-indigo-700 hover:text-indigo-900">
-                                                Edit
-                                            </a>
+                                            <div class="flex items-center justify-end gap-3">
+                                                <a href="{{ route('admin.registrations.edit', [$contest, $contestant]) }}"
+                                                   class="font-medium text-indigo-700 hover:text-indigo-900">
+                                                    Edit
+                                                </a>
+                                                <form method="POST" action="{{ route('admin.registrations.destroy', [$contest, $contestant]) }}"
+                                                      onsubmit="return confirm('Remove this entry and its roster and blind codes? Entries with scores or results cannot be removed.')">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="font-medium text-red-700 hover:text-red-900">
+                                                        Clear entry
+                                                    </button>
+                                                </form>
+                                            </div>
                                         @else
                                             <span class="text-gray-500">Locked</span>
                                         @endif
@@ -85,7 +132,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="6" class="px-6 py-8 text-sm text-gray-600">
+                                    <td colspan="7" class="px-6 py-8 text-sm text-gray-600">
                                         No entries registered for this contest.
                                     </td>
                                 </tr>

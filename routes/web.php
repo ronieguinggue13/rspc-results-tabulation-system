@@ -80,6 +80,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
             ->name('registrations.import');
         Route::get('/contests/{contest}/registrations', [ContestantRegistrationController::class, 'show'])
             ->name('registrations.show');
+        Route::get('/contests/{contest}/registrations/print', [ContestantRegistrationController::class, 'printList'])
+            ->name('registrations.print');
         Route::get('/contests/{contest}/registrations/create', [ContestantRegistrationController::class, 'create'])
             ->name('registrations.create');
         Route::post('/contests/{contest}/registrations', [ContestantRegistrationController::class, 'store'])
@@ -88,6 +90,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
             ->name('registrations.edit');
         Route::put('/contests/{contest}/registrations/{contestant}', [ContestantRegistrationController::class, 'update'])
             ->name('registrations.update');
+        Route::delete('/contests/{contest}/registrations/{contestant}', [ContestantRegistrationController::class, 'destroy'])
+            ->name('registrations.destroy');
     });
 
 Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
