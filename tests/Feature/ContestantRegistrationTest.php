@@ -106,6 +106,61 @@ class ContestantRegistrationTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_admin_can_edit_entry_without_changing_its_blind_codes(): void
+    {
+        $contest = $this->createContest('individual');
+        $division = Division::factory()->create();
+        $admin = $this->admin();
+
+        $this->actingAs($admin)
+            ->post(route('admin.registrations.store', $contest), $this->validEntry($division))
+            ->assertRedirect(route('admin.registrations.show', $contest));
+
+        $contestant = Contestant::query()->sole();
+        $blindCode = $contestant->pen_name;
+        $phaseCodes = $contestant->phaseCodes()->orderBy('phase')->pluck('code')->all();
+        $updatedEntry = $this->validEntry($division, 'Corrected Contestant');
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.edit', [$contest, $contestant]))
+            ->assertOk()
+            ->assertSee('Edit registered entry');
+
+        $this->actingAs($admin)
+            ->put(route('admin.registrations.update', [$contest, $contestant]), $updatedEntry)
+            ->assertRedirect(route('admin.registrations.show', $contest))
+            ->assertSessionHas('status', 'Registration updated. Blind code remains: '.$blindCode);
+
+        $contestant->refresh();
+        $this->assertSame('Corrected Contestant', $contestant->full_name);
+        $this->assertSame($blindCode, $contestant->pen_name);
+        $this->assertSame($phaseCodes, $contestant->phaseCodes()->orderBy('phase')->pluck('code')->all());
+    }
+
+    public function test_broadcast_registration_requires_and_saves_station_name(): void
+    {
+        $contest = $this->createContest('group', 'Radio Script Writing & Broadcasting');
+        $division = Division::factory()->create();
+        $entry = $this->validEntry($division);
+        $entry['team_members'] = [['name' => 'Member One', 'role' => 'Anchor']];
+
+        $this->actingAs($this->admin())
+            ->from(route('admin.registrations.create', $contest))
+            ->post(route('admin.registrations.store', $contest), $entry)
+            ->assertSessionHasErrors('station_name');
+
+        $entry['station_name'] = 'Caraga Campus Radio';
+
+        $this->actingAs($this->admin())
+            ->post(route('admin.registrations.store', $contest), $entry)
+            ->assertRedirect(route('admin.registrations.show', $contest));
+
+        $this->assertDatabaseHas('contestants', [
+            'contest_id' => $contest->id,
+            'station_name' => 'Caraga Campus Radio',
+        ]);
+    }
+
     public function test_locked_contests_reject_new_registrations(): void
     {
         $contest = $this->createContest('individual');
@@ -122,9 +177,12 @@ class ContestantRegistrationTest extends TestCase
         $this->assertDatabaseCount('phase_codes', 0);
     }
 
-    private function createContest(string $type): Contest
+    private function createContest(string $type, string $name = 'Test Contest'): Contest
     {
-        $category = ContestCategory::factory()->create(['type' => $type]);
+        $category = ContestCategory::factory()->create([
+            'name' => $name,
+            'type' => $type,
+        ]);
 
         return Contest::factory()
             ->for($category, 'category')
@@ -154,6 +212,7 @@ class ContestantRegistrationTest extends TestCase
             'school' => 'Sample School',
             'coach' => 'Sample Coach',
             'school_paper_name' => $schoolPaperName,
+            'station_name' => null,
         ];
     }
 }

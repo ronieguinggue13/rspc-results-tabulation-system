@@ -35,4 +35,13 @@ class ContestCategory extends Model
     {
         return $this->hasMany(Criterion::class, 'category_id');
     }
+
+    public function usesStationName(): bool
+    {
+        return $this->type === 'group'
+            && in_array($this->name, [
+                'Radio Script Writing & Broadcasting',
+                'TV Script Writing & Broadcasting',
+            ], true);
+    }
 }

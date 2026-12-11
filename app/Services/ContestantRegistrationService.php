@@ -24,18 +24,7 @@ class ContestantRegistrationService
                 ->lockForUpdate()
                 ->findOrFail($contest->id);
 
-            $user = Auth::user();
-
-            if (
-                $user
-                && $user->hasRole('registrar')
-                && ! $user->hasAnyRole(['super_admin', 'RTWG_admin'])
-                && ! $lockedContest->registrars()->where('users.id', $user->id)->exists()
-            ) {
-                throw ValidationException::withMessages([
-                    'contest' => 'This registrar is not assigned to the contest.',
-                ]);
-            }
+            $this->ensureRegistrarAssigned($lockedContest);
 
             if (in_array($lockedContest->status, ['locked', 'published'], true)) {
                 throw ValidationException::withMessages([
@@ -72,6 +61,7 @@ class ContestantRegistrationService
                 'school' => $data['school'],
                 'coach' => $data['coach'],
                 'school_paper_name' => $data['school_paper_name'] ?? null,
+                'station_name' => $data['station_name'] ?? null,
             ]);
 
             $teamMembers = $data['team_members'] ?? [];
@@ -95,5 +85,76 @@ class ContestantRegistrationService
 
             return $contestant;
         });
+    }
+
+    public function update(Contest $contest, Contestant $contestant, array $data): Contestant
+    {
+        return DB::transaction(function () use ($contest, $contestant, $data): Contestant {
+            $lockedContest = Contest::query()
+                ->with('category')
+                ->lockForUpdate()
+                ->findOrFail($contest->id);
+
+            $this->ensureRegistrarAssigned($lockedContest);
+
+            if (in_array($lockedContest->status, ['locked', 'published'], true)) {
+                throw ValidationException::withMessages([
+                    'contest' => 'Registration is closed for locked or published contests.',
+                ]);
+            }
+
+            $lockedContestant = $lockedContest->contestants()
+                ->lockForUpdate()
+                ->findOrFail($contestant->id);
+
+            $divisionEntries = $lockedContest->contestants()
+                ->where('division_id', $data['division_id'])
+                ->where('id', '!=', $lockedContestant->id);
+
+            if ($lockedContest->category->type === 'school_paper') {
+                if ($divisionEntries->count() >= 5) {
+                    throw ValidationException::withMessages([
+                        'division_id' => 'A division may submit up to five entries in this school-paper section.',
+                    ]);
+                }
+            } elseif ($divisionEntries->exists()) {
+                throw ValidationException::withMessages([
+                    'division_id' => 'This division already has an entry in this contest.',
+                ]);
+            }
+
+            $lockedContestant->fill([
+                'division_id' => $data['division_id'],
+                'full_name' => $data['full_name'],
+                'gender' => $data['gender'] ?? null,
+                'school' => $data['school'],
+                'coach' => $data['coach'],
+                'school_paper_name' => $data['school_paper_name'] ?? null,
+                'station_name' => $data['station_name'] ?? null,
+            ])->saveOrFail();
+
+            if ($lockedContest->category->type === 'group') {
+                $lockedContestant->teamMembers()->delete();
+                $lockedContestant->teamMembers()->createMany($data['team_members']);
+            }
+
+            return $lockedContestant;
+        });
+    }
+
+    private function ensureRegistrarAssigned(Contest $contest): void
+    {
+        $user = Auth::user();
+
+        if (
+            $user
+            && $user->hasRole('registrar')
+            && ! $user->hasAnyRole(['super_admin', 'RTWG_admin'])
+            && ! $contest->registrars()->where('users.id', $user->id)->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'contest' => 'This registrar is not assigned to the contest.',
+            ]);
+        }
     }
 }

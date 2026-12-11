@@ -6,6 +6,7 @@ use App\Http\Requests\StoreContestantRequest;
 use App\Http\Requests\StoreEnclosure1AImportRequest;
 use App\Imports\Enclosure1AContestantImport;
 use App\Models\Contest;
+use App\Models\Contestant;
 use App\Models\Division;
 use App\Services\ContestantRegistrationService;
 use App\Services\Enclosure1AContestantImportService;
@@ -62,8 +63,34 @@ class ContestantRegistrationController extends Controller
         }
 
         $divisions = Division::query()->orderBy('code')->get();
+        $teamMembers = [['name' => '', 'role' => '']];
 
-        return view('admin.registrations.create', compact('contest', 'divisions'));
+        return view('admin.registrations.create', compact('contest', 'divisions', 'teamMembers'));
+    }
+
+    public function edit(Contest $contest, Contestant $contestant): View|RedirectResponse
+    {
+        $contest->load('category');
+
+        if (in_array($contest->status, ['locked', 'published'], true)) {
+            return redirect()
+                ->route('admin.registrations.show', $contest)
+                ->with('error', 'Registration is closed for locked or published contests.');
+        }
+
+        $contestant = $contest->contestants()
+            ->with('teamMembers')
+            ->findOrFail($contestant->id);
+        $divisions = Division::query()->orderBy('code')->get();
+        $teamMembers = $contestant->teamMembers
+            ->map(fn ($member): array => ['name' => $member->name, 'role' => $member->role])
+            ->all();
+
+        if ($teamMembers === [] && $contest->category->type === 'group') {
+            $teamMembers = [['name' => '', 'role' => '']];
+        }
+
+        return view('admin.registrations.create', compact('contest', 'contestant', 'divisions', 'teamMembers'));
     }
 
     public function store(
@@ -75,5 +102,17 @@ class ContestantRegistrationController extends Controller
 
         return to_route('admin.registrations.show', $contest)
             ->with('status', 'Registration saved. Blind code: '.$contestant->pen_name);
+    }
+
+    public function update(
+        StoreContestantRequest $request,
+        Contest $contest,
+        Contestant $contestant,
+        ContestantRegistrationService $registrationService
+    ): RedirectResponse {
+        $contestant = $registrationService->update($contest, $contestant, $request->validated());
+
+        return to_route('admin.registrations.show', $contest)
+            ->with('status', 'Registration updated. Blind code remains: '.$contestant->pen_name);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Contest;
+use App\Models\Contestant;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -19,10 +20,17 @@ class StoreContestantRequest extends FormRequest
         $contest = $this->route('contest');
         $contestType = $contest->category->type;
         $divisionRules = ['required', 'integer', Rule::exists('divisions', 'id')];
+        $contestant = $this->route('contestant');
 
         if ($contestType !== 'school_paper') {
-            $divisionRules[] = Rule::unique('contestants', 'division_id')
+            $uniqueDivision = Rule::unique('contestants', 'division_id')
                 ->where(fn ($query) => $query->where('contest_id', $contest->id));
+
+            if ($contestant instanceof Contestant) {
+                $uniqueDivision->ignore($contestant->id);
+            }
+
+            $divisionRules[] = $uniqueDivision;
         }
 
         return [
@@ -32,6 +40,9 @@ class StoreContestantRequest extends FormRequest
             'school' => ['required', 'string', 'max:255'],
             'coach' => ['required', 'string', 'max:255'],
             'school_paper_name' => $contestType === 'school_paper'
+                ? ['required', 'string', 'max:255']
+                : ['prohibited'],
+            'station_name' => $contest->category->usesStationName()
                 ? ['required', 'string', 'max:255']
                 : ['prohibited'],
             'team_members' => $contestType === 'group'

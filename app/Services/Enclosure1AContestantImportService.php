@@ -80,6 +80,7 @@ class Enclosure1AContestantImportService
             $school = $this->cell($row, 'school');
             $coach = $this->cell($row, 'coach');
             $gender = $this->cell($row, 'gender');
+            $stationName = $this->cell($row, 'station_name');
 
             foreach ([
                 'Level' => $this->cell($row, 'level'),
@@ -109,6 +110,10 @@ class Enclosure1AContestantImportService
 
             if ($gender !== '' && mb_strlen($gender) > 30) {
                 $rowErrors[] = 'Gender must not exceed 30 characters.';
+            }
+
+            if ($stationName !== '' && mb_strlen($stationName) > 255) {
+                $rowErrors[] = 'Station name must not exceed 255 characters.';
             }
 
             if ($level === null) {
@@ -160,9 +165,18 @@ class Enclosure1AContestantImportService
                     'school' => $school,
                     'coach' => $coach,
                     'school_paper_name' => null,
+                    'station_name' => $stationName === '' ? null : $stationName,
                     'team_members' => [],
                 ]);
                 $report['imported']++;
+
+                if ($category->usesStationName() && $stationName === '') {
+                    $this->recordWarning(
+                        $report,
+                        $rowNumber,
+                        'Broadcast entry imported without a station name; edit the registration to add it.'
+                    );
+                }
 
                 if ($category->type === 'group') {
                     $this->recordWarning(

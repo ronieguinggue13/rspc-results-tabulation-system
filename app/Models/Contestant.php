@@ -21,6 +21,7 @@ class Contestant extends Model
         'school',
         'coach',
         'school_paper_name',
+        'station_name',
     ];
 
     public function division(): BelongsTo

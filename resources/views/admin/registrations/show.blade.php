@@ -45,7 +45,11 @@
                                 @if ($contest->category->type === 'school_paper')
                                     <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">School paper</th>
                                 @endif
+                                @if ($contest->category->usesStationName())
+                                    <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">Station</th>
+                                @endif
                                 <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">Blind code</th>
+                                <th scope="col" class="px-6 py-3 text-right text-xs font-medium uppercase tracking-wide text-gray-500">Actions</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-200 bg-white">
@@ -64,11 +68,24 @@
                                     @if ($contest->category->type === 'school_paper')
                                         <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->school_paper_name }}</td>
                                     @endif
+                                    @if ($contest->category->usesStationName())
+                                        <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->station_name }}</td>
+                                    @endif
                                     <td class="whitespace-nowrap px-6 py-4 font-mono text-sm text-gray-700">{{ $contestant->pen_name }}</td>
+                                    <td class="whitespace-nowrap px-6 py-4 text-right text-sm">
+                                        @if (! in_array($contest->status, ['locked', 'published'], true))
+                                            <a href="{{ route('admin.registrations.edit', [$contest, $contestant]) }}"
+                                               class="font-medium text-indigo-700 hover:text-indigo-900">
+                                                Edit
+                                            </a>
+                                        @else
+                                            <span class="text-gray-500">Locked</span>
+                                        @endif
+                                    </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="{{ $contest->category->type === 'school_paper' ? 5 : 4 }}" class="px-6 py-8 text-sm text-gray-600">
+                                    <td colspan="{{ 5 + ($contest->category->type === 'school_paper' ? 1 : 0) + ($contest->category->usesStationName() ? 1 : 0) }}" class="px-6 py-8 text-sm text-gray-600">
                                         No entries registered for this contest.
                                     </td>
                                 </tr>

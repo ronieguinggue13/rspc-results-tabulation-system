@@ -84,6 +84,10 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
             ->name('registrations.create');
         Route::post('/contests/{contest}/registrations', [ContestantRegistrationController::class, 'store'])
             ->name('registrations.store');
+        Route::get('/contests/{contest}/registrations/{contestant}/edit', [ContestantRegistrationController::class, 'edit'])
+            ->name('registrations.edit');
+        Route::put('/contests/{contest}/registrations/{contestant}', [ContestantRegistrationController::class, 'update'])
+            ->name('registrations.update');
     });
 
 Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])

@@ -4,12 +4,14 @@ namespace App\Services;
 
 use App\Models\Contest;
 use App\Services\Tabulation\OverallStandingsService;
+use App\Services\Tabulation\SchoolPaperStandingService;
 
 class EventStandingDashboardService
 {
     public function __construct(
         private readonly OverallStandingsService $overallStandings,
         private readonly PlacementPointsService $placementPoints,
+        private readonly SchoolPaperStandingService $topFiveStandings,
     ) {}
 
     public function forIndividual(): array
@@ -44,6 +46,7 @@ class EventStandingDashboardService
             ->get();
 
         $contestResults = [];
+        $topFiveResults = [];
 
         foreach ($contests as $contest) {
             foreach ($contest->finalResults()->with(['contestant.division'])->get() as $result) {
@@ -57,6 +60,18 @@ class EventStandingDashboardService
                     'rank' => $result->final_rank,
                     'is_disqualified' => $result->is_disqualified,
                 ];
+
+                if ($result->final_rank !== null) {
+                    $topFiveResults[] = [
+                        'division_id' => $division->id,
+                        'division_code' => $division->code,
+                        'division_name' => $division->name,
+                        'level' => $contest->level,
+                        'language' => $contest->language,
+                        'rank' => $result->final_rank,
+                        'is_disqualified' => $result->is_disqualified,
+                    ];
+                }
             }
         }
 
@@ -68,6 +83,7 @@ class EventStandingDashboardService
         return [
             'contests' => $contests,
             'standings' => $standings,
+            'topFivePerformingDivisions' => $this->topFiveStandings->calculate($topFiveResults)['overall'],
             'summary' => [
                 'contest_count' => $contests->count(),
                 'individual_count' => $contests->filter(

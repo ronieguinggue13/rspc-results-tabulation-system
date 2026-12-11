@@ -7,6 +7,7 @@ use App\Models\Contestant;
 use App\Models\ContestCategory;
 use App\Models\Criterion;
 use App\Models\Division;
+use App\Models\FinalResult;
 use App\Models\Judge;
 use App\Models\JudgeScoreSheet;
 use App\Models\PhaseCode;
@@ -182,9 +183,27 @@ class RoleAndValidatorDashboardTest extends TestCase
             'type' => 'school_paper',
         ]);
 
-        Contest::factory()->for($individualCategory, 'category')->create();
-        Contest::factory()->for($groupCategory, 'category')->create();
-        Contest::factory()->for($schoolCategory, 'category')->create();
+        $individualContest = Contest::factory()->for($individualCategory, 'category')->create();
+        $groupContest = Contest::factory()->for($groupCategory, 'category')->create();
+        $schoolContest = Contest::factory()->for($schoolCategory, 'category')->create();
+
+        $individualDivision = Division::factory()->create(['code' => 'ADN', 'name' => 'Agusan del Norte']);
+        $groupDivision = Division::factory()->create(['code' => 'ADS', 'name' => 'Agusan del Sur']);
+        $schoolDivision = Division::factory()->create(['code' => 'BAY', 'name' => 'Bayugan City']);
+        foreach ([
+            [$individualContest, $individualDivision, 2],
+            [$groupContest, $groupDivision, 1],
+            [$schoolContest, $schoolDivision, 1],
+        ] as [$contest, $division, $rank]) {
+            $contestant = Contestant::factory()->for($division)->for($contest)->create();
+            FinalResult::create([
+                'contest_id' => $contest->id,
+                'contestant_id' => $contestant->id,
+                'rank_sum' => $rank,
+                'final_rank' => $rank,
+                'is_disqualified' => false,
+            ]);
+        }
 
         $tabulator = User::factory()->create();
         $tabulator->assignRole('tabulator');
@@ -194,19 +213,32 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('Individual Events Dashboard')
             ->assertSee('News Writing')
-            ->assertDontSee('Radio Script');
+            ->assertDontSee('Radio Script')
+            ->assertSee('Top 5 Performing Divisions')
+            ->assertViewHas(
+                'topFivePerformingDivisions',
+                fn (array $standings): bool => array_column($standings, 'division_code') === ['ADN']
+            );
 
         $this->actingAs($tabulator)
             ->get(route('dashboards.group'))
             ->assertOk()
             ->assertSee('Group Events Dashboard')
             ->assertSee('Radio Script')
-            ->assertDontSee('News Writing');
+            ->assertDontSee('News Writing')
+            ->assertViewHas(
+                'topFivePerformingDivisions',
+                fn (array $standings): bool => array_column($standings, 'division_code') === ['ADS']
+            );
 
         $this->actingAs($tabulator)
             ->get(route('dashboards.combined'))
             ->assertOk()
             ->assertSee('Combined Individual & Group Overall Standings')
-            ->assertDontSee('School Paper · 1 Phase');
+            ->assertDontSee('School Paper · 1 Phase')
+            ->assertViewHas(
+                'topFivePerformingDivisions',
+                fn (array $standings): bool => array_column($standings, 'division_code') === ['ADS', 'ADN']
+            );
     }
 }

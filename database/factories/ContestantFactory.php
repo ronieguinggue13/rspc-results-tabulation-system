@@ -28,6 +28,7 @@ class ContestantFactory extends Factory
             'school' => fake()->company(),
             'coach' => fake()->name(),
             'school_paper_name' => null,
+            'station_name' => null,
         ];
     }
 }

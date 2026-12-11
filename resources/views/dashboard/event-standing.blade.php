@@ -59,6 +59,47 @@
 
             <section class="overflow-hidden rounded-lg bg-white shadow-sm">
                 <div class="border-b border-gray-200 px-6 py-4">
+                    <h3 class="text-lg font-semibold text-gray-900">Top 5 Performing Divisions</h3>
+                    <p class="mt-1 text-xs text-gray-500">
+                        Ranked by top-five placement count, then lowest rank sum, then best rank—using the School Paper dashboard method.
+                    </p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Rank</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Division</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium uppercase text-gray-500">Top 5</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium uppercase text-gray-500">Rank Sum</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium uppercase text-gray-500">Best</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            @forelse ($topFivePerformingDivisions as $division)
+                                <tr>
+                                    <td class="px-4 py-3 text-sm font-semibold text-gray-900">{{ $division['standing_rank'] }}</td>
+                                    <td class="px-4 py-3 text-sm text-gray-900">
+                                        {{ $division['division_code'] }} · {{ $division['division_name'] }}
+                                    </td>
+                                    <td class="px-4 py-3 text-right text-sm text-gray-700">{{ $division['top_five_count'] }}</td>
+                                    <td class="px-4 py-3 text-right text-sm text-gray-700">{{ $division['rank_sum'] }}</td>
+                                    <td class="px-4 py-3 text-right text-sm text-gray-700">{{ $division['best_rank'] }}</td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="5" class="px-4 py-6 text-center text-sm text-gray-500">
+                                        No top-five placements are available.
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="overflow-hidden rounded-lg bg-white shadow-sm">
+                <div class="border-b border-gray-200 px-6 py-4">
                     <h3 class="text-lg font-semibold text-gray-900">Category Events</h3>
                 </div>
                 <div class="divide-y divide-gray-200">
