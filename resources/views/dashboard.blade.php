@@ -56,8 +56,20 @@
                             <tbody class="divide-y divide-gray-200 bg-white">
                                 @foreach ($contests as $contest)
                                     <tr>
-                                        <td class="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">{{ $contest['category'] }}</td>
-                                        <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-600">{{ $contest['level'] }} / {{ $contest['language'] }}</td>
+                                        <td class="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">
+                                            {{ $contest['category'] }}
+                                            @if ($contest['category_type'] === 'school_paper')
+                                                <span class="ml-2 rounded-full bg-violet-100 px-2 py-1 text-xs font-semibold text-violet-800">
+                                                    School Paper
+                                                </span>
+                                            @endif
+                                        </td>
+                                        <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-600">
+                                            {{ $contest['level'] }} / {{ $contest['language'] }}
+                                            @if ($contest['category_type'] === 'school_paper')
+                                                · 1 phase
+                                            @endif
+                                        </td>
                                         @if ($is_judge_view)
                                             <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-600">{{ implode(', ', $contest['assigned_phases']) }}</td>
                                         @endif

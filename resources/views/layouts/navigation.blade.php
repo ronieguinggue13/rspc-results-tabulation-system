@@ -24,6 +24,13 @@
                         <x-nav-link :href="route('admin.tabulation.index')" :active="request()->routeIs('admin.tabulation.*')">
                             {{ __('Tabulation') }}
                         </x-nav-link>
+                    @endhasanyrole
+                    @hasanyrole('super_admin|RTWG_admin|tabulator')
+                        <x-nav-link :href="route('dashboard.school-papers')" :active="request()->routeIs('dashboard.school-papers')">
+                            {{ __('School Paper') }}
+                        </x-nav-link>
+                    @endhasanyrole
+                    @hasanyrole('super_admin|RTWG_admin')
                         <x-nav-link :href="route('admin.reports.index')" :active="request()->routeIs('admin.reports.*')">
                             {{ __('Reports') }}
                         </x-nav-link>
@@ -97,6 +104,11 @@
             @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin']))
                 <x-responsive-nav-link :href="route('admin.registrations.index')" :active="request()->routeIs('admin.registrations.*')">
                     {{ __('Registrations') }}
+                </x-responsive-nav-link>
+            @endif
+            @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin', 'tabulator']))
+                <x-responsive-nav-link :href="route('dashboard.school-papers')" :active="request()->routeIs('dashboard.school-papers')">
+                    {{ __('School Paper') }}
                 </x-responsive-nav-link>
             @endif
         </div>

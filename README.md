@@ -88,6 +88,8 @@ The settings page configures the overall 1st/2nd/3rd placement points and provid
 
 School-paper contests track repeated plagiarism offenses per entry: the first offense disqualifies the entry, the second notifies SDS, and the third applies the documented 3-year ban action.
 
+The dedicated School Paper dashboard indicates school-paper category events as one-phase contests and provides top-five division standings overall and for Elementary, Elementary English, Elementary Filipino, Secondary, Secondary English, and Secondary Filipino. School-paper division standings rank divisions by top-five placement count, then lowest rank sum, then best rank.
+
 ## Open questions
 
 - `contest_categories.level_allowed` is stored as a nullable string because the required allowed values and representation were not specified.

@@ -97,6 +97,7 @@ class DashboardProgressService
             $contestRows[] = [
                 'id' => $contest->id,
                 'category' => $contest->category->name,
+                'category_type' => $contest->category->type,
                 'level' => $contest->level,
                 'language' => $contest->language,
                 'status' => $contest->status,

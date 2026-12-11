@@ -9,6 +9,7 @@ use App\Http\Controllers\JudgeScoreSheetController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicResultsController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SchoolPaperDashboardController;
 use App\Http\Controllers\SchoolPaperOffenseController;
 use App\Http\Controllers\TabulationController;
 use Illuminate\Support\Facades\Route;
@@ -20,6 +21,10 @@ Route::get('/', function () {
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
+
+Route::get('/dashboard/school-papers', SchoolPaperDashboardController::class)
+    ->middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|tabulator'])
+    ->name('dashboard.school-papers');
 
 Route::get('/results', [PublicResultsController::class, 'index'])
     ->name('public.results.index');
