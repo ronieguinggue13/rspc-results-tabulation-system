@@ -1,0 +1,324 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Contest;
+use App\Models\Contestant;
+use App\Models\Criterion;
+use App\Models\TeamMember;
+use App\Support\RoleTaskList;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class BroadcastSpecialAwardsDashboardService
+{
+    private const AWARDS = [
+        'Radio Script Writing & Broadcasting' => [
+            [
+                'title' => 'Best Anchor',
+                'scope' => 'Individual member',
+                'source' => 'criterion',
+                'criterion' => 'Anchor',
+                'roles' => ['anchor'],
+            ],
+            [
+                'title' => 'Best News Presenter',
+                'scope' => 'Individual member',
+                'source' => 'criterion',
+                'criterion' => 'News Presenter',
+                'roles' => ['news presenter', 'presenter'],
+            ],
+            [
+                'title' => 'Best Technical Director / Best in Technical Application',
+                'scope' => 'Individual member',
+                'source' => 'criterion',
+                'criterion' => 'Technical Application',
+                'roles' => ['technical', 'tech director', 'technician', 'audio operator', 'sound operator'],
+            ],
+            [
+                'title' => 'Best Script / Best in Scriptwriting',
+                'scope' => 'Team',
+                'source' => 'criterion',
+                'criterion' => 'Script',
+            ],
+            [
+                'title' => 'Best Infomercial',
+                'scope' => 'Team',
+                'source' => 'criterion',
+                'criterion' => 'Infomercial',
+            ],
+            [
+                'title' => 'Best Overall Production',
+                'scope' => 'Team',
+                'source' => 'group_subtotal',
+                'criterion_group' => 'Overall Production',
+            ],
+        ],
+        'TV Script Writing & Broadcasting' => [
+            [
+                'title' => 'Best Anchor',
+                'scope' => 'Individual member',
+                'source' => 'criterion',
+                'criterion' => 'Anchor',
+                'roles' => ['anchor'],
+            ],
+            [
+                'title' => 'Best Reporter',
+                'scope' => 'Individual member',
+                'source' => 'criterion',
+                'criterion' => 'Reporter',
+                'roles' => ['reporter'],
+            ],
+            [
+                'title' => 'Best Director',
+                'scope' => 'Individual member',
+                'source' => 'final_rank',
+                'roles' => ['director'],
+            ],
+            [
+                'title' => 'Best Technical Application',
+                'scope' => 'Individual member',
+                'source' => 'criterion',
+                'criterion' => 'Technical Application',
+                'roles' => ['technical', 'tech director', 'technician', 'audio operator', 'sound operator'],
+            ],
+            [
+                'title' => 'Best Developmental Communication',
+                'scope' => 'Team',
+                'source' => 'criterion',
+                'criterion' => 'Infomercial/DevCom',
+            ],
+            [
+                'title' => 'Best News Script',
+                'scope' => 'Team',
+                'source' => 'criterion',
+                'criterion' => 'Script',
+            ],
+            [
+                'title' => 'Best Overall Production',
+                'scope' => 'Team',
+                'source' => 'group_subtotal',
+                'criterion_group' => 'Overall Newscast',
+            ],
+        ],
+    ];
+
+    public function dashboard(): array
+    {
+        $contests = Contest::query()
+            ->whereHas('category', fn ($query) => $query->whereIn('name', array_keys(self::AWARDS)))
+            ->with([
+                'category.criteria',
+                'criteria',
+                'contestants.division',
+                'contestants.teamMembers',
+                'contestants.finalResult',
+            ])
+            ->orderBy('category_id')
+            ->orderBy('level')
+            ->orderBy('language')
+            ->get();
+
+        return [
+            'contestAwards' => $contests->map(fn (Contest $contest): array => $this->contestAwards($contest))->all(),
+        ];
+    }
+
+    private function contestAwards(Contest $contest): array
+    {
+        $criteria = $contest->criteria->isNotEmpty()
+            ? $contest->criteria
+            : $contest->category->criteria;
+        $scores = $this->submittedScores($contest);
+        $definitions = self::AWARDS[$contest->category->name] ?? [];
+        $awards = [];
+
+        foreach ($definitions as $definition) {
+            $awards[] = $this->award($contest, $criteria, $scores, $definition);
+        }
+
+        return [
+            'contest' => $contest,
+            'awards' => $awards,
+        ];
+    }
+
+    private function award(Contest $contest, Collection $criteria, array $scores, array $definition): array
+    {
+        $source = $definition['source'];
+        $awardCriteria = match ($source) {
+            'criterion' => $this->criterionByName($criteria, $definition['criterion']),
+            'group_subtotal' => $criteria->filter(
+                fn (Criterion $criterion): bool => strcasecmp(
+                    trim((string) $criterion->group_name),
+                    $definition['criterion_group']
+                ) === 0
+            )->values(),
+            default => collect(),
+        };
+        $configured = $source === 'final_rank'
+            || ($source === 'criterion' && $awardCriteria instanceof Criterion)
+            || ($source === 'group_subtotal' && $awardCriteria->isNotEmpty());
+        $entries = [];
+
+        if ($configured) {
+            foreach ($contest->contestants as $contestant) {
+                if ($contestant->full_name === 'NO ENTRY' || $contestant->finalResult?->is_disqualified) {
+                    continue;
+                }
+
+                if ($source === 'final_rank') {
+                    $result = $contestant->finalResult;
+                    if ($result === null || $result->final_rank === null) {
+                        continue;
+                    }
+
+                    foreach ($contestant->teamMembers as $member) {
+                        if (! RoleTaskList::matchesAny($member->role, $definition['roles'])) {
+                            continue;
+                        }
+                        $entries[] = $this->entry($contestant, $member, null, (int) $result->final_rank, 'Final team rank');
+                    }
+
+                    continue;
+                }
+
+                $score = $source === 'criterion'
+                    ? $this->scoreFor($scores, $contestant->id, $awardCriteria->id)
+                    : $this->groupSubtotal($scores, $contestant->id, $awardCriteria);
+
+                if ($score === null) {
+                    continue;
+                }
+
+                if (isset($definition['roles'])) {
+                    foreach ($contestant->teamMembers as $member) {
+                        if (RoleTaskList::matchesAny($member->role, $definition['roles'])) {
+                            $entries[] = $this->entry($contestant, $member, $score, null, 'Average score');
+                        }
+                    }
+                } else {
+                    $entries[] = $this->entry(
+                        $contestant,
+                        null,
+                        $score,
+                        null,
+                        $source === 'group_subtotal' ? 'Weighted subtotal' : 'Average score'
+                    );
+                }
+            }
+        }
+
+        usort($entries, function (array $first, array $second) use ($source): int {
+            if ($source === 'final_rank') {
+                return ($first['metric_value'] <=> $second['metric_value'])
+                    ?: $this->compareTeamResult($first, $second)
+                    ?: strcasecmp($first['name'], $second['name']);
+            }
+
+            return ((float) $second['metric_value'] <=> (float) $first['metric_value'])
+                ?: $this->compareTeamResult($first, $second)
+                ?: strcasecmp($first['name'], $second['name']);
+        });
+
+        $entries = array_slice($entries, 0, 5);
+        foreach ($entries as $index => &$entry) {
+            $entry['award_rank'] = $index + 1;
+        }
+        unset($entry);
+
+        return [
+            'title' => $definition['title'],
+            'scope' => $definition['scope'],
+            'metric_label' => $source === 'final_rank'
+                ? 'Final team rank'
+                : ($source === 'group_subtotal' ? 'Weighted subtotal' : 'Average score'),
+            'configured' => $configured,
+            'entries' => $entries,
+        ];
+    }
+
+    private function submittedScores(Contest $contest): array
+    {
+        $rows = DB::table('scores as scores')
+            ->join('judge_score_sheets as sheets', function (JoinClause $join): void {
+                $join->on('sheets.contest_id', '=', 'scores.contest_id')
+                    ->on('sheets.judge_id', '=', 'scores.judge_id')
+                    ->on('sheets.phase_key', '=', 'scores.phase_key')
+                    ->whereNull('sheets.phase')
+                    ->where('sheets.status', 'submitted');
+            })
+            ->where('scores.contest_id', $contest->id)
+            ->whereNull('scores.phase')
+            ->select('scores.contestant_id', 'scores.criterion_id')
+            ->selectRaw('AVG(scores.raw_score) as average_score')
+            ->groupBy('scores.contestant_id', 'scores.criterion_id')
+            ->get();
+
+        $scores = [];
+        foreach ($rows as $row) {
+            $scores[$row->contestant_id][$row->criterion_id] = (float) $row->average_score;
+        }
+
+        return $scores;
+    }
+
+    private function criterionByName(Collection $criteria, string $name): ?Criterion
+    {
+        return $criteria->first(
+            fn (Criterion $criterion): bool => strcasecmp(trim($criterion->name), $name) === 0
+        );
+    }
+
+    private function scoreFor(array $scores, int $contestantId, int $criterionId): ?float
+    {
+        return $scores[$contestantId][$criterionId] ?? null;
+    }
+
+    private function groupSubtotal(array $scores, int $contestantId, Collection $criteria): ?float
+    {
+        $subtotal = 0.0;
+        foreach ($criteria as $criterion) {
+            $average = $this->scoreFor($scores, $contestantId, $criterion->id);
+            if ($average === null || (float) $criterion->max_points <= 0) {
+                return null;
+            }
+
+            $subtotal += ($average / (float) $criterion->max_points) * (float) $criterion->weight_percent;
+        }
+
+        return round($subtotal, 2);
+    }
+
+    private function entry(
+        Contestant $contestant,
+        ?TeamMember $member,
+        ?float $score,
+        ?int $teamRank,
+        string $metricLabel
+    ): array {
+        $result = $contestant->finalResult;
+
+        return [
+            'name' => $member?->name ?? $contestant->full_name,
+            'team_name' => $contestant->full_name,
+            'role' => $member?->role,
+            'school' => $member?->school ?: $contestant->school,
+            'division' => $contestant->division?->code ?? '—',
+            'metric_label' => $metricLabel,
+            'metric_value' => $teamRank ?? $score,
+            'team_rank' => $teamRank ?? $result?->final_rank,
+            'rank_sum' => $result?->rank_sum,
+        ];
+    }
+
+    private function compareTeamResult(array $first, array $second): int
+    {
+        $firstRank = $first['team_rank'] ?? PHP_INT_MAX;
+        $secondRank = $second['team_rank'] ?? PHP_INT_MAX;
+
+        return ($firstRank <=> $secondRank)
+            ?: (($first['rank_sum'] ?? PHP_INT_MAX) <=> ($second['rank_sum'] ?? PHP_INT_MAX));
+    }
+}

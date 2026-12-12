@@ -78,7 +78,7 @@ Administrators can open a per-contest tabulation matrix showing judge totals, in
 
 Contest status controls require administrator confirmation. Locking closes judge editing and registration, unlock changes a locked contest back to ongoing or removes publication from a published contest, and publication is allowed only after locking. Every status change is written to the audit log.
 
-The reports section provides official contest PDF/Excel output, judge score-sheet PDF/Excel printouts with a signature line, division consolidation reports, overall division standings, and a winners/certificate list. Its editable masterlists support school-name merging, school-paper corrections, and learner-contestant and coach name corrections across registrations. Official individual/group reports show the top three; school-paper reports show the top five.
+The reports section provides official contest PDF/Excel output, judge score-sheet PDF/Excel printouts with a signature line, division consolidation reports, overall division standings, and a winners/certificate list. Its editable masterlists support school-name merging, school-paper corrections, learner-contestant and coach name corrections, and exact group-member role/task token renaming across registrations. Official individual/group reports show the top three; school-paper reports show the top five.
 
 Public `/results` pages expose only published contests. They show the top three individual/group or top five school-paper results and published-contest division standings without judge-level scores.
 
@@ -88,7 +88,7 @@ The settings page configures the overall 1st/2nd/3rd placement points and provid
 
 School-paper contests track repeated plagiarism offenses per entry: the first offense disqualifies the entry, the second notifies SDS, and the third applies the documented 3-year ban action.
 
-The dedicated School Paper dashboard indicates school-paper category events as one-phase contests and provides top-five division standings overall and for Elementary, Elementary English, Elementary Filipino, Secondary, Secondary English, and Secondary Filipino. School-paper division standings rank divisions by top-five placement count, then lowest rank sum, then best rank.
+The dedicated School Paper dashboard indicates school-paper category events as one-phase contests and provides top-five division standings overall and for Elementary, Elementary English, Elementary Filipino, Secondary, Secondary English, and Secondary Filipino. School-paper division standings rank divisions by top-five placement count, then lowest rank sum, then best rank. Broadcast Special Awards provides separate Top 5 lists for each radio/TV contest configuration. Individual awards match comma-separated group-member role/task values and use the applicable submitted team criterion score; overall production uses the weighted subtotal of the rubric's production group, while TV Best Director follows final team rank.
 
 User roles now include `registrar` (registration entry/import only), `validator` (verify each individual phase, then confirm and lock contest results), and the existing tabulator role. Phase 2 scoring is unavailable until Phase 1 results are verified; Phase 3 scoring is unavailable until Phase 2 results are verified. Validators can select an individual contest and an available phase to print its blind-code list.
 

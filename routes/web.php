@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminScoreEntryController;
 use App\Http\Controllers\AdminSettingController;
+use App\Http\Controllers\BroadcastSpecialAwardsDashboardController;
 use App\Http\Controllers\ContestantPenaltyController;
 use App\Http\Controllers\ContestantRegistrationController;
 use App\Http\Controllers\ContestAssignmentController;
@@ -40,6 +41,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|tabulator'])
             ->name('group');
         Route::get('/combined', [EventStandingDashboardController::class, 'combined'])
             ->name('combined');
+        Route::get('/broadcast-special-awards', BroadcastSpecialAwardsDashboardController::class)
+            ->name('broadcast-special-awards');
     });
 
 Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
@@ -153,7 +156,7 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
         Route::patch('/reports/masterlists/schools/merge', [ReportController::class, 'mergeSchools'])
             ->name('reports.masterlists.schools.merge');
         Route::patch('/reports/masterlists/{kind}', [ReportController::class, 'updateMasterlist'])
-            ->whereIn('kind', ['school', 'school-paper', 'learner', 'coach'])
+            ->whereIn('kind', ['school', 'school-paper', 'learner', 'coach', 'role'])
             ->name('reports.masterlists.update');
         Route::get('/id-cards', [ReportController::class, 'idCards'])
             ->name('reports.id-cards');

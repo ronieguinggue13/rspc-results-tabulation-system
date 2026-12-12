@@ -168,6 +168,48 @@
             </section>
 
             <section class="rounded-lg bg-white p-6 shadow-sm">
+                <h3 class="font-semibold text-gray-900">Group event roles / tasks</h3>
+                <p class="mt-1 text-sm text-gray-600">Role values are comma-separated on team members. Renaming a role updates only the matching role token.</p>
+                <div class="mt-4 overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
+                        <thead class="bg-gray-50 text-xs uppercase text-gray-600">
+                            <tr>
+                                <th class="px-3 py-2">Role / task</th>
+                                <th class="px-3 py-2">School(s)</th>
+                                <th class="px-3 py-2">Learner-contestants</th>
+                                <th class="px-3 py-2">Rename</th>
+                                <th class="px-3 py-2">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200">
+                            @forelse ($masterlists['roles'] as $index => $role)
+                                @php($formId = 'rename-role-'.$index)
+                                <tr>
+                                    <td class="px-3 py-2">{{ $role['name'] }}</td>
+                                    <td class="px-3 py-2">{{ $role['schools'] === [] ? '—' : implode(', ', $role['schools']) }}</td>
+                                    <td class="px-3 py-2">{{ $role['entry_count'] }}</td>
+                                    <td class="px-3 py-2">
+                                        <form id="{{ $formId }}" method="POST" action="{{ route('admin.reports.masterlists.update', 'role') }}">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="old_name" value="{{ $role['name'] }}">
+                                        </form>
+                                        <input type="text" name="new_name" value="{{ $role['name'] }}" form="{{ $formId }}" required maxlength="255"
+                                               class="w-64 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                    </td>
+                                    <td class="px-3 py-2">
+                                        <button type="submit" form="{{ $formId }}" class="font-medium text-indigo-700 hover:text-indigo-900">Save</button>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td class="px-3 py-3 text-gray-500" colspan="5">No group event roles or tasks found.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">Coaches</h3>
                 <p class="mt-1 text-sm text-gray-600">Renaming a coach updates all matching registration entries.</p>
                 <div class="mt-4 overflow-x-auto">

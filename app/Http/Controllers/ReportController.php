@@ -17,6 +17,7 @@ use App\Models\TeamMember;
 use App\Models\User;
 use App\Services\Reports\ReportDataService;
 use App\Support\CoachList;
+use App\Support\RoleTaskList;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -130,6 +131,10 @@ class ReportController extends Controller
                 'old_name' => ['required', 'string', 'max:255'],
                 'new_name' => ['required', 'string', 'max:255', 'different:old_name'],
             ],
+            'role' => [
+                'old_name' => ['required', 'string', 'max:255'],
+                'new_name' => ['required', 'string', 'max:255', 'different:old_name'],
+            ],
             default => abort(404),
         };
         $validated = $request->validate($rules);
@@ -157,6 +162,12 @@ class ReportController extends Controller
                     ->filter(fn (Contestant $entry): bool => collect(CoachList::parse($entry->coach))
                         ->contains(fn (string $coach): bool => strcasecmp($coach, $oldName) === 0));
                 $affected = $contestants->count() + $matchingGroupEntries->count();
+            } elseif ($kind === 'role') {
+                $matchingTeamMembers = TeamMember::query()
+                    ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'))
+                    ->get(['id', 'role'])
+                    ->filter(fn (TeamMember $member): bool => RoleTaskList::contains($member->role, $oldName));
+                $affected = $matchingTeamMembers->count();
             } else {
                 $contestants = Contestant::query();
 
@@ -195,6 +206,14 @@ class ReportController extends Controller
                 }
 
                 $model = Contestant::class;
+            } elseif ($kind === 'role') {
+                foreach ($matchingTeamMembers as $member) {
+                    $member->update([
+                        'role' => RoleTaskList::rename((string) $member->role, $oldName, $newName),
+                    ]);
+                }
+
+                $model = TeamMember::class;
             } else {
                 $column = match ($kind) {
                     'school' => 'school',

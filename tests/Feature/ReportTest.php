@@ -238,7 +238,7 @@ class ReportTest extends TestCase
         TeamMember::create([
             'contestant_id' => $groupEntry->id,
             'name' => 'Learner One',
-            'role' => 'Editor',
+            'role' => 'Editor, Writer',
         ]);
 
         $this->actingAs($admin)
@@ -248,6 +248,7 @@ class ReportTest extends TestCase
             ->assertSee('North Hihg School')
             ->assertSee('Learner One')
             ->assertSee('Coach One')
+            ->assertSee('Group event roles / tasks')
             ->assertSee('schools[]');
 
         $this->actingAs($admin)
@@ -285,6 +286,13 @@ class ReportTest extends TestCase
             ])
             ->assertRedirect(route('admin.reports.masterlists'));
 
+        $this->actingAs($admin)
+            ->patch(route('admin.reports.masterlists.update', 'role'), [
+                'old_name' => 'Editor',
+                'new_name' => 'Content Editor',
+            ])
+            ->assertRedirect(route('admin.reports.masterlists'));
+
         $this->assertDatabaseHas('contestants', [
             'id' => $firstContestant->id,
             'school_paper_name' => 'The Campus Voice',
@@ -294,6 +302,7 @@ class ReportTest extends TestCase
         $this->assertDatabaseHas('team_members', [
             'contestant_id' => $groupEntry->id,
             'name' => 'LEARNER UPDATED',
+            'role' => 'Content Editor, Writer',
         ]);
         $this->assertDatabaseHas('contestants', [
             'id' => $groupEntry->id,

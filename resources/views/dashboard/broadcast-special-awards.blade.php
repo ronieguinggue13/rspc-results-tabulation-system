@@ -1,0 +1,88 @@
+<x-app-layout>
+    <x-slot name="header">
+        <h2 class="font-semibold text-xl text-gray-800 leading-tight">Broadcast Special Awards Dashboard</h2>
+    </x-slot>
+
+    <div class="py-8">
+        <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+            <div class="rounded-lg bg-white p-5 text-sm text-gray-600 shadow-sm">
+                Top 5 awards are ranked separately for each contest configuration. Individual awards use the matching
+                member role/task and that member's team score; overall production uses the rubric's production-group
+                weighted subtotal. TV Best Director follows the final team rank.
+            </div>
+
+            @forelse ($contestAwards as $contestAward)
+                @php($contest = $contestAward['contest'])
+                <section class="space-y-4 rounded-lg bg-white p-5 shadow-sm">
+                    <div class="border-b border-gray-200 pb-4">
+                        <h3 class="text-lg font-semibold text-gray-900">{{ $contest->category->name }}</h3>
+                        <p class="mt-1 text-sm text-gray-600">
+                            {{ $contest->level ?: 'All levels' }} · {{ $contest->language ?: 'All media' }}
+                        </p>
+                    </div>
+
+                    <div class="grid gap-4 lg:grid-cols-2">
+                        @foreach ($contestAward['awards'] as $award)
+                            <article class="overflow-hidden rounded-md border border-gray-200">
+                                <div class="bg-gray-50 px-4 py-3">
+                                    <h4 class="font-semibold text-gray-900">{{ $award['title'] }}</h4>
+                                    <p class="mt-1 text-xs text-gray-600">{{ $award['scope'] }} · {{ $award['metric_label'] }}</p>
+                                </div>
+                                @if (! $award['configured'])
+                                    <p class="px-4 py-4 text-sm text-amber-800">
+                                        The matching rubric criterion or group is not configured for this contest.
+                                    </p>
+                                @elseif ($award['entries'] === [])
+                                    <p class="px-4 py-4 text-sm text-gray-500">
+                                        No eligible entries yet. The required score sheets must be submitted, and individual candidates need a matching role/task.
+                                    </p>
+                                @else
+                                    <div class="overflow-x-auto">
+                                        <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
+                                            <thead class="text-xs uppercase text-gray-500">
+                                                <tr>
+                                                    <th class="px-3 py-2">Top</th>
+                                                    <th class="px-3 py-2">{{ $award['scope'] === 'Team' ? 'Team' : 'Learner-contestant' }}</th>
+                                                    @if ($award['scope'] !== 'Team')
+                                                        <th class="px-3 py-2">Team</th>
+                                                        <th class="px-3 py-2">Role / task</th>
+                                                    @endif
+                                                    <th class="px-3 py-2">School</th>
+                                                    <th class="px-3 py-2">Division</th>
+                                                    <th class="px-3 py-2">{{ $award['metric_label'] }}</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="divide-y divide-gray-100">
+                                                @foreach ($award['entries'] as $entry)
+                                                    <tr>
+                                                        <td class="px-3 py-2 font-semibold">{{ $entry['award_rank'] }}</td>
+                                                        <td class="px-3 py-2 font-medium text-gray-900">{{ $entry['name'] }}</td>
+                                                        @if ($award['scope'] !== 'Team')
+                                                            <td class="px-3 py-2">{{ $entry['team_name'] }}</td>
+                                                            <td class="px-3 py-2">{{ $entry['role'] }}</td>
+                                                        @endif
+                                                        <td class="px-3 py-2">{{ $entry['school'] ?: '—' }}</td>
+                                                        <td class="px-3 py-2">{{ $entry['division'] }}</td>
+                                                        <td class="px-3 py-2">
+                                                            {{ $award['metric_label'] === 'Final team rank'
+                                                                ? (int) $entry['metric_value']
+                                                                : number_format((float) $entry['metric_value'], 2) }}
+                                                        </td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                @endif
+                            </article>
+                        @endforeach
+                    </div>
+                </section>
+            @empty
+                <div class="rounded-lg bg-white p-6 text-sm text-gray-600 shadow-sm">
+                    No radio or TV broadcasting contest configurations have been created.
+                </div>
+            @endforelse
+        </div>
+    </div>
+</x-app-layout>

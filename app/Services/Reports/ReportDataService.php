@@ -8,6 +8,7 @@ use App\Models\Division;
 use App\Services\PlacementPointsService;
 use App\Services\Tabulation\OverallStandingsService;
 use App\Support\CoachList;
+use App\Support\RoleTaskList;
 
 class ReportDataService
 {
@@ -221,6 +222,7 @@ class ReportDataService
         $schoolPapers = [];
         $learners = [];
         $coaches = [];
+        $roles = [];
 
         $addPerson = static function (array &$list, string $name, string $school): void {
             $name = trim($name);
@@ -261,6 +263,9 @@ class ReportDataService
                     ];
                     $schools[$schoolKey]['entry_count']++;
                     $addPerson($learners, $member->name, $memberSchool);
+                    foreach (RoleTaskList::parse($member->role) as $roleName) {
+                        $addPerson($roles, $roleName, $memberSchool);
+                    }
                 }
             } elseif ($contestant->contest->category->type === 'group') {
                 $schoolKey = strtolower($schoolName);
@@ -318,6 +323,7 @@ class ReportDataService
         };
         $learners = $sortPeople($learners);
         $coaches = $sortPeople($coaches);
+        $roles = $sortPeople($roles);
 
         $schools = array_values($schools);
         $schoolPapers = array_values($schoolPapers);
@@ -330,6 +336,7 @@ class ReportDataService
             'school_papers' => $schoolPapers,
             'learners' => $learners,
             'coaches' => $coaches,
+            'roles' => $roles,
         ];
     }
 }
