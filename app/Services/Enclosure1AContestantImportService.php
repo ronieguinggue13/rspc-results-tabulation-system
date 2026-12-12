@@ -82,6 +82,7 @@ class Enclosure1AContestantImportService
             $gender = $this->cell($row, 'gender');
             $stationName = $this->cell($row, 'station_name');
             $schoolPaperName = $this->cell($row, 'school_paper_name');
+            $registrationId = $this->cell($row, 'registration_id');
 
             foreach ([
                 'Level' => $this->cell($row, 'level'),
@@ -119,6 +120,14 @@ class Enclosure1AContestantImportService
 
             if ($schoolPaperName !== '' && mb_strlen($schoolPaperName) > 255) {
                 $rowErrors[] = 'School paper name must not exceed 255 characters.';
+            }
+
+            if ($registrationId !== '' && mb_strlen($registrationId) > 50) {
+                $rowErrors[] = 'Registration ID must not exceed 50 characters.';
+            }
+
+            if ($registrationId !== '' && \App\Models\Contestant::query()->where('registration_id', $registrationId)->exists()) {
+                $rowErrors[] = 'Registration ID already exists.';
             }
 
             if ($level === null) {
@@ -170,6 +179,7 @@ class Enclosure1AContestantImportService
 
             try {
                 $this->registrationService->register($contest, [
+                    'registration_id' => $registrationId === '' ? null : $registrationId,
                     'division_id' => $division->id,
                     'full_name' => $name,
                     'gender' => $gender === '' ? null : $gender,

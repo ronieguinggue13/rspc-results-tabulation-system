@@ -1,0 +1,38 @@
+<?php
+
+use App\Models\Contestant;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('contestants', function (Blueprint $table) {
+            $table->string('registration_id', 50)->nullable()->after('id');
+            $table->unique('registration_id');
+        });
+
+        foreach (Contestant::query()->orderBy('id')->get() as $contestant) {
+            do {
+                $registrationId = 'RSPC-'.str_pad((string) $contestant->id, 6, '0', STR_PAD_LEFT);
+            } while (
+                Contestant::query()
+                    ->where('registration_id', $registrationId)
+                    ->where('id', '!=', $contestant->id)
+                    ->exists()
+            );
+
+            $contestant->forceFill(['registration_id' => $registrationId])->saveQuietly();
+        }
+    }
+
+    public function down(): void
+    {
+        Schema::table('contestants', function (Blueprint $table) {
+            $table->dropUnique(['registration_id']);
+            $table->dropColumn('registration_id');
+        });
+    }
+};

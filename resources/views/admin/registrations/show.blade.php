@@ -90,6 +90,10 @@
                                     class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
                                     <a href="{{ request()->fullUrlWithQuery(['sort' => 'entry', 'direction' => $sort === 'entry' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">Entry</a>
                                 </th>
+                                <th scope="col" aria-sort="{{ $sort === 'registration' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
+                                    class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                                    <a href="{{ request()->fullUrlWithQuery(['sort' => 'registration', 'direction' => $sort === 'registration' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">Registration ID</a>
+                                </th>
                                 <th scope="col" aria-sort="{{ $sort === 'school' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
                                     class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
                                     <a href="{{ request()->fullUrlWithQuery(['sort' => 'school', 'direction' => $sort === 'school' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">School</a>
@@ -125,6 +129,9 @@
                                             </div>
                                         @endif
                                     </td>
+                                    <td class="whitespace-nowrap px-6 py-4 font-mono text-sm text-gray-700">
+                                        {{ $contestant->registration_id }}
+                                    </td>
                                     <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->school }}</td>
                                     @if (! $contest->category->usesStationName())
                                         <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->school_paper_name }}</td>
@@ -159,7 +166,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="7" class="px-6 py-8 text-sm text-gray-600">
+                                    <td colspan="8" class="px-6 py-8 text-sm text-gray-600">
                                         No entries registered for this contest.
                                     </td>
                                 </tr>

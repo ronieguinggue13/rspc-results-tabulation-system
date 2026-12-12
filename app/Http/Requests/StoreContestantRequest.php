@@ -34,6 +34,7 @@ class StoreContestantRequest extends FormRequest
         }
 
         return [
+            'registration_id' => ['nullable', 'string', 'max:50', Rule::unique('contestants', 'registration_id')->ignore($contestant instanceof Contestant ? $contestant->id : null)],
             'division_id' => $divisionRules,
             'full_name' => ['required', 'string', 'max:255'],
             'gender' => ['nullable', 'string', 'max:30'],

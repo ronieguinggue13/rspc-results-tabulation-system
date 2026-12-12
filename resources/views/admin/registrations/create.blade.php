@@ -39,6 +39,16 @@
                 @endif
 
                 <div>
+                    <label for="registration_id" class="block text-sm font-medium text-gray-700">Registration ID</label>
+                    <input id="registration_id" name="registration_id"
+                           value="{{ old('registration_id', $contestant->registration_id ?? '') }}"
+                           maxlength="50"
+                           placeholder="Leave blank to generate automatically"
+                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    <p class="mt-1 text-xs text-gray-500">Unique learner-contestant registration identifier.</p>
+                </div>
+
+                <div>
                     <label for="division_id" class="block text-sm font-medium text-gray-700">Division</label>
                     <select id="division_id" name="division_id" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                         <option value="">Select a division</option>

@@ -20,6 +20,7 @@ class ContestantFactory extends Factory
     public function definition(): array
     {
         return [
+            'registration_id' => fake()->unique()->bothify('RSPC-######'),
             'division_id' => Division::factory(),
             'contest_id' => Contest::factory(),
             'full_name' => fake()->name(),

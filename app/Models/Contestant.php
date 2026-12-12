@@ -13,6 +13,7 @@ class Contestant extends Model
     use HasFactory;
 
     protected $fillable = [
+        'registration_id',
         'division_id',
         'contest_id',
         'full_name',

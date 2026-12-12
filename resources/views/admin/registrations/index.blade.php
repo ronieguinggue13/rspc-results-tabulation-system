@@ -47,7 +47,7 @@
                     <h3 class="text-lg font-semibold text-gray-900">Import Enclosure 1A</h3>
                     <p class="mt-1 text-sm text-gray-600">
                         Workbook headings: Level, Category, Medium, Name, Gender, Coach, School, Division.
-                        Optional headings: School Paper Name and Station Name.
+                        Optional headings: Registration ID, School Paper Name, and Station Name.
                     </p>
                     <p class="mt-1 text-xs text-amber-700">
                         Group rows are imported as team entries without roster members; add rosters before tabulation.

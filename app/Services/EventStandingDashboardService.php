@@ -79,11 +79,13 @@ class EventStandingDashboardService
             $contestResults,
             $this->placementPoints->getPointsMap()
         );
+        $topFiveStandings = $this->topFiveStandings->calculate($topFiveResults);
 
         return [
             'contests' => $contests,
             'standings' => $standings,
-            'topFivePerformingDivisions' => $this->topFiveStandings->calculate($topFiveResults)['overall'],
+            'topFiveStandings' => $topFiveStandings,
+            'topFivePerformingDivisions' => $topFiveStandings['overall'],
             'summary' => [
                 'contest_count' => $contests->count(),
                 'individual_count' => $contests->filter(

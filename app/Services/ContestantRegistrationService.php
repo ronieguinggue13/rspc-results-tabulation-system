@@ -55,6 +55,7 @@ class ContestantRegistrationService
             }
 
             $contestant = $lockedContest->contestants()->create([
+                'registration_id' => $data['registration_id'] ?? $this->generateRegistrationId(),
                 'division_id' => $data['division_id'],
                 'full_name' => Str::upper($data['full_name']),
                 'pen_name' => (string) Str::uuid(),
@@ -125,6 +126,7 @@ class ContestantRegistrationService
             }
 
             $lockedContestant->fill([
+                'registration_id' => $data['registration_id'] ?? $lockedContestant->registration_id,
                 'division_id' => $data['division_id'],
                 'full_name' => Str::upper($data['full_name']),
                 'gender' => $data['gender'] ?? null,
@@ -182,6 +184,7 @@ class ContestantRegistrationService
                 'model_id' => (string) $lockedContestant->id,
                 'old' => [
                     'contest_id' => $lockedContest->id,
+                    'registration_id' => $lockedContestant->registration_id,
                     'division_id' => $lockedContestant->division_id,
                     'full_name' => $lockedContestant->full_name,
                     'pen_name' => $lockedContestant->pen_name,
@@ -194,6 +197,15 @@ class ContestantRegistrationService
 
             $lockedContestant->delete();
         });
+    }
+
+    private function generateRegistrationId(): string
+    {
+        do {
+            $registrationId = 'RSPC-'.Str::upper(Str::random(8));
+        } while (Contestant::query()->where('registration_id', $registrationId)->exists());
+
+        return $registrationId;
     }
 
     private function ensureRegistrarAssigned(Contest $contest): void

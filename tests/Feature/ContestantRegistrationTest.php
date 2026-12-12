@@ -36,6 +36,7 @@ class ContestantRegistrationTest extends TestCase
             $contestant->pen_name
         );
         $this->assertSame('SAMPLE CONTESTANT', $contestant->full_name);
+        $this->assertMatchesRegularExpression('/^RSPC-[A-Z0-9]{8}$/', $contestant->registration_id);
         $this->assertSame([1, 2, 3], $contestant->phaseCodes()->orderBy('phase')->pluck('phase')->all());
     }
 

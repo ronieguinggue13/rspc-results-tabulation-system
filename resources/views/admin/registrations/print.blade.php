@@ -36,6 +36,7 @@
                 <th>No.</th>
                 <th>Division</th>
                 <th>Entry</th>
+                <th>Registration ID</th>
                 <th>School</th>
                 @if ($contest->category->usesStationName())
                     <th>Station</th>
@@ -52,6 +53,7 @@
                     <td>{{ $index + 1 }}</td>
                     <td>{{ $contestant->division->code }} · {{ $contestant->division->name }}</td>
                     <td class="entry">{{ $contestant->full_name }}</td>
+                    <td>{{ $contestant->registration_id }}</td>
                     <td>{{ $contestant->school }}</td>
                     @if ($contest->category->usesStationName())
                         <td>{{ $contestant->station_name }}</td>
@@ -63,7 +65,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7" style="text-align: center">No entries are registered for this contest.</td>
+                    <td colspan="8" style="text-align: center">No entries are registered for this contest.</td>
                 </tr>
             @endforelse
         </tbody>
