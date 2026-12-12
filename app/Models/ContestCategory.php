@@ -44,4 +44,39 @@ class ContestCategory extends Model
                 'TV Script Writing & Broadcasting',
             ], true);
     }
+
+    public function eventCode(): string
+    {
+        $codes = [
+            'News Writing' => 'NW',
+            'Feature Writing' => 'FW',
+            'Editorial Writing' => 'EW',
+            'Sports Writing' => 'SW',
+            'Copyediting & Headline Writing' => 'CHW',
+            'Science & Technology Writing' => 'STW',
+            'Photojournalism' => 'PJ',
+            'Editorial Cartooning' => 'EC',
+            'Column Writing' => 'CW',
+            'Mobile Journalism' => 'MJ',
+            'Radio Script Writing & Broadcasting' => 'RSWB',
+            'Collaborative Desktop Publishing' => 'CDP',
+            'Online Publishing' => 'OP',
+            'TV Script Writing & Broadcasting' => 'TVSWB',
+            'News' => 'NSP',
+            'Features' => 'FSP',
+            'Editorial' => 'ESP',
+            'Science & Technology' => 'STSP',
+            'Sports' => 'SSP',
+            'Layout & Page Design' => 'LPD',
+        ];
+
+        if (isset($codes[$this->name])) {
+            return $codes[$this->name];
+        }
+
+        $words = preg_split('/[^A-Za-z0-9]+/', strtoupper($this->name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $initials = implode('', array_map(static fn (string $word): string => substr($word, 0, 1), $words));
+
+        return $initials !== '' ? $initials : 'RSPC';
+    }
 }

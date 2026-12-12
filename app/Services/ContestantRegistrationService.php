@@ -55,7 +55,7 @@ class ContestantRegistrationService
             }
 
             $contestant = $lockedContest->contestants()->create([
-                'registration_id' => $data['registration_id'] ?? $this->generateRegistrationId(),
+                'registration_id' => $data['registration_id'] ?? $this->generateRegistrationId($lockedContest),
                 'division_id' => $data['division_id'],
                 'full_name' => Str::upper($data['full_name']),
                 'pen_name' => (string) Str::uuid(),
@@ -199,10 +199,21 @@ class ContestantRegistrationService
         });
     }
 
-    private function generateRegistrationId(): string
+    private function generateRegistrationId(Contest $contest): string
     {
         do {
-            $registrationId = 'RSPC-'.Str::upper(Str::random(8));
+            $contest->load('category');
+            $levelCode = match ($contest->level) {
+                'Elementary' => 'E',
+                'Secondary' => 'S',
+                default => 'X',
+            };
+            $mediumCode = match ($contest->language) {
+                'English' => 'E',
+                'Filipino' => 'F',
+                default => 'X',
+            };
+            $registrationId = $contest->category->eventCode().$levelCode.$mediumCode.'-'.str_pad((string) random_int(0, 99999), 5, '0', STR_PAD_LEFT);
         } while (Contestant::query()->where('registration_id', $registrationId)->exists());
 
         return $registrationId;

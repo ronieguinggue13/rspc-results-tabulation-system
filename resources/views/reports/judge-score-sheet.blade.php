@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <title>Judge Score Sheet</title>
     <style>
-        body { font-family: DejaVu Sans, sans-serif; font-size: 11px; }
+        body { font-family: "Bookman Old Style", "URW Bookman", serif; font-size: 11px; }
         h1 { font-size: 17px; text-align: center; }
         h2 { font-size: 13px; text-align: center; }
         table { width: 100%; border-collapse: collapse; margin-top: 15px; }

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Contest Registration List</title>
     <style>
-        body { font-family: Arial, sans-serif; margin: 24px; color: #111; }
+        body { font-family: "Bookman Old Style", "URW Bookman", serif; margin: 24px; color: #111; }
         h1, h2, p { margin: 0; text-align: center; }
         h1 { font-size: 19px; text-transform: uppercase; }
         h2 { margin-top: 6px; font-size: 15px; text-transform: uppercase; }
@@ -17,6 +17,7 @@
         .signature { min-width: 150px; height: 38px; }
         .print-button { margin: 0 auto 18px; display: block; padding: 8px 18px; }
         .footer { margin-top: 12px; text-align: right; }
+        .confidentiality { margin: 12px auto 0; max-width: 800px; text-align: center; font-size: 11px; font-weight: bold; text-transform: uppercase; }
         @media print {
             body { margin: 12mm; }
             .print-button { display: none; }
@@ -26,16 +27,17 @@
 </head>
 <body>
     <button type="button" class="print-button" onclick="window.print()">Print registration list</button>
-    <h1>Regional Academic and Skills Development</h1>
+    <h1>Regional Schools Press Conference</h1>
     <h2>{{ $contest->category->name }}</h2>
     <p>{{ $contest->level }} · {{ $contest->language }} · Registration List</p>
+    <p class="confidentiality">Treat this document with highest confidentiality. Do not show to judges to ensure blind judging and abstraction.</p>
 
     <table>
         <thead>
             <tr>
                 <th>No.</th>
                 <th>Division</th>
-                <th>Entry</th>
+                <th>Complete Name</th>
                 <th>Registration ID</th>
                 <th>School</th>
                 @if ($contest->category->usesStationName())

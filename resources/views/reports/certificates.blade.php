@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <title>Certificates of Winners</title>
     <style>
-        body { font-family: DejaVu Sans, sans-serif; font-size: 12px; }
+        body { font-family: "Bookman Old Style", "URW Bookman", serif; font-size: 12px; }
         h1 { font-size: 18px; text-align: center; }
         table { width: 100%; border-collapse: collapse; margin-top: 20px; }
         th, td { border: 1px solid #777; padding: 7px; }

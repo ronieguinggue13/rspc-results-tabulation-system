@@ -14,15 +14,23 @@ return new class extends Migration
             $table->unique('registration_id');
         });
 
-        foreach (Contestant::query()->orderBy('id')->get() as $contestant) {
+        foreach (Contestant::query()->with(['contest.category'])->orderBy('id')->get() as $contestant) {
+            $contest = $contestant->contest;
+            $levelCode = match ($contest->level) {
+                'Elementary' => 'E',
+                'Secondary' => 'S',
+                default => 'X',
+            };
+            $mediumCode = match ($contest->language) {
+                'English' => 'E',
+                'Filipino' => 'F',
+                default => 'X',
+            };
+
             do {
-                $registrationId = 'RSPC-'.str_pad((string) $contestant->id, 6, '0', STR_PAD_LEFT);
-            } while (
-                Contestant::query()
-                    ->where('registration_id', $registrationId)
-                    ->where('id', '!=', $contestant->id)
-                    ->exists()
-            );
+                $registrationId = $contest->category->eventCode().$levelCode.$mediumCode.'-'
+                    .str_pad((string) random_int(0, 99999), 5, '0', STR_PAD_LEFT);
+            } while (Contestant::query()->where('registration_id', $registrationId)->exists());
 
             $contestant->forceFill(['registration_id' => $registrationId])->saveQuietly();
         }

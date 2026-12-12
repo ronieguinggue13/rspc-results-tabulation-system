@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Phase {{ $phase }} Blind Codes</title>
     <style>
-        body { font-family: DejaVu Sans, sans-serif; margin: 24px; color: #111; }
+        body { font-family: "Bookman Old Style", "URW Bookman", serif; margin: 24px; color: #111; }
         h1, h2 { margin: 0; text-align: center; }
         h1 { font-size: 20px; }
         h2 { margin-top: 6px; font-size: 14px; }

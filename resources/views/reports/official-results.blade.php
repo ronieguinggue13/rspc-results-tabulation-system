@@ -4,25 +4,27 @@
     <meta charset="utf-8">
     <title>Official Results</title>
     <style>
-        body { font-family: DejaVu Sans, sans-serif; font-size: 12px; color: #111; }
+        body { font-family: "Bookman Old Style", "URW Bookman", serif; font-size: 12px; color: #111; }
         h1 { font-size: 18px; text-align: center; }
         h2 { font-size: 14px; text-align: center; }
         table { width: 100%; border-collapse: collapse; margin-top: 20px; }
         th, td { border: 1px solid #777; padding: 7px; text-align: left; }
         th { background: #eee; }
         .rank { width: 45px; text-align: center; }
+        .confidentiality { text-align: center; font-size: 11px; font-weight: bold; text-transform: uppercase; margin: 10px 0 0; }
     </style>
 </head>
 <body>
     <h1>Regional Schools Press Conference</h1>
     <h2>{{ $contest->category->name }} · {{ $contest->level }} · {{ $contest->language }}</h2>
+    <p class="confidentiality">Treat this document with highest confidentiality. Do not show to judges to ensure blind judging and abstraction.</p>
     <table>
         <thead>
             <tr>
                 <th class="rank">Rank</th>
                 <th>Division</th>
                 <th>Blind Code</th>
-                <th>Contestant / Entry</th>
+                <th>Complete Name</th>
                 <th>Rank Sum / Score</th>
             </tr>
         </thead>

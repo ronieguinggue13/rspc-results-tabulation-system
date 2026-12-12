@@ -26,7 +26,8 @@ class OfficialResultsExport implements FromCollection, WithHeadings
                 'rank' => $result->final_rank,
                 'code' => $result->contestant->pen_name,
                 'division' => $result->contestant->division->code,
-                'contestant' => $result->contestant->full_name,
+                'registration_id' => $result->contestant->registration_id,
+                'complete_name' => $result->contestant->full_name,
                 'rank_sum_or_score' => $result->rank_sum,
                 'tiebreak_note' => $result->tiebreak_note,
             ]);
@@ -34,6 +35,6 @@ class OfficialResultsExport implements FromCollection, WithHeadings
 
     public function headings(): array
     {
-        return ['Rank', 'Blind Code', 'Division', 'Contestant', 'Rank Sum / Score', 'Committee Note'];
+        return ['Rank', 'Blind Code', 'Division', 'Registration ID', 'Complete Name', 'Rank Sum / Score', 'Committee Note'];
     }
 }

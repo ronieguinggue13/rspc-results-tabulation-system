@@ -185,7 +185,7 @@
                 <table class="min-w-full divide-y divide-gray-200 text-sm">
                     <thead class="bg-gray-50">
                         <tr>
-                            <th class="px-4 py-3 text-left font-medium text-gray-700">Entry</th>
+                            <th class="px-4 py-3 text-left font-medium text-gray-700">Complete Name</th>
                             @foreach ($judgeColumns as $judgeColumn)
                                 @php
                                     $judge = $judgeColumn['judge'];

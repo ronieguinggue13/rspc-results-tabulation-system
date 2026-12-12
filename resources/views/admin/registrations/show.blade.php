@@ -88,7 +88,7 @@
                                 </th>
                                 <th scope="col" aria-sort="{{ $sort === 'entry' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
                                     class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
-                                    <a href="{{ request()->fullUrlWithQuery(['sort' => 'entry', 'direction' => $sort === 'entry' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">Entry</a>
+                                    <a href="{{ request()->fullUrlWithQuery(['sort' => 'entry', 'direction' => $sort === 'entry' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">Complete Name</a>
                                 </th>
                                 <th scope="col" aria-sort="{{ $sort === 'registration' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
                                     class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
