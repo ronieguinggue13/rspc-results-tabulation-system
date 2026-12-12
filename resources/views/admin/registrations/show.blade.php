@@ -176,7 +176,12 @@
                                         @if ($contestant->teamMembers->isNotEmpty())
                                             <ul class="mt-1 space-y-0.5 text-xs text-gray-500">
                                                 @foreach ($contestant->teamMembers as $member)
-                                                    <li>{{ $member->name }} — {{ $member->role }}</li>
+                                                    <li>
+                                                        {{ $member->name }} — {{ $member->role }}
+                                                        · {{ $member->gender ?? 'Gender not recorded' }}
+                                                        · {{ $member->school ?? 'School not recorded' }}
+                                                        · Coach: {{ $member->coach ?? 'Not recorded' }}
+                                                    </li>
                                                 @endforeach
                                             </ul>
                                         @endif
@@ -184,8 +189,20 @@
                                     <td class="whitespace-nowrap px-6 py-4 font-mono text-sm text-gray-700">
                                         {{ $contestant->registration_id }}
                                     </td>
-                                    <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->school }}</td>
-                                    <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->coach }}</td>
+                                    <td class="px-6 py-4 text-sm text-gray-700">
+                                        @if ($contest->category->type === 'group')
+                                            {{ $contestant->teamMembers->pluck('school')->filter()->unique()->implode(', ') ?: $contestant->school }}
+                                        @else
+                                            {{ $contestant->school }}
+                                        @endif
+                                    </td>
+                                    <td class="px-6 py-4 text-sm text-gray-700">
+                                        @if ($contest->category->type === 'group')
+                                            {{ $contestant->teamMembers->pluck('coach')->filter()->unique()->implode(', ') ?: $contestant->coach }}
+                                        @else
+                                            {{ $contestant->coach }}
+                                        @endif
+                                    </td>
                                     @if (! $contest->category->usesStationName())
                                         <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->school_paper_name }}</td>
                                     @endif

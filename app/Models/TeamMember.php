@@ -13,6 +13,9 @@ class TeamMember extends Model
     protected $fillable = [
         'contestant_id',
         'name',
+        'gender',
+        'school',
+        'coach',
         'role',
     ];
 

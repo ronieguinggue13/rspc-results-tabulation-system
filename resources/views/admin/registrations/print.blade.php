@@ -66,8 +66,20 @@
                     <td>{{ $contestant->division->code }} · {{ $contestant->division->name }}</td>
                     <td class="entry">{{ $contestant->full_name }}</td>
                     <td>{{ $contestant->registration_id }}</td>
-                    <td>{{ $contestant->school }}</td>
-                    <td>{{ $contestant->coach }}</td>
+                    <td>
+                        @if ($contest->category->type === 'group')
+                            {{ $contestant->teamMembers->pluck('school')->filter()->unique()->implode(', ') ?: $contestant->school }}
+                        @else
+                            {{ $contestant->school }}
+                        @endif
+                    </td>
+                    <td>
+                        @if ($contest->category->type === 'group')
+                            {{ $contestant->teamMembers->pluck('coach')->filter()->unique()->implode(', ') ?: $contestant->coach }}
+                        @else
+                            {{ $contestant->coach }}
+                        @endif
+                    </td>
                     @if ($contest->category->usesStationName())
                         <td>{{ $contestant->station_name }}</td>
                     @else
@@ -79,7 +91,12 @@
                             @if ($contestant->full_name !== 'NO ENTRY')
                                 <ul class="team-roster">
                                     @foreach ($contestant->teamMembers as $member)
-                                        <li>{{ $member->name }} — {{ $member->role }}</li>
+                                        <li>
+                                            {{ $member->name }} — {{ $member->role }}
+                                            · {{ $member->gender ?? 'Gender not recorded' }}
+                                            · {{ $member->school ?? 'School not recorded' }}
+                                            · Coach: {{ $member->coach ?? 'Not recorded' }}
+                                        </li>
                                     @endforeach
                                 </ul>
                             @endif

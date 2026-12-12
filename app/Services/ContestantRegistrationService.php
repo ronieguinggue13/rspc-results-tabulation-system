@@ -55,21 +55,23 @@ class ContestantRegistrationService
                 ]);
             }
 
+            $isGroup = $lockedContest->category->type === 'group';
+            $teamMembers = $data['team_members'] ?? [];
+            $teamMetadata = $isGroup ? $this->teamMetadata($teamMembers) : null;
+
             $contestant = $lockedContest->contestants()->create([
                 'registration_id' => $data['registration_id'] ?? $this->generateRegistrationId($lockedContest),
                 'division_id' => $data['division_id'],
                 'full_name' => Str::upper($data['full_name']),
                 'pen_name' => (string) Str::uuid(),
-                'gender' => $data['gender'] ?? null,
-                'school' => $data['school'],
-                'coach' => $data['coach'],
+                'gender' => $isGroup ? null : ($data['gender'] ?? null),
+                'school' => $isGroup ? $teamMetadata['school'] : $data['school'],
+                'coach' => $isGroup ? $teamMetadata['coach'] : $data['coach'],
                 'school_paper_name' => $data['school_paper_name'] ?? null,
                 'station_name' => $data['station_name'] ?? null,
             ]);
 
-            $teamMembers = $data['team_members'] ?? [];
-
-            if ($lockedContest->category->type === 'group' && $teamMembers !== []) {
+            if ($isGroup && $teamMembers !== []) {
                 $contestant->teamMembers()->createMany($teamMembers);
             }
 
@@ -87,6 +89,59 @@ class ContestantRegistrationService
             $contestant->saveOrFail();
 
             return $contestant;
+        });
+    }
+
+    public function importGroupRoster(Contest $contest, array $data): Contestant
+    {
+        return DB::transaction(function () use ($contest, $data): Contestant {
+            $lockedContest = Contest::query()
+                ->with('category')
+                ->lockForUpdate()
+                ->findOrFail($contest->id);
+
+            $this->ensureRegistrarAssigned($lockedContest);
+
+            if (
+                $lockedContest->category->type !== 'group'
+                || in_array($lockedContest->status, ['locked', 'published'], true)
+            ) {
+                throw ValidationException::withMessages([
+                    'contest' => 'Group roster rows can only be imported into an open group contest.',
+                ]);
+            }
+
+            $existingEntry = $lockedContest->contestants()
+                ->where('division_id', $data['division_id'])
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingEntry === null) {
+                return $this->register($lockedContest, $data);
+            }
+
+            if (
+                ! empty($data['registration_id'])
+                && $existingEntry->registration_id !== $data['registration_id']
+            ) {
+                throw ValidationException::withMessages([
+                    'registration_id' => 'This division already has a group entry with a different registration ID.',
+                ]);
+            }
+
+            $existingEntry->teamMembers()->createMany($data['team_members']);
+            $teamMetadata = $this->teamMetadata(
+                $existingEntry->teamMembers()->get(['school', 'coach'])->map(fn ($member): array => [
+                    'school' => $member->school,
+                    'coach' => $member->coach,
+                ])->all()
+            );
+            $existingEntry->gender = null;
+            $existingEntry->school = $teamMetadata['school'];
+            $existingEntry->coach = $teamMetadata['coach'];
+            $existingEntry->saveOrFail();
+
+            return $existingEntry;
         });
     }
 
@@ -126,13 +181,17 @@ class ContestantRegistrationService
                 ]);
             }
 
+            $isGroup = $lockedContest->category->type === 'group';
+            $teamMembers = $data['team_members'] ?? [];
+            $teamMetadata = $isGroup ? $this->teamMetadata($teamMembers) : null;
+
             $lockedContestant->fill([
                 'registration_id' => $data['registration_id'] ?? $lockedContestant->registration_id,
                 'division_id' => $data['division_id'],
                 'full_name' => Str::upper($data['full_name']),
-                'gender' => $data['gender'] ?? null,
-                'school' => $data['school'],
-                'coach' => $data['coach'],
+                'gender' => $isGroup ? null : ($data['gender'] ?? null),
+                'school' => $isGroup ? $teamMetadata['school'] : $data['school'],
+                'coach' => $isGroup ? $teamMetadata['coach'] : $data['coach'],
                 'school_paper_name' => $data['school_paper_name'] ?? null,
                 'station_name' => $data['station_name'] ?? null,
             ])->saveOrFail();
@@ -152,7 +211,7 @@ class ContestantRegistrationService
 
             if ($lockedContest->category->type === 'group') {
                 $lockedContestant->teamMembers()->delete();
-                $lockedContestant->teamMembers()->createMany($data['team_members']);
+                $lockedContestant->teamMembers()->createMany($teamMembers);
             }
 
             return $lockedContestant;
@@ -276,6 +335,29 @@ class ContestantRegistrationService
         } while (Contestant::query()->where('registration_id', $registrationId)->exists());
 
         return $registrationId;
+    }
+
+    private function teamMetadata(array $teamMembers): array
+    {
+        $schools = [];
+        $coaches = [];
+
+        foreach ($teamMembers as $member) {
+            $school = trim((string) ($member['school'] ?? ''));
+            if ($school !== '') {
+                $schools[strtolower($school)] ??= $school;
+            }
+
+            $coach = trim((string) ($member['coach'] ?? ''));
+            if ($coach !== '') {
+                $coaches[strtolower($coach)] ??= $coach;
+            }
+        }
+
+        return [
+            'school' => reset($schools) ?: 'NO SCHOOL',
+            'coach' => reset($coaches) ?: 'No coach assigned',
+        ];
     }
 
     private function ensureRegistrarAssigned(Contest $contest): void

@@ -62,6 +62,7 @@ class Enclosure1AContestantImportService
         $categoriesByName = $this->categoryLookup();
         $divisionsByLabel = $this->divisionLookup();
         $contestsByKey = $this->contestLookup();
+        $groupBatches = [];
 
         foreach ($rows as $offset => $row) {
             $row = $row instanceof Collection ? $row : collect((array) $row);
@@ -87,6 +88,7 @@ class Enclosure1AContestantImportService
             $stationName = $this->firstCell($row, ['station_name', 'station']);
             $schoolPaperName = $this->firstCell($row, ['school_paper_name', 'school_paper']);
             $registrationId = $this->cell($row, 'registration_id');
+            $role = $this->firstCell($row, ['role', 'team_role', 'assigned_task', 'task']);
 
             foreach ([
                 'Level' => $this->cell($row, 'level'),
@@ -128,10 +130,6 @@ class Enclosure1AContestantImportService
 
             if ($registrationId !== '' && mb_strlen($registrationId) > 50) {
                 $rowErrors[] = 'Registration ID must not exceed 50 characters.';
-            }
-
-            if ($registrationId !== '' && \App\Models\Contestant::query()->where('registration_id', $registrationId)->exists()) {
-                $rowErrors[] = 'Registration ID already exists.';
             }
 
             if ($level === null) {
@@ -179,8 +177,70 @@ class Enclosure1AContestantImportService
                 $schoolPaperName = '';
             }
 
+            if ($role !== '' && mb_strlen($role) > 255) {
+                $rowErrors[] = 'Role or assigned task must not exceed 255 characters.';
+            }
+
+            if ($category?->type === 'group' && $gender === '') {
+                $rowErrors[] = 'Gender is required for each group roster member.';
+            }
+
+            if (
+                $registrationId !== ''
+                && $contest !== null
+                && $division !== null
+                && \App\Models\Contestant::query()->where('registration_id', $registrationId)->exists()
+            ) {
+                $existingTeam = $category?->type === 'group'
+                    ? \App\Models\Contestant::query()
+                        ->where('contest_id', $contest->id)
+                        ->where('division_id', $division->id)
+                        ->where('registration_id', $registrationId)
+                        ->exists()
+                    : false;
+
+                if (! $existingTeam) {
+                    $rowErrors[] = 'Registration ID already exists.';
+                }
+            }
+
             if ($rowErrors !== []) {
                 $this->recordFailure($report, $rowNumber, implode(' ', $rowErrors));
+
+                continue;
+            }
+
+            if ($category->type === 'group') {
+                $groupKey = $contest->id.'|'.$division->id;
+                $groupBatches[$groupKey] ??= [
+                    'contest' => $contest,
+                    'division' => $division,
+                    'registration_ids' => [],
+                    'members' => [],
+                    'row_numbers' => [],
+                    'station_names' => [],
+                    'school_paper_names' => [],
+                ];
+
+                if ($registrationId !== '') {
+                    $groupBatches[$groupKey]['registration_ids'][$registrationId] = $registrationId;
+                }
+
+                $groupBatches[$groupKey]['members'][] = [
+                    'name' => $name,
+                    'role' => $role === '' ? 'Team member' : $role,
+                    'gender' => $gender,
+                    'school' => $school,
+                    'coach' => $coach,
+                ];
+                $groupBatches[$groupKey]['row_numbers'][] = $rowNumber;
+
+                if ($stationName !== '') {
+                    $groupBatches[$groupKey]['station_names'][$stationName] = $stationName;
+                }
+                if ($schoolPaperName !== '') {
+                    $groupBatches[$groupKey]['school_paper_names'][$schoolPaperName] = $schoolPaperName;
+                }
 
                 continue;
             }
@@ -207,16 +267,71 @@ class Enclosure1AContestantImportService
                     );
                 }
 
-                if ($category->type === 'group') {
-                    $this->recordWarning(
-                        $report,
-                        $rowNumber,
-                        'Group entry imported without roster members; add its roster before tabulation.'
-                    );
-                }
             } catch (ValidationException $exception) {
                 $messages = collect($exception->errors())->flatten()->all();
                 $this->recordFailure($report, $rowNumber, implode(' ', $messages));
+            }
+        }
+
+        $groupRegistrationIds = [];
+        foreach ($groupBatches as $groupKey => $batch) {
+            $registrationIds = array_values($batch['registration_ids']);
+            if (count($registrationIds) > 1) {
+                foreach ($batch['row_numbers'] as $rowNumber) {
+                    $this->recordFailure(
+                        $report,
+                        $rowNumber,
+                        'Rows for one group team must use the same Registration ID, or leave it blank to generate one.'
+                    );
+                }
+
+                continue;
+            }
+
+            $registrationId = $registrationIds[0] ?? null;
+            if ($registrationId !== null && isset($groupRegistrationIds[$registrationId])) {
+                foreach ($batch['row_numbers'] as $rowNumber) {
+                    $this->recordFailure($report, $rowNumber, 'Registration ID is already assigned to another group team in this workbook.');
+                }
+
+                continue;
+            }
+            if ($registrationId !== null) {
+                $groupRegistrationIds[$registrationId] = $groupKey;
+            }
+
+            $firstMember = $batch['members'][0];
+            $data = [
+                'registration_id' => $registrationId,
+                'division_id' => $batch['division']->id,
+                'full_name' => $batch['division']->name.' Group Entry',
+                'gender' => null,
+                'school' => $firstMember['school'],
+                'coach' => $firstMember['coach'],
+                'school_paper_name' => array_values($batch['school_paper_names'])[0] ?? null,
+                'station_name' => array_values($batch['station_names'])[0] ?? null,
+                'team_members' => $batch['members'],
+            ];
+
+            try {
+                $this->registrationService->importGroupRoster($batch['contest'], $data);
+                $report['imported'] += count($batch['members']);
+                $this->recordWarning(
+                    $report,
+                    $batch['row_numbers'][0],
+                    'Group rows were imported as roster members for one team entry in this contest and division.'
+                );
+
+                if ($batch['contest']->category->usesStationName() && $data['station_name'] === null) {
+                    foreach ($batch['row_numbers'] as $rowIndex => $rowNumber) {
+                        $this->recordWarning($report, $rowNumber, 'Group team imported without a station name.');
+                    }
+                }
+            } catch (ValidationException $exception) {
+                $messages = collect($exception->errors())->flatten()->all();
+                foreach ($batch['row_numbers'] as $rowNumber) {
+                    $this->recordFailure($report, $rowNumber, implode(' ', $messages));
+                }
             }
         }
 

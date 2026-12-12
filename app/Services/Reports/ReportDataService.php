@@ -5,7 +5,6 @@ namespace App\Services\Reports;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\Division;
-use App\Models\TeamMember;
 use App\Services\PlacementPointsService;
 use App\Services\Tabulation\OverallStandingsService;
 
@@ -191,7 +190,7 @@ class ReportDataService
     public function editableMasterlists(): array
     {
         $contestants = Contestant::query()
-            ->with(['contest.category'])
+            ->with(['contest.category', 'teamMembers'])
             ->orderBy('school')
             ->orderBy('full_name')
             ->get(['id', 'contest_id', 'school', 'school_paper_name', 'full_name', 'coach']);
@@ -226,15 +225,10 @@ class ReportDataService
             }
 
             $schoolName = trim($contestant->school);
-            $schoolKey = strtolower($schoolName);
-            $schools[$schoolKey] ??= [
-                'name' => $schoolName,
-                'entry_count' => 0,
-            ];
-            $schools[$schoolKey]['entry_count']++;
 
             $paperName = trim((string) $contestant->school_paper_name);
             if ($paperName !== '') {
+                $schoolKey = strtolower($schoolName);
                 $paperKey = $schoolKey.'|'.strtolower($paperName);
                 $schoolPapers[$paperKey] ??= [
                     'school' => $schoolName,
@@ -244,21 +238,36 @@ class ReportDataService
                 $schoolPapers[$paperKey]['entry_count']++;
             }
 
-            if ($contestant->contest->category->type !== 'group') {
+            if ($contestant->contest->category->type === 'group' && $contestant->teamMembers->isNotEmpty()) {
+                foreach ($contestant->teamMembers as $member) {
+                    $memberSchool = trim((string) ($member->school ?: $schoolName));
+                    $schoolKey = strtolower($memberSchool);
+                    $schools[$schoolKey] ??= [
+                        'name' => $memberSchool,
+                        'entry_count' => 0,
+                    ];
+                    $schools[$schoolKey]['entry_count']++;
+                    $addPerson($learners, $member->name, $memberSchool);
+                    $addPerson($coaches, (string) $member->coach, $memberSchool);
+                }
+            } elseif ($contestant->contest->category->type === 'group') {
+                $schoolKey = strtolower($schoolName);
+                $schools[$schoolKey] ??= [
+                    'name' => $schoolName,
+                    'entry_count' => 0,
+                ];
+                $schools[$schoolKey]['entry_count']++;
+                $addPerson($coaches, (string) $contestant->coach, $schoolName);
+            } else {
+                $schoolKey = strtolower($schoolName);
+                $schools[$schoolKey] ??= [
+                    'name' => $schoolName,
+                    'entry_count' => 0,
+                ];
+                $schools[$schoolKey]['entry_count']++;
                 $addPerson($learners, $contestant->full_name, $schoolName);
+                $addPerson($coaches, (string) $contestant->coach, $schoolName);
             }
-
-            $addPerson($coaches, (string) $contestant->coach, $schoolName);
-        }
-
-        $teamMembers = TeamMember::query()
-            ->with('contestant:id,school')
-            ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'))
-            ->orderBy('name')
-            ->get();
-
-        foreach ($teamMembers as $member) {
-            $addPerson($learners, $member->name, $member->contestant->school);
         }
 
         $sortPeople = static function (array $people): array {

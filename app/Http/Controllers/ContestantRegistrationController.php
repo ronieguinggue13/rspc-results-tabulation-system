@@ -153,7 +153,13 @@ class ContestantRegistrationController extends Controller
         }
 
         $divisions = Division::query()->orderBy('code')->get();
-        $teamMembers = [['name' => '', 'role' => '']];
+        $teamMembers = [[
+            'name' => '',
+            'role' => '',
+            'gender' => '',
+            'school' => '',
+            'coach' => '',
+        ]];
 
         return view('admin.registrations.create', compact('contest', 'divisions', 'teamMembers'));
     }
@@ -173,11 +179,23 @@ class ContestantRegistrationController extends Controller
             ->findOrFail($contestant->id);
         $divisions = Division::query()->orderBy('code')->get();
         $teamMembers = $contestant->teamMembers
-            ->map(fn ($member): array => ['name' => $member->name, 'role' => $member->role])
+            ->map(fn ($member): array => [
+                'name' => $member->name,
+                'role' => $member->role,
+                'gender' => $member->gender ?? '',
+                'school' => $member->school ?: $contestant->school,
+                'coach' => $member->coach ?: $contestant->coach,
+            ])
             ->all();
 
         if ($teamMembers === [] && $contest->category->type === 'group') {
-            $teamMembers = [['name' => '', 'role' => '']];
+            $teamMembers = [[
+                'name' => '',
+                'role' => '',
+                'gender' => '',
+                'school' => $contestant->school,
+                'coach' => $contestant->coach,
+            ]];
         }
 
         return view('admin.registrations.create', compact('contest', 'contestant', 'divisions', 'teamMembers'));

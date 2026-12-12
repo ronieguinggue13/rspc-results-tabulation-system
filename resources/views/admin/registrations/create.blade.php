@@ -95,39 +95,41 @@
                     </div>
                 @endif
 
-                <div>
+                @if ($contest->category->type !== 'group')
+                    <div>
                     <label for="gender" class="block text-sm font-medium text-gray-700">Gender</label>
                     <input id="gender" name="gender" value="{{ old('gender', $contestant->gender ?? '') }}" maxlength="30"
                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                </div>
+                    </div>
 
-                <div>
+                    <div>
                     <label for="school" class="block text-sm font-medium text-gray-700">School</label>
                     <input id="school" name="school" value="{{ old('school', $contestant->school ?? '') }}" required maxlength="255"
                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                </div>
+                    </div>
 
-                <div>
+                    <div>
                     <label for="coach" class="block text-sm font-medium text-gray-700">Coach</label>
                     <input id="coach" name="coach" value="{{ old('coach', $contestant->coach ?? '') }}" required maxlength="255"
                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                </div>
+                    </div>
+                @endif
 
                 @if ($contest->category->type === 'group')
                     <section x-data="{ members: @js(old('team_members', $teamMembers)) }" class="space-y-4 border-t border-gray-200 pt-5">
                         <div class="flex items-center justify-between gap-3">
                             <div>
                                 <h3 class="text-sm font-medium text-gray-900">Team members</h3>
-                                <p class="text-xs text-gray-500">Add each learner-contestant and their role(s) or assigned task(s). Separate multiple roles with commas.</p>
+                                <p class="text-xs text-gray-500">Add each learner-contestant's gender, school, and coach. Different members may have different coaches. Separate multiple roles or tasks with commas.</p>
                             </div>
-                            <button type="button" @click="members.push({ name: '', role: '' })"
+                            <button type="button" @click="members.push({ name: '', role: '', gender: '', school: '', coach: '' })"
                                     class="text-sm font-medium text-indigo-700 hover:text-indigo-900">
                                 Add member
                             </button>
                         </div>
 
                         <template x-for="(member, index) in members" :key="index">
-                            <div class="grid gap-3 sm:grid-cols-2">
+                            <div class="grid gap-3 border-b border-gray-100 pb-4 sm:grid-cols-2">
                                 <div>
                                     <label :for="`member-name-${index}`" class="block text-xs font-medium text-gray-700">Member name</label>
                                     <input :id="`member-name-${index}`" x-model="member.name" :name="`team_members[${index}][name]`" required maxlength="255"
@@ -137,6 +139,25 @@
                                     <label :for="`member-role-${index}`" class="block text-xs font-medium text-gray-700">Role(s) / assigned task(s)</label>
                                     <input :id="`member-role-${index}`" x-model="member.role" :name="`team_members[${index}][role]`" required maxlength="255"
                                            placeholder="e.g. Anchor, Reporter"
+                                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                </div>
+                                <div>
+                                    <label :for="`member-gender-${index}`" class="block text-xs font-medium text-gray-700">Gender</label>
+                                    <select :id="`member-gender-${index}`" x-model="member.gender" :name="`team_members[${index}][gender]`" required
+                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                        <option value="">Select gender</option>
+                                        <option value="Male">Male</option>
+                                        <option value="Female">Female</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label :for="`member-school-${index}`" class="block text-xs font-medium text-gray-700">School</label>
+                                    <input :id="`member-school-${index}`" x-model="member.school" :name="`team_members[${index}][school]`" required maxlength="255"
+                                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                </div>
+                                <div>
+                                    <label :for="`member-coach-${index}`" class="block text-xs font-medium text-gray-700">Coach</label>
+                                    <input :id="`member-coach-${index}`" x-model="member.coach" :name="`team_members[${index}][coach]`" required maxlength="255"
                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                                 </div>
                             </div>
