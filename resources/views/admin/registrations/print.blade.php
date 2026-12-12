@@ -22,13 +22,12 @@
         .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
         .signatures { margin-top: 32px; page-break-inside: avoid; }
         .signature-field { min-height: 48px; border-bottom: 1px solid #444; padding-top: 18px; font-size: 11px; }
-        .print-metadata { display: none; }
+        .print-metadata { margin-top: 20px; font-size: 9px; text-align: center; page-break-inside: avoid; }
         @media print {
-            @page { margin: 12mm 12mm 24mm; }
+            @page { margin: 12mm; }
             body { margin: 0; }
             .print-button { display: none; }
             th { background: #eee !important; print-color-adjust: exact; }
-            .print-metadata { position: fixed; display: block; right: 0; bottom: -18mm; left: 0; border-top: 1px solid #777; padding-top: 3px; font-size: 9px; text-align: center; }
         }
     </style>
 </head>
@@ -39,7 +38,6 @@
     <p>{{ $contest->level }} · {{ $contest->language }} · Registration List</p>
     <p class="confidentiality">Treat this document with highest confidentiality. Do not show to judges to ensure blind judging and abstraction.</p>
 
-    <p>Contest status: {{ $printLog->contest_status }}</p>
     <table>
         <thead>
             <tr>

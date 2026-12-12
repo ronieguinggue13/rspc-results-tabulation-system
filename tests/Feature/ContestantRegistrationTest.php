@@ -435,7 +435,8 @@ class ContestantRegistrationTest extends TestCase
             ->assertSee('Signature')
             ->assertSee('Time returned to RTWG-Core')
             ->assertSee('Received by: (Name and Signature of RTWG-Core)')
-            ->assertSee('Print sheet generated');
+            ->assertSee('Print sheet generated')
+            ->assertDontSee('Contest status:');
 
         $this->assertDatabaseHas('print_logs', [
             'contest_id' => $contest->id,
