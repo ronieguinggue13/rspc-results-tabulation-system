@@ -22,8 +22,10 @@ class ValidatorController extends Controller
     {
         $validated = $request->validate([
             'group' => ['sometimes', 'nullable', Rule::in(['all', ...array_keys(ContestCategory::majorContestGroups())])],
+            'contest_id' => ['sometimes', 'nullable', 'integer', Rule::exists('contests', 'id')],
         ]);
         $groupFilter = $validated['group'] ?? 'all';
+        $selectedContestId = isset($validated['contest_id']) ? (int) $validated['contest_id'] : null;
         $query = Contest::query()
             ->with(['category', 'phaseVerifications'])
             ->withCount('contestants')
@@ -34,14 +36,26 @@ class ValidatorController extends Controller
             $query->whereHas('category', fn ($category) => $category->where('type', $groupFilter));
         }
 
-        $contests = $query->get();
+        $contestOptions = $query->get();
+        $contests = $contestOptions;
+        if ($selectedContestId !== null) {
+            $selectedContest = $contestOptions->firstWhere('id', $selectedContestId);
+            if ($selectedContest === null) {
+                throw ValidationException::withMessages([
+                    'contest_id' => 'Choose a contest within the selected contest group.',
+                ]);
+            }
+            $contests = collect([$selectedContest]);
+        }
 
         $individualContests = $contests->where('category.type', 'individual');
 
         return view('validator.index', [
             'contests' => $contests,
+            'contestOptions' => $contestOptions,
             'individualContests' => $individualContests,
             'groupFilter' => $groupFilter,
+            'selectedContestId' => $selectedContestId,
         ]);
     }
 

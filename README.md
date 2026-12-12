@@ -94,7 +94,7 @@ User roles now include `registrar` (registration entry/import only), `validator`
 
 Phase 1 and Phase 2 use competition ranking, so equal weighted scores receive the same rank. Phase 1/2 ties remain eligible for later rank-sum tie-break rules; unresolved Phase 3 ties remain available for committee resolution.
 
-Administrators can assign judges to individual phases or group/school-paper one-phase assignments, and assign registrar accounts to contests using dropdown rows with add/remove controls. Contest listings are grouped under School Paper, Individual Events, and Group Events, with a dropdown filter for each group. The admin Tabulation screen also includes a direct score-entry form for an assigned judge and phase. Settings includes user-account creation, role assignment, password updates, and account deletion. Contest registration labels school-paper contests separately and identifies them as one-phase events.
+Administrators can assign judges to individual phases or group/school-paper one-phase assignments, and assign registrar accounts to a selected contest using dropdown rows with add/remove controls. The validator can select a contest to verify phases and confirm/lock results. Contest listings are grouped under School Paper, Individual Events, and Group Events, with group and contest dropdown filters. The admin Tabulation screen also includes a direct score-entry form for an assigned judge and phase. Settings includes user-account creation, role assignment, password updates, and account deletion. Contest registration labels school-paper contests separately and identifies them as one-phase events.
 
 ## Open questions
 

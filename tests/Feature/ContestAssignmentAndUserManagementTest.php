@@ -99,16 +99,23 @@ class ContestAssignmentAndUserManagementTest extends TestCase
             ->assertSeeInOrder(['1) School Paper', '2) Individual Events', '3) Group Events'])
             ->assertSee('name="judges[0][judge_id]"', false)
             ->assertSee('name="registrars[0]"', false)
+            ->assertSee('assignment-contest-filter')
             ->assertSee('+ Add judge assignment')
             ->assertSee('+ Add registrar assignment')
             ->assertDontSee('type="checkbox"', false);
 
+        $individualContest = Contest::query()
+            ->whereHas('category', fn ($query) => $query->where('name', 'Individual Category'))
+            ->firstOrFail();
         $this->actingAs($admin)
-            ->get(route('admin.assignments.index', ['group' => 'individual']))
+            ->get(route('admin.assignments.index', [
+                'group' => 'individual',
+                'contest_id' => $individualContest->id,
+            ]))
             ->assertOk()
             ->assertSee('Individual Category')
-            ->assertDontSee('School Paper Category')
-            ->assertDontSee('Group Category');
+            ->assertViewHas('contests', fn ($contests): bool => $contests->count() === 1
+                && $contests->first()->id === $individualContest->id);
     }
 
     public function test_admin_can_enter_scores_for_assigned_judge_and_phase(): void

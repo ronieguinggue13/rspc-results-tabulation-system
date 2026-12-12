@@ -36,6 +36,24 @@
                                 @endforeach
                             </select>
                         </label>
+                        <label for="validator-contest-filter" class="text-sm font-medium text-gray-700">
+                            Contest
+                            <select id="validator-contest-filter" name="contest_id" class="mt-1 block min-w-64 rounded-md border-gray-300 shadow-sm">
+                                <option value="">All contests in this group</option>
+                                @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)
+                                    @php($groupOptions = $contestOptions->filter(fn ($contest) => $contest->category->type === $groupType))
+                                    @if ($groupOptions->isNotEmpty())
+                                        <optgroup label="{{ $groupTitle }}">
+                                            @foreach ($groupOptions as $contestOption)
+                                                <option value="{{ $contestOption->id }}" @selected($selectedContestId === $contestOption->id)>
+                                                    {{ $contestOption->category->name }} · {{ $contestOption->level }} / {{ $contestOption->language }}
+                                                </option>
+                                            @endforeach
+                                        </optgroup>
+                                    @endif
+                                @endforeach
+                            </select>
+                        </label>
                         <button type="submit" class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Filter</button>
                     </form>
                 </div>
@@ -158,4 +176,12 @@
             @endif
         </div>
     </div>
+    <script>
+        const validatorGroupFilter = document.getElementById('validator-group-filter');
+        if (validatorGroupFilter) {
+            validatorGroupFilter.addEventListener('change', () => {
+                document.getElementById('validator-contest-filter').value = '';
+            });
+        }
+    </script>
 </x-app-layout>

@@ -123,6 +123,19 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
+            @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin']))
+                <x-responsive-nav-link :href="route('admin.assignments.index')" :active="request()->routeIs('admin.assignments.*')">
+                    {{ __('Assignments') }}
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('admin.tabulation.index')" :active="request()->routeIs('admin.tabulation.*')">
+                    {{ __('Tabulation') }}
+                </x-responsive-nav-link>
+            @endif
+            @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin', 'validator']))
+                <x-responsive-nav-link :href="route('validator.index')" :active="request()->routeIs('validator.*')">
+                    {{ __('Validator') }}
+                </x-responsive-nav-link>
+            @endif
             @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin', 'registrar']))
                 <x-responsive-nav-link :href="route('admin.registrations.index')" :active="request()->routeIs('admin.registrations.*')">
                     {{ __('Registrations') }}

@@ -28,8 +28,26 @@
                         @endforeach
                     </select>
                 </label>
+                <label for="assignment-contest-filter" class="text-sm font-medium text-gray-700">
+                    Contest
+                    <select id="assignment-contest-filter" name="contest_id" class="mt-1 block min-w-64 rounded-md border-gray-300 shadow-sm">
+                        <option value="">All contests in this group</option>
+                        @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)
+                            @php($groupOptions = $contestOptions->filter(fn ($contest) => $contest->category->type === $groupType))
+                            @if ($groupOptions->isNotEmpty())
+                                <optgroup label="{{ $groupTitle }}">
+                                    @foreach ($groupOptions as $contestOption)
+                                        <option value="{{ $contestOption->id }}" @selected($selectedContestId === $contestOption->id)>
+                                            {{ $contestOption->category->name }} · {{ $contestOption->level }} / {{ $contestOption->language }}
+                                        </option>
+                                    @endforeach
+                                </optgroup>
+                            @endif
+                        @endforeach
+                    </select>
+                </label>
                 <button type="submit" class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Filter</button>
-                @if ($groupFilter !== 'all')
+                @if ($groupFilter !== 'all' || $selectedContestId !== null)
                     <a href="{{ route('admin.assignments.index') }}" class="px-2 py-2 text-sm text-gray-600 hover:text-gray-900">Clear</a>
                 @endif
             </form>
@@ -222,6 +240,13 @@
         </div>
     </div>
     <script>
+        const assignmentGroupFilter = document.getElementById('assignment-group-filter');
+        if (assignmentGroupFilter) {
+            assignmentGroupFilter.addEventListener('change', () => {
+                document.getElementById('assignment-contest-filter').value = '';
+            });
+        }
+
         document.addEventListener('click', (event) => {
             const addButton = event.target.closest('[data-add-assignment]');
             if (addButton) {
