@@ -146,6 +146,13 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('contestants.school-paper-offense');
         Route::get('/reports', [ReportController::class, 'index'])
             ->name('reports.index');
+        Route::get('/reports/masterlists', [ReportController::class, 'masterlists'])
+            ->name('reports.masterlists');
+        Route::patch('/reports/masterlists/schools/merge', [ReportController::class, 'mergeSchools'])
+            ->name('reports.masterlists.schools.merge');
+        Route::patch('/reports/masterlists/{kind}', [ReportController::class, 'updateMasterlist'])
+            ->whereIn('kind', ['school', 'school-paper', 'learner', 'coach'])
+            ->name('reports.masterlists.update');
         Route::get('/id-cards', [ReportController::class, 'idCards'])
             ->name('reports.id-cards');
         Route::get('/contests/{contest}/id-cards/learner-coach', [ReportController::class, 'learnerCoachCards'])

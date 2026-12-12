@@ -404,6 +404,8 @@ class ContestantRegistrationTest extends TestCase
             ]))
             ->assertOk()
             ->assertSee('Signature')
+            ->assertSee('Coach')
+            ->assertSee('Sample Coach')
             ->assertSee('Clear entry')
             ->assertViewHas(
                 'contestants',
@@ -432,6 +434,8 @@ class ContestantRegistrationTest extends TestCase
             ->assertOk()
             ->assertSee('Contest Registration List')
             ->assertSee('ZEBRA REPORTER')
+            ->assertSee('Coach')
+            ->assertSee('Sample Coach')
             ->assertSee('Signature')
             ->assertSee('Time returned to RTWG-Core')
             ->assertSee('Received by: (Name and Signature of RTWG-Core)')

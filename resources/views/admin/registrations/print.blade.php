@@ -46,6 +46,7 @@
                 <th>Complete Name</th>
                 <th>Registration ID</th>
                 <th>School</th>
+                <th>Coach</th>
                 @if ($contest->category->usesStationName())
                     <th>Station</th>
                 @else
@@ -66,6 +67,7 @@
                     <td class="entry">{{ $contestant->full_name }}</td>
                     <td>{{ $contestant->registration_id }}</td>
                     <td>{{ $contestant->school }}</td>
+                    <td>{{ $contestant->coach }}</td>
                     @if ($contest->category->usesStationName())
                         <td>{{ $contestant->station_name }}</td>
                     @else
@@ -87,7 +89,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="{{ $contest->category->type === 'group' ? 9 : 8 }}" style="text-align: center">No entries are registered for this contest.</td>
+                    <td colspan="{{ $contest->category->type === 'group' ? 10 : 9 }}" style="text-align: center">No entries are registered for this contest.</td>
                 </tr>
             @endforelse
         </tbody>

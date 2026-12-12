@@ -92,6 +92,7 @@ class ContestantRegistrationController extends Controller
                 $candidate->where('full_name', 'like', '%'.$search.'%')
                     ->orWhere('registration_id', 'like', '%'.$search.'%')
                     ->orWhere('school', 'like', '%'.$search.'%')
+                    ->orWhere('coach', 'like', '%'.$search.'%')
                     ->orWhere('school_paper_name', 'like', '%'.$search.'%')
                     ->orWhere('station_name', 'like', '%'.$search.'%')
                     ->orWhere('pen_name', 'like', '%'.$search.'%')
@@ -368,6 +369,7 @@ class ContestantRegistrationController extends Controller
                 'registration' => 'registration_id',
                 'entry' => 'full_name',
                 'school' => 'school',
+                'coach' => 'coach',
                 'paper' => 'school_paper_name',
                 'station' => 'station_name',
                 'code' => 'pen_name',
@@ -381,8 +383,8 @@ class ContestantRegistrationController extends Controller
     private function sortOptions(Contest $contest): array
     {
         return $contest->category->usesStationName()
-            ? ['division', 'registration', 'entry', 'school', 'station', 'code']
-            : ['division', 'registration', 'entry', 'school', 'paper', 'code'];
+            ? ['division', 'registration', 'entry', 'school', 'coach', 'station', 'code']
+            : ['division', 'registration', 'entry', 'school', 'coach', 'paper', 'code'];
     }
 
     private function ensureRegistrarAssigned(Contest $contest): void

@@ -11,6 +11,10 @@
                    class="mt-4 inline-flex rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
                     Open ID Card Printing
                 </a>
+                <a href="{{ route('admin.reports.masterlists') }}"
+                   class="mt-4 ml-2 inline-flex rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
+                    Edit Masterlists
+                </a>
                 <div class="mt-4 divide-y divide-gray-200">
                     @foreach ($contests as $contest)
                         <article class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">

@@ -7,6 +7,7 @@ use App\Models\Contestant;
 use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\FinalResult;
+use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
@@ -139,6 +140,102 @@ class ReportTest extends TestCase
             'account_name' => $admin->name,
             'document_type' => 'official_results',
             'contest_status' => $contest->status,
+        ]);
+    }
+
+    public function test_admin_can_merge_schools_and_edit_masterlist_entries(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+
+        $individualCategory = ContestCategory::factory()->create([
+            'name' => 'News Writing',
+            'type' => 'individual',
+        ]);
+        $individualContest = Contest::factory()->for($individualCategory, 'category')->create();
+        $firstContestant = Contestant::factory()->for(Division::factory())->for($individualContest)->create([
+            'full_name' => 'Learner One',
+            'school' => 'North Hihg School',
+            'school_paper_name' => 'The Voice',
+            'coach' => 'Coach One',
+        ]);
+        Contestant::factory()->for(Division::factory())->for($individualContest)->create([
+            'full_name' => 'Learner Two',
+            'school' => 'North High School',
+            'school_paper_name' => 'The Voice',
+            'coach' => 'Coach One',
+        ]);
+
+        $groupCategory = ContestCategory::factory()->create([
+            'name' => 'Collaborative Publishing',
+            'type' => 'group',
+        ]);
+        $groupContest = Contest::factory()->for($groupCategory, 'category')->create();
+        $groupEntry = Contestant::factory()->for(Division::factory())->for($groupContest)->create([
+            'full_name' => 'Publishing Team',
+            'school' => 'North High School',
+            'coach' => 'Coach One',
+        ]);
+        TeamMember::create([
+            'contestant_id' => $groupEntry->id,
+            'name' => 'Learner One',
+            'role' => 'Editor',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.masterlists'))
+            ->assertOk()
+            ->assertSee('Editable Masterlists')
+            ->assertSee('North Hihg School')
+            ->assertSee('Learner One')
+            ->assertSee('Coach One')
+            ->assertSee('schools[]');
+
+        $this->actingAs($admin)
+            ->patch(route('admin.reports.masterlists.schools.merge'), [
+                'schools' => ['North Hihg School', 'North High School'],
+                'canonical_name' => 'North High School',
+            ])
+            ->assertRedirect(route('admin.reports.masterlists'));
+
+        $this->assertSame(
+            3,
+            Contestant::query()->where('school', 'North High School')->count()
+        );
+        $this->assertDatabaseMissing('contestants', ['school' => 'North Hihg School']);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.reports.masterlists.update', 'school-paper'), [
+                'school' => 'North High School',
+                'old_name' => 'The Voice',
+                'new_name' => 'The Campus Voice',
+            ])
+            ->assertRedirect(route('admin.reports.masterlists'));
+
+        $this->actingAs($admin)
+            ->patch(route('admin.reports.masterlists.update', 'learner'), [
+                'old_name' => 'Learner One',
+                'new_name' => 'Learner Updated',
+            ])
+            ->assertRedirect(route('admin.reports.masterlists'));
+
+        $this->actingAs($admin)
+            ->patch(route('admin.reports.masterlists.update', 'coach'), [
+                'old_name' => 'Coach One',
+                'new_name' => 'Coach Updated',
+            ])
+            ->assertRedirect(route('admin.reports.masterlists'));
+
+        $this->assertDatabaseHas('contestants', [
+            'id' => $firstContestant->id,
+            'school_paper_name' => 'The Campus Voice',
+            'full_name' => 'LEARNER UPDATED',
+            'coach' => 'Coach Updated',
+        ]);
+        $this->assertDatabaseHas('team_members', [
+            'contestant_id' => $groupEntry->id,
+            'name' => 'LEARNER UPDATED',
         ]);
     }
 }

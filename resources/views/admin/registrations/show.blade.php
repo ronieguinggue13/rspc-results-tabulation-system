@@ -68,7 +68,7 @@
                             <label for="entry-search" class="block text-sm font-medium text-gray-700">Filter entries</label>
                             <input id="entry-search" type="search" name="search" value="{{ $search }}"
                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                   placeholder="Name, school, division, paper/station, or blind code">
+                                   placeholder="Name, school, coach, division, paper/station, or blind code">
                         </div>
                         <input type="hidden" name="sort" value="{{ $sort }}">
                         <input type="hidden" name="direction" value="{{ $direction }}">
@@ -137,6 +137,10 @@
                                     class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
                                     <a href="{{ request()->fullUrlWithQuery(['sort' => 'school', 'direction' => $sort === 'school' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">School</a>
                                 </th>
+                                <th scope="col" aria-sort="{{ $sort === 'coach' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
+                                    class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                                    <a href="{{ request()->fullUrlWithQuery(['sort' => 'coach', 'direction' => $sort === 'coach' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">Coach</a>
+                                </th>
                                 @if (! $contest->category->usesStationName())
                                     <th scope="col" aria-sort="{{ $sort === 'paper' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
                                         class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
@@ -181,6 +185,7 @@
                                         {{ $contestant->registration_id }}
                                     </td>
                                     <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->school }}</td>
+                                    <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->coach }}</td>
                                     @if (! $contest->category->usesStationName())
                                         <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->school_paper_name }}</td>
                                     @endif
@@ -216,7 +221,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="9" class="px-6 py-8 text-sm text-gray-600">
+                                    <td colspan="10" class="px-6 py-8 text-sm text-gray-600">
                                         No entries registered for this contest.
                                     </td>
                                 </tr>

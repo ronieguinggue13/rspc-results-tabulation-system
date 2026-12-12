@@ -7,19 +7,25 @@ use App\Exports\DivisionResultsExport;
 use App\Exports\JudgeScoreSheetExport;
 use App\Exports\OfficialResultsExport;
 use App\Exports\OverallStandingsExport;
+use App\Models\AuditLog;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\Division;
 use App\Models\Judge;
 use App\Models\PrintLog;
+use App\Models\TeamMember;
 use App\Models\User;
 use App\Services\Reports\ReportDataService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -37,6 +43,165 @@ class ReportController extends Controller
                 ->limit(100)
                 ->get(),
         ]);
+    }
+
+    public function masterlists(ReportDataService $reports): View
+    {
+        return view('admin.reports.masterlists', [
+            'masterlists' => $reports->editableMasterlists(),
+        ]);
+    }
+
+    public function mergeSchools(Request $request, ReportDataService $reports): RedirectResponse
+    {
+        $validated = $request->validate([
+            'schools' => ['required', 'array', 'min:2', 'max:100'],
+            'schools.*' => ['required', 'string', 'max:255', 'distinct:ignore_case'],
+            'canonical_name' => ['required', 'string', 'max:255'],
+        ]);
+        $selectedSchoolNames = array_map('trim', $validated['schools']);
+        $selectedSchools = array_values(array_unique(array_map('strtolower', $selectedSchoolNames)));
+
+        if (count($selectedSchools) < 2) {
+            throw ValidationException::withMessages([
+                'schools' => 'Select at least two differently named schools to merge.',
+            ]);
+        }
+
+        $availableSchools = collect($reports->editableMasterlists()['schools'])
+            ->pluck('name')
+            ->map(static fn (string $school): string => strtolower(trim($school)))
+            ->all();
+
+        if (array_diff($selectedSchools, $availableSchools) !== []) {
+            throw ValidationException::withMessages([
+                'schools' => 'One or more selected schools are no longer available.',
+            ]);
+        }
+
+        $canonicalName = trim($validated['canonical_name']);
+        $affected = DB::transaction(function () use ($request, $selectedSchools, $selectedSchoolNames, $canonicalName): int {
+            $contestants = Contestant::query()
+                ->whereIn(DB::raw('LOWER(TRIM(school))'), $selectedSchools);
+            $entryCount = $contestants->count();
+
+            if ($entryCount === 0) {
+                throw ValidationException::withMessages([
+                    'schools' => 'The selected schools have no registered entries to merge.',
+                ]);
+            }
+
+            $contestants->update(['school' => $canonicalName]);
+            AuditLog::create([
+                'user_id' => $request->user()->id,
+                'action' => 'merged_school_masterlist_entries',
+                'model' => Contestant::class,
+                'model_id' => $canonicalName,
+                'old' => ['schools' => $selectedSchoolNames],
+                'new' => ['school' => $canonicalName, 'updated_entries' => $entryCount],
+                'ip' => (string) $request->ip(),
+            ]);
+
+            return $entryCount;
+        });
+
+        return to_route('admin.reports.masterlists')
+            ->with('status', $affected.' registration(s) merged under '.$canonicalName.'.');
+    }
+
+    public function updateMasterlist(Request $request, string $kind): RedirectResponse
+    {
+        $rules = match ($kind) {
+            'school' => [
+                'old_name' => ['required', 'string', 'max:255'],
+                'new_name' => ['required', 'string', 'max:255', 'different:old_name'],
+            ],
+            'school-paper' => [
+                'school' => ['required', 'string', 'max:255'],
+                'old_name' => ['required', 'string', 'max:255'],
+                'new_name' => ['required', 'string', 'max:255', 'different:old_name'],
+            ],
+            'learner' => [
+                'old_name' => ['required', 'string', 'max:255'],
+                'new_name' => ['required', 'string', 'max:255', 'different:old_name'],
+            ],
+            'coach' => [
+                'old_name' => ['required', 'string', 'max:255'],
+                'new_name' => ['required', 'string', 'max:255', 'different:old_name'],
+            ],
+            default => abort(404),
+        };
+        $validated = $request->validate($rules);
+        $oldName = trim($validated['old_name']);
+        $newName = $kind === 'learner'
+            ? Str::upper(trim($validated['new_name']))
+            : trim($validated['new_name']);
+
+        $affected = DB::transaction(function () use ($request, $kind, $validated, $oldName, $newName): int {
+            if ($kind === 'learner') {
+                $contestants = Contestant::query()
+                    ->whereRaw('LOWER(TRIM(full_name)) = ?', [strtolower($oldName)])
+                    ->whereHas('contest.category', fn ($category) => $category->where('type', '!=', 'group'));
+                $teamMembers = TeamMember::query()
+                    ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($oldName)])
+                    ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'));
+                $affected = $contestants->count() + $teamMembers->count();
+            } else {
+                $contestants = Contestant::query();
+
+                if ($kind === 'school') {
+                    $contestants->whereRaw('LOWER(TRIM(school)) = ?', [strtolower($oldName)]);
+                } elseif ($kind === 'school-paper') {
+                    $contestants
+                        ->whereRaw('LOWER(TRIM(school)) = ?', [strtolower(trim($validated['school']))])
+                        ->whereRaw('LOWER(TRIM(school_paper_name)) = ?', [strtolower($oldName)]);
+                } else {
+                    $contestants->whereRaw('LOWER(TRIM(coach)) = ?', [strtolower($oldName)]);
+                }
+
+                $affected = $contestants->count();
+            }
+
+            if ($affected === 0) {
+                throw ValidationException::withMessages([
+                    'old_name' => 'This masterlist entry is no longer available.',
+                ]);
+            }
+
+            if ($kind === 'learner') {
+                $contestants->update(['full_name' => $newName]);
+                $teamMembers->update(['name' => $newName]);
+                $model = Contestant::class.' / '.TeamMember::class;
+            } else {
+                $column = match ($kind) {
+                    'school' => 'school',
+                    'school-paper' => 'school_paper_name',
+                    'coach' => 'coach',
+                };
+                $contestants->update([$column => $newName]);
+                $model = Contestant::class;
+            }
+
+            $oldValues = ['name' => $oldName];
+            if ($kind === 'school-paper') {
+                $oldValues['school'] = trim($validated['school']);
+            }
+
+            AuditLog::create([
+                'user_id' => $request->user()->id,
+                'action' => 'updated_'.$kind.'_masterlist_entry',
+                'model' => $model,
+                'model_id' => $oldName,
+                'old' => $oldValues,
+                'new' => ['name' => $newName, 'updated_entries' => $affected],
+                'ip' => (string) $request->ip(),
+            ]);
+
+            return $affected;
+        });
+
+        return to_route('admin.reports.masterlists')
+            ->with('status', $affected.' registration(s) updated.');
     }
 
     public function contestPdf(ReportDataService $reports, Contest $contest): Response

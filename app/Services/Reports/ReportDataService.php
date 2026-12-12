@@ -5,6 +5,7 @@ namespace App\Services\Reports;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\Division;
+use App\Models\TeamMember;
 use App\Services\PlacementPointsService;
 use App\Services\Tabulation\OverallStandingsService;
 
@@ -184,6 +185,107 @@ class ReportDataService
         return [
             'schools' => $schools,
             'performance' => $performance,
+        ];
+    }
+
+    public function editableMasterlists(): array
+    {
+        $contestants = Contestant::query()
+            ->with(['contest.category'])
+            ->orderBy('school')
+            ->orderBy('full_name')
+            ->get(['id', 'contest_id', 'school', 'school_paper_name', 'full_name', 'coach']);
+        $schools = [];
+        $schoolPapers = [];
+        $learners = [];
+        $coaches = [];
+
+        $addPerson = static function (array &$list, string $name, string $school): void {
+            $name = trim($name);
+            if ($name === '') {
+                return;
+            }
+
+            $key = strtolower($name);
+            $list[$key] ??= [
+                'name' => $name,
+                'entry_count' => 0,
+                'schools' => [],
+            ];
+            $list[$key]['entry_count']++;
+
+            $school = trim($school);
+            if ($school !== '') {
+                $list[$key]['schools'][strtolower($school)] = $school;
+            }
+        };
+
+        foreach ($contestants as $contestant) {
+            if ($contestant->full_name === 'NO ENTRY') {
+                continue;
+            }
+
+            $schoolName = trim($contestant->school);
+            $schoolKey = strtolower($schoolName);
+            $schools[$schoolKey] ??= [
+                'name' => $schoolName,
+                'entry_count' => 0,
+            ];
+            $schools[$schoolKey]['entry_count']++;
+
+            $paperName = trim((string) $contestant->school_paper_name);
+            if ($paperName !== '') {
+                $paperKey = $schoolKey.'|'.strtolower($paperName);
+                $schoolPapers[$paperKey] ??= [
+                    'school' => $schoolName,
+                    'name' => $paperName,
+                    'entry_count' => 0,
+                ];
+                $schoolPapers[$paperKey]['entry_count']++;
+            }
+
+            if ($contestant->contest->category->type !== 'group') {
+                $addPerson($learners, $contestant->full_name, $schoolName);
+            }
+
+            $addPerson($coaches, (string) $contestant->coach, $schoolName);
+        }
+
+        $teamMembers = TeamMember::query()
+            ->with('contestant:id,school')
+            ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'))
+            ->orderBy('name')
+            ->get();
+
+        foreach ($teamMembers as $member) {
+            $addPerson($learners, $member->name, $member->contestant->school);
+        }
+
+        $sortPeople = static function (array $people): array {
+            foreach ($people as &$person) {
+                $person['schools'] = array_values($person['schools']);
+                sort($person['schools'], SORT_NATURAL | SORT_FLAG_CASE);
+            }
+            unset($person);
+            $people = array_values($people);
+            usort($people, static fn (array $first, array $second): int => strcasecmp($first['name'], $second['name']));
+
+            return $people;
+        };
+        $learners = $sortPeople($learners);
+        $coaches = $sortPeople($coaches);
+
+        $schools = array_values($schools);
+        $schoolPapers = array_values($schoolPapers);
+        usort($schools, static fn (array $first, array $second): int => strcasecmp($first['name'], $second['name']));
+        usort($schoolPapers, static fn (array $first, array $second): int => strcasecmp($first['school'], $second['school'])
+            ?: strcasecmp($first['name'], $second['name']));
+
+        return [
+            'schools' => $schools,
+            'school_papers' => $schoolPapers,
+            'learners' => $learners,
+            'coaches' => $coaches,
         ];
     }
 }
