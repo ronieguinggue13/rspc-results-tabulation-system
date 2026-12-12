@@ -16,7 +16,6 @@ class Enclosure1AContestantImportService
         'category',
         'medium',
         'name',
-        'gender',
         'coach',
         'school',
         'division',
@@ -46,6 +45,9 @@ class Enclosure1AContestantImportService
             ? $rows->first()->keys()->all()
             : array_keys((array) $rows->first());
         $missingHeadings = array_values(array_diff(self::REQUIRED_HEADINGS, $headings));
+        if (! $this->hasAnyHeading($headings, ['gender', 'sex', 'gender_sex', 'sex_gender', 'gender_and_sex'])) {
+            $missingHeadings[] = 'gender or sex';
+        }
 
         if ($missingHeadings !== []) {
             $this->recordFailure(
@@ -79,9 +81,9 @@ class Enclosure1AContestantImportService
             $name = $this->cell($row, 'name');
             $school = $this->cell($row, 'school');
             $coach = $this->cell($row, 'coach');
-            $gender = $this->cell($row, 'gender');
-            $stationName = $this->cell($row, 'station_name');
-            $schoolPaperName = $this->cell($row, 'school_paper_name');
+            $gender = $this->firstCell($row, ['gender', 'sex', 'gender_sex', 'sex_gender', 'gender_and_sex']);
+            $stationName = $this->firstCell($row, ['station_name', 'station']);
+            $schoolPaperName = $this->firstCell($row, ['school_paper_name', 'school_paper']);
             $registrationId = $this->cell($row, 'registration_id');
 
             foreach ([
@@ -169,6 +171,10 @@ class Enclosure1AContestantImportService
 
             if ($category !== null && $category->type === 'school_paper' && $schoolPaperName === '') {
                 $rowErrors[] = 'School paper name is required.';
+            }
+
+            if ($category !== null && $category->usesStationName()) {
+                $schoolPaperName = '';
             }
 
             if ($rowErrors !== []) {
@@ -290,6 +296,30 @@ class Enclosure1AContestantImportService
         $value = $row->get($heading);
 
         return is_scalar($value) ? trim((string) $value) : '';
+    }
+
+    private function firstCell(Collection $row, array $headings): string
+    {
+        foreach ($headings as $heading) {
+            $value = $this->cell($row, $heading);
+
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return '';
+    }
+
+    private function hasAnyHeading(array $headings, array $aliases): bool
+    {
+        foreach ($aliases as $alias) {
+            if (in_array($alias, $headings, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function isBlankRow(Collection $row): bool

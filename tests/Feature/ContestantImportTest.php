@@ -107,6 +107,40 @@ class ContestantImportTest extends TestCase
         ]);
     }
 
+    public function test_import_accepts_sex_and_school_paper_aliases_for_non_broadcast_entries(): void
+    {
+        $division = Division::factory()->create(['code' => 'ADN', 'name' => 'Agusan del Norte']);
+        $this->createContest('News Writing', 'individual', 'Elementary', 'English');
+        $this->createContest('Collaborative Desktop Publishing', 'group', 'Elementary', 'English');
+
+        $this->actingAs($this->admin())
+            ->followingRedirects()
+            ->post(
+                route('admin.registrations.import'),
+                ['file' => $this->workbook([
+                    ['Elem', 'News Writing', 'Eng', 'Reporter One', 'Female', 'Coach One', 'School One', 'ADN', 'The Campus Voice', ''],
+                    ['Elem', 'Collaborative Desktop Publishing', 'Eng', 'Publishing Team', 'Mixed', 'Coach Two', 'School Two', 'ADN', 'The Ink House', ''],
+                ], [
+                    'Level', 'Category', 'Medium', 'Name', 'Sex', 'Coach', 'School', 'Division',
+                    'School Paper', 'Station Name',
+                ])]
+            )
+            ->assertOk()
+            ->assertSee('2 imported');
+
+        $this->assertDatabaseHas('contestants', [
+            'division_id' => $division->id,
+            'full_name' => 'REPORTER ONE',
+            'gender' => 'Female',
+            'school_paper_name' => 'The Campus Voice',
+        ]);
+        $this->assertDatabaseHas('contestants', [
+            'full_name' => 'PUBLISHING TEAM',
+            'gender' => 'Mixed',
+            'school_paper_name' => 'The Ink House',
+        ]);
+    }
+
     private function createContest(
         string $name,
         string $type,
