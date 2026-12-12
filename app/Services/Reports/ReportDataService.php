@@ -3,6 +3,7 @@
 namespace App\Services\Reports;
 
 use App\Models\Contest;
+use App\Models\Contestant;
 use App\Models\Division;
 use App\Services\PlacementPointsService;
 use App\Services\Tabulation\OverallStandingsService;
@@ -100,5 +101,89 @@ class ReportDataService
         }
 
         return $winners;
+    }
+
+    public function schoolReport(): array
+    {
+        $contestants = Contestant::query()
+            ->with(['contest.category', 'finalResult'])
+            ->where('full_name', '!=', 'NO ENTRY')
+            ->orderBy('school')
+            ->orderBy('full_name')
+            ->get();
+        $schools = [];
+        $performance = [];
+        $placementPoints = $this->placementPoints->getPointsMap();
+
+        foreach ($contestants as $contestant) {
+            $schoolName = trim($contestant->school);
+            $schoolKey = strtolower($schoolName);
+            $schools[$schoolKey] ??= [
+                'school' => $schoolName,
+                'entry_count' => 0,
+                'school_papers' => [],
+            ];
+            $schools[$schoolKey]['entry_count']++;
+
+            $paperName = trim((string) $contestant->school_paper_name);
+            if ($paperName !== '') {
+                $schools[$schoolKey]['school_papers'][strtolower($paperName)] = $paperName;
+            }
+
+            $level = $contestant->contest->level;
+            $performanceKey = $schoolKey.'|'.$level;
+            $performance[$performanceKey] ??= [
+                'school' => $schoolName,
+                'level' => $level,
+                'entry_count' => 0,
+                'first_places' => 0,
+                'second_places' => 0,
+                'third_places' => 0,
+                'placement_points' => 0.0,
+            ];
+            $performance[$performanceKey]['entry_count']++;
+
+            $result = $contestant->finalResult;
+            if (
+                $result === null
+                || $contestant->contest->status !== 'published'
+                || $result->is_disqualified
+                || $contestant->contest->category->type === 'school_paper'
+                || ! in_array((int) $result->final_rank, [1, 2, 3], true)
+            ) {
+                continue;
+            }
+
+            $rank = (int) $result->final_rank;
+            $rankKey = match ($rank) {
+                1 => 'first_places',
+                2 => 'second_places',
+                3 => 'third_places',
+            };
+            $performance[$performanceKey][$rankKey]++;
+            $performance[$performanceKey]['placement_points'] += (float) ($placementPoints[$rank] ?? 0);
+        }
+
+        foreach ($schools as &$school) {
+            $school['school_papers'] = array_values($school['school_papers']);
+            sort($school['school_papers'], SORT_NATURAL | SORT_FLAG_CASE);
+        }
+        unset($school);
+
+        foreach ($performance as &$levelPerformance) {
+            $levelPerformance['placement_points'] = round($levelPerformance['placement_points'], 2);
+        }
+        unset($levelPerformance);
+
+        $schools = array_values($schools);
+        $performance = array_values($performance);
+        usort($schools, static fn (array $first, array $second): int => strcasecmp($first['school'], $second['school']));
+        usort($performance, static fn (array $first, array $second): int => strcmp($first['level'], $second['level'])
+            ?: strcasecmp($first['school'], $second['school']));
+
+        return [
+            'schools' => $schools,
+            'performance' => $performance,
+        ];
     }
 }

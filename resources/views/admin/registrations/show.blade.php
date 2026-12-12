@@ -170,9 +170,11 @@
                                     <td class="px-6 py-4 text-sm text-gray-900">
                                         <div class="font-medium uppercase">{{ $contestant->full_name }}</div>
                                         @if ($contestant->teamMembers->isNotEmpty())
-                                            <div class="mt-1 text-xs text-gray-500">
-                                                {{ $contestant->teamMembers->count() }} team members
-                                            </div>
+                                            <ul class="mt-1 space-y-0.5 text-xs text-gray-500">
+                                                @foreach ($contestant->teamMembers as $member)
+                                                    <li>{{ $member->name }} — {{ $member->role }}</li>
+                                                @endforeach
+                                            </ul>
                                         @endif
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 font-mono text-sm text-gray-700">

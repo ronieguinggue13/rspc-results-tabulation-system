@@ -11,32 +11,62 @@ use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\Division;
 use App\Models\Judge;
+use App\Models\PrintLog;
 use App\Models\User;
 use App\Services\Reports\ReportDataService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Response;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ReportController extends Controller
 {
-    public function index(): View
+    public function index(ReportDataService $reports): View
     {
         return view('admin.reports.index', [
             'contests' => Contest::query()->with(['category'])->orderBy('category_id')->get(),
             'divisions' => Division::query()->orderBy('code')->get(),
+            'schoolReport' => $reports->schoolReport(),
+            'printLogs' => PrintLog::query()
+                ->with(['contest.category', 'user'])
+                ->latest('generated_at')
+                ->limit(100)
+                ->get(),
         ]);
     }
 
     public function contestPdf(ReportDataService $reports, Contest $contest): Response
     {
-        $pdf = Pdf::loadView('reports.official-results', $reports->officialResults($contest))
+        $generatedAt = now();
+        $printedBy = Auth::user();
+        $printedByName = $printedBy?->name ?? 'Unknown account';
+        $printStatus = $contest->status;
+        $pdf = Pdf::loadView('reports.official-results', [
+            ...$reports->officialResults($contest),
+            'generatedAt' => $generatedAt,
+            'printedBy' => $printedByName,
+            'printStatus' => $printStatus,
+        ])
             ->setPaper('A4', 'portrait');
+        $content = $pdf->output();
 
-        return $pdf->download("official-results-contest-{$contest->id}.pdf");
+        PrintLog::query()->create([
+            'contest_id' => $contest->id,
+            'user_id' => $printedBy?->id,
+            'account_name' => $printedByName,
+            'document_type' => 'official_results',
+            'contest_status' => $printStatus,
+            'generated_at' => $generatedAt,
+        ]);
+
+        return response($content, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename=official-results-contest-'.$contest->id.'.pdf',
+        ]);
     }
 
     public function contestExcel(Contest $contest): BinaryFileResponse

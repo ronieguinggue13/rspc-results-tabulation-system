@@ -10,6 +10,7 @@ use App\Models\ContestCategory;
 use App\Models\Contestant;
 use App\Models\Division;
 use App\Models\JudgeScoreSheet;
+use App\Models\PrintLog;
 use App\Services\ContestantRegistrationService;
 use App\Services\Enclosure1AContestantImportService;
 use Illuminate\Contracts\View\View;
@@ -127,8 +128,17 @@ class ContestantRegistrationController extends Controller
         $sort = $validated['sort'] ?? 'division';
         $direction = $validated['direction'] ?? 'asc';
         $contestants = $this->registrationListQuery($contest, $sort, $direction)->get();
+        $user = $request->user();
+        $printLog = PrintLog::query()->create([
+            'contest_id' => $contest->id,
+            'user_id' => $user?->id,
+            'account_name' => $user?->name ?? 'Unknown account',
+            'document_type' => 'registration_sheet',
+            'contest_status' => $contest->status,
+            'generated_at' => now(),
+        ]);
 
-        return view('admin.registrations.print', compact('contest', 'contestants'));
+        return view('admin.registrations.print', compact('contest', 'contestants', 'printLog'));
     }
 
     public function create(Contest $contest): View|RedirectResponse

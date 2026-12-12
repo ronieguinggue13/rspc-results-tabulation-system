@@ -18,10 +18,17 @@
         .print-button { margin: 0 auto 18px; display: block; padding: 8px 18px; }
         .footer { margin-top: 12px; text-align: right; }
         .confidentiality { margin: 12px auto 0; max-width: 800px; text-align: center; font-size: 11px; font-weight: bold; text-transform: uppercase; }
+        .team-roster { margin: 0; padding-left: 16px; }
+        .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .signatures { margin-top: 32px; page-break-inside: avoid; }
+        .signature-field { min-height: 48px; border-bottom: 1px solid #444; padding-top: 18px; font-size: 11px; }
+        .print-metadata { display: none; }
         @media print {
-            body { margin: 12mm; }
+            @page { margin: 12mm 12mm 24mm; }
+            body { margin: 0; }
             .print-button { display: none; }
             th { background: #eee !important; print-color-adjust: exact; }
+            .print-metadata { position: fixed; display: block; right: 0; bottom: -18mm; left: 0; border-top: 1px solid #777; padding-top: 3px; font-size: 9px; text-align: center; }
         }
     </style>
 </head>
@@ -32,6 +39,7 @@
     <p>{{ $contest->level }} · {{ $contest->language }} · Registration List</p>
     <p class="confidentiality">Treat this document with highest confidentiality. Do not show to judges to ensure blind judging and abstraction.</p>
 
+    <p>Contest status: {{ $printLog->contest_status }}</p>
     <table>
         <thead>
             <tr>
@@ -46,6 +54,9 @@
                     <th>School paper</th>
                 @endif
                 <th>Blind code</th>
+                @if ($contest->category->type === 'group')
+                    <th>Learner-contestant / role(s) or task(s)</th>
+                @endif
                 <th>Signature</th>
             </tr>
         </thead>
@@ -63,15 +74,37 @@
                         <td>{{ $contestant->school_paper_name }}</td>
                     @endif
                     <td>{{ $contestant->full_name === 'NO ENTRY' ? '—' : $contestant->pen_name }}</td>
+                    @if ($contest->category->type === 'group')
+                        <td>
+                            @if ($contestant->full_name !== 'NO ENTRY')
+                                <ul class="team-roster">
+                                    @foreach ($contestant->teamMembers as $member)
+                                        <li>{{ $member->name }} — {{ $member->role }}</li>
+                                    @endforeach
+                                </ul>
+                            @endif
+                        </td>
+                    @endif
                     <td class="signature"></td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="8" style="text-align: center">No entries are registered for this contest.</td>
+                    <td colspan="{{ $contest->category->type === 'group' ? 9 : 8 }}" style="text-align: center">No entries are registered for this contest.</td>
                 </tr>
             @endforelse
         </tbody>
     </table>
     <p class="footer">Total entries: {{ $contestants->count() }}</p>
+    <section class="signatures">
+        <div class="signature-field">Time returned to RTWG-Core: ______________________________________________</div>
+        <div class="grid">
+            <div class="signature-field">Received by: (Name and Signature of RTWG-Core)</div>
+            <div class="signature-field">Name and Signature of Proctor</div>
+            <div class="signature-field">Name and Signature of Event/Contest Supervisor (RO-EPS)</div>
+        </div>
+    </section>
+    <div class="print-metadata">
+        Print sheet generated {{ $printLog->generated_at->format('Y-m-d H:i:s T') }} · Account: {{ $printLog->account_name }}
+    </div>
 </body>
 </html>

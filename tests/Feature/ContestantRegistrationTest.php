@@ -88,7 +88,7 @@ class ContestantRegistrationTest extends TestCase
         $division = Division::factory()->create();
         $entry = $this->validEntry($division);
         $entry['team_members'] = [
-            ['name' => 'Member One', 'role' => 'Anchor'],
+            ['name' => 'Member One', 'role' => 'Anchor, Reporter'],
             ['name' => 'Member Two', 'role' => 'Reporter'],
         ];
 
@@ -98,7 +98,7 @@ class ContestantRegistrationTest extends TestCase
 
         $this->assertDatabaseCount('team_members', 2);
         $this->assertDatabaseCount('phase_codes', 1);
-        $this->assertDatabaseHas('team_members', ['name' => 'Member One', 'role' => 'Anchor']);
+        $this->assertDatabaseHas('team_members', ['name' => 'Member One', 'role' => 'Anchor, Reporter']);
 
         $judgeUser = User::factory()->create();
         $judgeUser->assignRole(Role::findOrCreate('judge', 'web'));
@@ -432,7 +432,17 @@ class ContestantRegistrationTest extends TestCase
             ->assertOk()
             ->assertSee('Contest Registration List')
             ->assertSee('ZEBRA REPORTER')
-            ->assertSee('Signature');
+            ->assertSee('Signature')
+            ->assertSee('Time returned to RTWG-Core')
+            ->assertSee('Received by: (Name and Signature of RTWG-Core)')
+            ->assertSee('Print sheet generated');
+
+        $this->assertDatabaseHas('print_logs', [
+            'contest_id' => $contest->id,
+            'user_id' => $admin->id,
+            'document_type' => 'registration_sheet',
+            'contest_status' => $contest->status,
+        ]);
     }
 
     private function createContest(string $type, string $name = 'Test Contest'): Contest

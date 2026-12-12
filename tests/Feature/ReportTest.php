@@ -33,6 +33,8 @@ class ReportTest extends TestCase
         $division = Division::factory()->create(['code' => 'ADN']);
         $contestant = Contestant::factory()->for($division)->for($contest)->create([
             'pen_name' => 'ADN-001-E',
+            'school' => 'Sample School',
+            'school_paper_name' => 'The Campus Voice',
         ]);
         FinalResult::create([
             'contest_id' => $contest->id,
@@ -46,7 +48,12 @@ class ReportTest extends TestCase
             ->get(route('admin.reports.index'))
             ->assertOk()
             ->assertSee('Official contest results')
-            ->assertSee('News Writing');
+            ->assertSee('News Writing')
+            ->assertSee('School and school-paper masterlist')
+            ->assertSee('School performance by level')
+            ->assertSee('Sample School')
+            ->assertSee('The Campus Voice')
+            ->assertSee('10.00');
 
         $this->actingAs($admin)
             ->get(route('admin.reports.contest.xlsx', $contest))
@@ -125,5 +132,13 @@ class ReportTest extends TestCase
                 'content-disposition',
                 'attachment; filename=official-results-contest-'.$contest->id.'.pdf'
             );
+
+        $this->assertDatabaseHas('print_logs', [
+            'contest_id' => $contest->id,
+            'user_id' => $admin->id,
+            'account_name' => $admin->name,
+            'document_type' => 'official_results',
+            'contest_status' => $contest->status,
+        ]);
     }
 }

@@ -53,6 +53,99 @@
                     <a href="{{ route('admin.reports.certificates.xlsx') }}" class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700">Certificates list Excel</a>
                 </div>
             </section>
+
+            <section class="rounded-lg bg-white p-6 shadow-sm">
+                <h3 class="font-semibold text-gray-900">School and school-paper masterlist</h3>
+                <p class="mt-1 text-sm text-gray-600">Schools and associated school-paper names from registered entries.</p>
+                <div class="mt-4 overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
+                        <thead class="bg-gray-50 text-xs uppercase text-gray-600">
+                            <tr>
+                                <th class="px-3 py-2">School</th>
+                                <th class="px-3 py-2">School paper(s)</th>
+                                <th class="px-3 py-2">Registered entries</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200">
+                            @forelse ($schoolReport['schools'] as $school)
+                                <tr>
+                                    <td class="px-3 py-2">{{ $school['school'] }}</td>
+                                    <td class="px-3 py-2">{{ $school['school_papers'] === [] ? '—' : implode(', ', $school['school_papers']) }}</td>
+                                    <td class="px-3 py-2">{{ $school['entry_count'] }}</td>
+                                </tr>
+                            @empty
+                                <tr><td class="px-3 py-3 text-gray-500" colspan="3">No registered schools found.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="rounded-lg bg-white p-6 shadow-sm">
+                <h3 class="font-semibold text-gray-900">School performance by level</h3>
+                <p class="mt-1 text-sm text-gray-600">Placement points use published results and the configured first-, second-, and third-place values. School-paper results do not contribute placement points, consistent with overall standings.</p>
+                <div class="mt-4 overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
+                        <thead class="bg-gray-50 text-xs uppercase text-gray-600">
+                            <tr>
+                                <th class="px-3 py-2">School</th>
+                                <th class="px-3 py-2">Level</th>
+                                <th class="px-3 py-2">Entries</th>
+                                <th class="px-3 py-2">1st</th>
+                                <th class="px-3 py-2">2nd</th>
+                                <th class="px-3 py-2">3rd</th>
+                                <th class="px-3 py-2">Points</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200">
+                            @forelse ($schoolReport['performance'] as $performance)
+                                <tr>
+                                    <td class="px-3 py-2">{{ $performance['school'] }}</td>
+                                    <td class="px-3 py-2">{{ $performance['level'] }}</td>
+                                    <td class="px-3 py-2">{{ $performance['entry_count'] }}</td>
+                                    <td class="px-3 py-2">{{ $performance['first_places'] }}</td>
+                                    <td class="px-3 py-2">{{ $performance['second_places'] }}</td>
+                                    <td class="px-3 py-2">{{ $performance['third_places'] }}</td>
+                                    <td class="px-3 py-2">{{ number_format($performance['placement_points'], 2) }}</td>
+                                </tr>
+                            @empty
+                                <tr><td class="px-3 py-3 text-gray-500" colspan="7">No school entries found.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="rounded-lg bg-white p-6 shadow-sm">
+                <h3 class="font-semibold text-gray-900">Recent print history</h3>
+                <p class="mt-1 text-sm text-gray-600">Timestamps record when each printable document was generated.</p>
+                <div class="mt-4 overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
+                        <thead class="bg-gray-50 text-xs uppercase text-gray-600">
+                            <tr>
+                                <th class="px-3 py-2">Document</th>
+                                <th class="px-3 py-2">Contest</th>
+                                <th class="px-3 py-2">Contest status</th>
+                                <th class="px-3 py-2">Generated at</th>
+                                <th class="px-3 py-2">Account</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200">
+                            @forelse ($printLogs as $printLog)
+                                <tr>
+                                    <td class="px-3 py-2">{{ $printLog->document_type === 'official_results' ? 'Official results' : 'Registration list' }}</td>
+                                    <td class="px-3 py-2">{{ $printLog->contest ? $printLog->contest->category->name.' · '.$printLog->contest->level.' · '.$printLog->contest->language : '—' }}</td>
+                                    <td class="px-3 py-2">{{ $printLog->contest_status }}</td>
+                                    <td class="px-3 py-2">{{ $printLog->generated_at->format('Y-m-d H:i:s T') }}</td>
+                                    <td class="px-3 py-2">{{ $printLog->account_name }}</td>
+                                </tr>
+                            @empty
+                                <tr><td class="px-3 py-3 text-gray-500" colspan="5">No print history is available.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </section>
         </div>
     </div>
 </x-app-layout>

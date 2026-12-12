@@ -12,11 +12,13 @@
         th { background: #eee; }
         .rank { width: 45px; text-align: center; }
         .confidentiality { text-align: center; font-size: 11px; font-weight: bold; text-transform: uppercase; margin: 10px 0 0; }
+        .metadata { text-align: center; font-size: 10px; margin-top: 8px; }
     </style>
 </head>
 <body>
     <h1>Regional Schools Press Conference</h1>
     <h2>{{ $contest->category->name }} · {{ $contest->level }} · {{ $contest->language }}</h2>
+    <p class="metadata">Contest status: {{ $printStatus }} · Generated: {{ $generatedAt->format('Y-m-d H:i:s T') }} · Account: {{ $printedBy }}</p>
     <p class="confidentiality">Treat this document with highest confidentiality. Do not show to judges to ensure blind judging and abstraction.</p>
     <table>
         <thead>

@@ -118,7 +118,7 @@
                         <div class="flex items-center justify-between gap-3">
                             <div>
                                 <h3 class="text-sm font-medium text-gray-900">Team members</h3>
-                                <p class="text-xs text-gray-500">Add each member and their assigned team role.</p>
+                                <p class="text-xs text-gray-500">Add each learner-contestant and their role(s) or assigned task(s). Separate multiple roles with commas.</p>
                             </div>
                             <button type="button" @click="members.push({ name: '', role: '' })"
                                     class="text-sm font-medium text-indigo-700 hover:text-indigo-900">
@@ -134,8 +134,9 @@
                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                                 </div>
                                 <div>
-                                    <label :for="`member-role-${index}`" class="block text-xs font-medium text-gray-700">Team role</label>
-                                    <input :id="`member-role-${index}`" x-model="member.role" :name="`team_members[${index}][role]`" required maxlength="100"
+                                    <label :for="`member-role-${index}`" class="block text-xs font-medium text-gray-700">Role(s) / assigned task(s)</label>
+                                    <input :id="`member-role-${index}`" x-model="member.role" :name="`team_members[${index}][role]`" required maxlength="255"
+                                           placeholder="e.g. Anchor, Reporter"
                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                                 </div>
                             </div>

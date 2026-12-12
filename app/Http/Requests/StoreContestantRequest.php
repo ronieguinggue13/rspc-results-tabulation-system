@@ -53,7 +53,7 @@ class StoreContestantRequest extends FormRequest
                 : ['prohibited'],
             'team_members.*' => ['required', 'array:name,role'],
             'team_members.*.name' => ['required', 'string', 'max:255'],
-            'team_members.*.role' => ['required', 'string', 'max:100'],
+            'team_members.*.role' => ['required', 'string', 'max:255'],
         ];
     }
 }
