@@ -30,12 +30,25 @@ class PublicResultsTest extends TestCase
             'language' => 'Filipino',
             'status' => 'draft',
         ]);
+        $groupCategory = ContestCategory::factory()->create([
+            'name' => 'Radio Group Category',
+            'type' => 'group',
+        ]);
+        Contest::factory()->for($groupCategory, 'category')->create([
+            'status' => 'published',
+        ]);
 
         $this->get(route('public.results.index'))
             ->assertOk()
             ->assertSee('Published Results')
             ->assertSee('News Writing')
+            ->assertSee('Radio Group Category')
             ->assertDontSee('Secondary');
+
+        $this->get(route('public.results.index', ['group' => 'individual']))
+            ->assertOk()
+            ->assertSee('News Writing')
+            ->assertDontSee('Radio Group Category');
 
         $this->get(route('public.results.show', $published))
             ->assertOk();

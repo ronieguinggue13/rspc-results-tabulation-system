@@ -9,6 +9,7 @@ use App\Exports\OfficialResultsExport;
 use App\Exports\OverallStandingsExport;
 use App\Models\AuditLog;
 use App\Models\Contest;
+use App\Models\ContestCategory;
 use App\Models\Contestant;
 use App\Models\Division;
 use App\Models\Judge;
@@ -33,10 +34,23 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ReportController extends Controller
 {
-    public function index(ReportDataService $reports): View
+    public function index(Request $request, ReportDataService $reports): View
     {
+        $validated = $request->validate([
+            'group' => ['sometimes', 'nullable', Rule::in(['all', ...array_keys(ContestCategory::majorContestGroups())])],
+        ]);
+        $groupFilter = $validated['group'] ?? 'all';
+        $contestQuery = Contest::query()
+            ->with(['category'])
+            ->orderBy('category_id');
+
+        if ($groupFilter !== 'all') {
+            $contestQuery->whereHas('category', fn ($category) => $category->where('type', $groupFilter));
+        }
+
         return view('admin.reports.index', [
-            'contests' => Contest::query()->with(['category'])->orderBy('category_id')->get(),
+            'contests' => $contestQuery->get(),
+            'groupFilter' => $groupFilter,
             'divisions' => Division::query()->orderBy('code')->get(),
             'schoolReport' => $reports->schoolReport(),
             'printLogs' => PrintLog::query()

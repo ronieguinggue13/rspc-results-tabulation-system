@@ -15,6 +15,21 @@
                    class="mt-4 ml-2 inline-flex rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
                     Edit Masterlists
                 </a>
+                <form method="GET" action="{{ route('admin.reports.index') }}" class="mt-4 flex flex-wrap items-end gap-3">
+                    <label for="reports-group-filter" class="text-sm font-medium text-gray-700">
+                        Contest group
+                        <select id="reports-group-filter" name="group" class="mt-1 block rounded-md border-gray-300 shadow-sm">
+                            <option value="all" @selected($groupFilter === 'all')>All contest groups</option>
+                            @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)
+                                <option value="{{ $groupType }}" @selected($groupFilter === $groupType)>{{ $groupTitle }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <button type="submit" class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Filter</button>
+                    @if ($groupFilter !== 'all')
+                        <a href="{{ route('admin.reports.index') }}" class="px-2 py-2 text-sm text-gray-600 hover:text-gray-900">Clear</a>
+                    @endif
+                </form>
                 <div class="mt-4 divide-y divide-gray-200">
                     @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)
                         @php($groupContests = $contests->filter(fn ($contest) => $contest->category->type === $groupType))
@@ -36,6 +51,9 @@
                                             </div>
                                         </article>
                                     @endforeach
+                                    @if ($contests->isEmpty())
+                                        <p class="px-3 py-6 text-sm text-gray-600">No contests match this group.</p>
+                                    @endif
                                 </div>
                             </section>
                         @endif

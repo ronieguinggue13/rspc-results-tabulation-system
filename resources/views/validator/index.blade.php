@@ -19,11 +19,25 @@
             @endif
 
             <section class="overflow-hidden rounded-lg bg-white shadow-sm">
-                <div class="border-b border-gray-200 px-6 py-4">
-                    <h3 class="text-lg font-semibold text-gray-900">Confirm Results and Lock</h3>
-                    <p class="mt-1 text-sm text-gray-600">
-                        Confirmation recomputes the contest and adds individual/group results to the overall standings before locking.
-                    </p>
+                <div class="flex flex-col gap-3 border-b border-gray-200 px-6 py-4 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-900">Confirm Results and Lock</h3>
+                        <p class="mt-1 text-sm text-gray-600">
+                            Confirmation recomputes the contest and adds individual/group results to the overall standings before locking.
+                        </p>
+                    </div>
+                    <form method="GET" action="{{ route('validator.index') }}" class="flex items-end gap-2">
+                        <label for="validator-group-filter" class="text-sm font-medium text-gray-700">
+                            Contest group
+                            <select id="validator-group-filter" name="group" class="mt-1 block rounded-md border-gray-300 shadow-sm">
+                                <option value="all" @selected($groupFilter === 'all')>All contest groups</option>
+                                @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)
+                                    <option value="{{ $groupType }}" @selected($groupFilter === $groupType)>{{ $groupTitle }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <button type="submit" class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Filter</button>
+                    </form>
                 </div>
                 <div class="divide-y divide-gray-200">
                     @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)

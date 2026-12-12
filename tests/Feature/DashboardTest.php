@@ -58,6 +58,27 @@ class DashboardTest extends TestCase
                 && $summary['locked_contests'] === 1);
     }
 
+    public function test_dashboard_filter_limits_progress_and_summary_to_selected_group(): void
+    {
+        $this->createDashboardFixture();
+        $groupCategory = ContestCategory::factory()->create([
+            'name' => 'Broadcasting',
+            'type' => 'group',
+        ]);
+        Contest::factory()->for($groupCategory, 'category')->create();
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('RTWG_admin', 'web'));
+
+        $this->actingAs($admin)
+            ->get(route('dashboard', ['group' => 'group']))
+            ->assertOk()
+            ->assertSee('Broadcasting')
+            ->assertDontSee('News Writing')
+            ->assertDontSee('Feature Writing')
+            ->assertViewHas('summary', fn (array $summary): bool => $summary['contest_count'] === 1)
+            ->assertViewHas('groupFilter', 'group');
+    }
+
     public function test_accounts_without_a_dashboard_role_do_not_see_contest_data(): void
     {
         $this->createDashboardFixture();

@@ -102,6 +102,13 @@ class ContestAssignmentAndUserManagementTest extends TestCase
             ->assertSee('+ Add judge assignment')
             ->assertSee('+ Add registrar assignment')
             ->assertDontSee('type="checkbox"', false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.assignments.index', ['group' => 'individual']))
+            ->assertOk()
+            ->assertSee('Individual Category')
+            ->assertDontSee('School Paper Category')
+            ->assertDontSee('Group Category');
     }
 
     public function test_admin_can_enter_scores_for_assigned_judge_and_phase(): void

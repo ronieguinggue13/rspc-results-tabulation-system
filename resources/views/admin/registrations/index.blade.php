@@ -102,10 +102,19 @@
                                 <option value="desc" @selected($direction === 'desc')>Descending</option>
                             </select>
                         </div>
+                        <div>
+                            <label for="contest-group-filter" class="block text-sm font-medium text-gray-700">Contest group</label>
+                            <select id="contest-group-filter" name="group" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
+                                <option value="all" @selected($groupFilter === 'all')>All contest groups</option>
+                                @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)
+                                    <option value="{{ $groupType }}" @selected($groupFilter === $groupType)>{{ $groupTitle }}</option>
+                                @endforeach
+                            </select>
+                        </div>
                         <button type="submit" class="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
                             Filter
                         </button>
-                        @if ($search !== '')
+                        @if ($search !== '' || $groupFilter !== 'all')
                             <a href="{{ route('admin.registrations.index') }}" class="px-2 py-2 text-sm text-gray-600 hover:text-gray-900">Clear</a>
                         @endif
                     </form>

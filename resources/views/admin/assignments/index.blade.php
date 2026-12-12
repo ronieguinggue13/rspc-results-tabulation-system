@@ -18,6 +18,22 @@
                 </div>
             @endif
 
+            <form method="GET" action="{{ route('admin.assignments.index') }}" class="flex flex-wrap items-end gap-3 rounded-lg bg-white p-4 shadow-sm">
+                <label for="assignment-group-filter" class="text-sm font-medium text-gray-700">
+                    Contest group
+                    <select id="assignment-group-filter" name="group" class="mt-1 block rounded-md border-gray-300 shadow-sm">
+                        <option value="all" @selected($groupFilter === 'all')>All contest groups</option>
+                        @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)
+                            <option value="{{ $groupType }}" @selected($groupFilter === $groupType)>{{ $groupTitle }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <button type="submit" class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Filter</button>
+                @if ($groupFilter !== 'all')
+                    <a href="{{ route('admin.assignments.index') }}" class="px-2 py-2 text-sm text-gray-600 hover:text-gray-900">Clear</a>
+                @endif
+            </form>
+
             @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)
                 @php($groupContests = $contests->filter(fn ($contest) => $contest->category->type === $groupType))
                 @if ($groupContests->isNotEmpty())

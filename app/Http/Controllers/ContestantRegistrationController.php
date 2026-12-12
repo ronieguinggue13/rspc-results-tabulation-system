@@ -32,14 +32,20 @@ class ContestantRegistrationController extends Controller
             'search' => ['sometimes', 'nullable', 'string', 'max:255'],
             'sort' => ['sometimes', Rule::in(['category', 'level', 'language', 'entries'])],
             'direction' => ['sometimes', Rule::in(['asc', 'desc'])],
+            'group' => ['sometimes', 'nullable', Rule::in(['all', ...array_keys(ContestCategory::majorContestGroups())])],
         ]);
         $search = trim((string) ($validated['search'] ?? ''));
         $sort = $validated['sort'] ?? 'category';
         $direction = $validated['direction'] ?? 'asc';
+        $groupFilter = $validated['group'] ?? 'all';
 
         $query = Contest::query()
             ->with('category')
             ->withCount('contestants');
+
+        if ($groupFilter !== 'all') {
+            $query->whereHas('category', fn ($category) => $category->where('type', $groupFilter));
+        }
 
         if ($search !== '') {
             $query->where(function ($candidate) use ($search): void {
@@ -62,7 +68,7 @@ class ContestantRegistrationController extends Controller
         };
         $contests = $query->orderBy('contests.id')->paginate(20)->withQueryString();
 
-        return view('admin.registrations.index', compact('contests', 'search', 'sort', 'direction'));
+        return view('admin.registrations.index', compact('contests', 'search', 'sort', 'direction', 'groupFilter'));
     }
 
     public function import(

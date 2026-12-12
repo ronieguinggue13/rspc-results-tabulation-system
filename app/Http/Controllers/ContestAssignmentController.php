@@ -5,26 +5,39 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreContestAssignmentsRequest;
 use App\Models\AuditLog;
 use App\Models\Contest;
+use App\Models\ContestCategory;
 use App\Models\Judge;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ContestAssignmentController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $validated = $request->validate([
+            'group' => ['sometimes', 'nullable', Rule::in(['all', ...array_keys(ContestCategory::majorContestGroups())])],
+        ]);
+        $groupFilter = $validated['group'] ?? 'all';
+        $contestQuery = Contest::query()
+            ->with(['category', 'judges', 'registrars'])
+            ->orderBy('category_id')
+            ->orderBy('level')
+            ->orderBy('language');
+
+        if ($groupFilter !== 'all') {
+            $contestQuery->whereHas('category', fn ($query) => $query->where('type', $groupFilter));
+        }
+
         return view('admin.assignments.index', [
-            'contests' => Contest::query()
-                ->with(['category', 'judges', 'registrars'])
-                ->orderBy('category_id')
-                ->orderBy('level')
-                ->orderBy('language')
-                ->get(),
+            'contests' => $contestQuery->get(),
             'judges' => Judge::query()->with('user')->orderBy('name')->get(),
             'registrars' => User::role('registrar')->orderBy('name')->get(),
+            'groupFilter' => $groupFilter,
         ]);
     }
 

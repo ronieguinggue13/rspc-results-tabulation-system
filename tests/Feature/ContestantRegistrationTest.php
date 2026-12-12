@@ -71,6 +71,13 @@ class ContestantRegistrationTest extends TestCase
             ->get(route('admin.registrations.index'))
             ->assertOk()
             ->assertSeeInOrder(['1) School Paper', '2) Individual Events', '3) Group Events']);
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.registrations.index', ['group' => 'group']))
+            ->assertOk()
+            ->assertSee('Group Category')
+            ->assertDontSee('School Paper Category')
+            ->assertDontSee('Individual Category');
     }
 
     public function test_school_paper_registration_allows_five_entries_per_division_and_rejects_a_sixth(): void
