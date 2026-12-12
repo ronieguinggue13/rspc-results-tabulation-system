@@ -7,6 +7,10 @@
         <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
             <section class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">Official contest results</h3>
+                <a href="{{ route('admin.reports.id-cards') }}"
+                   class="mt-4 inline-flex rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
+                    Open ID Card Printing
+                </a>
                 <div class="mt-4 divide-y divide-gray-200">
                     @foreach ($contests as $contest)
                         <article class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -18,7 +22,7 @@
                                 <a class="font-medium text-indigo-700" href="{{ route('admin.reports.contest.pdf', $contest) }}">PDF</a>
                                 <a class="font-medium text-indigo-700" href="{{ route('admin.reports.contest.xlsx', $contest) }}">Excel</a>
                                 <a class="font-medium text-indigo-700" target="_blank"
-                                   href="{{ route('admin.reports.learner-coach-cards', $contest) }}">Learner & Coach ID Cards</a>
+                                   href="{{ route('admin.reports.id-cards', ['contest_id' => $contest->id]) }}">Learner & Coach ID Cards</a>
                             </div>
                         </article>
                     @endforeach
@@ -39,7 +43,7 @@
                     @endforeach
                 </div>
                 <div class="mt-6 flex flex-wrap gap-3">
-                    <a href="{{ route('admin.reports.official-cards') }}" target="_blank"
+                    <a href="{{ route('admin.reports.id-cards') }}" target="_blank"
                        class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">
                         RTWG, Proctor & Officials ID Cards
                     </a>

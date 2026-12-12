@@ -8,8 +8,8 @@ window.Alpine = Alpine;
 Alpine.start();
 
 const renderQrCards = () => {
-    document.querySelectorAll('canvas[data-qr-payload]').forEach((canvas) => {
-        QRCode.toCanvas(canvas, canvas.dataset.qrPayload, {
+    const renders = [...document.querySelectorAll('canvas[data-qr-payload]')].map((canvas) => {
+        return QRCode.toCanvas(canvas, canvas.dataset.qrPayload, {
             width: 92,
             margin: 1,
             errorCorrectionLevel: 'M',
@@ -19,6 +19,8 @@ const renderQrCards = () => {
             }));
         });
     });
+
+    window.qrCardsReady = Promise.all(renders);
 };
 
 if (document.readyState === 'loading') {

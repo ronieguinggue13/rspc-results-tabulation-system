@@ -7,8 +7,12 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         body { margin: 0; font-family: "Bookman Old Style", "URW Bookman", serif; background: #e5e7eb; color: #111827; }
-        .toolbar { position: sticky; top: 0; z-index: 10; display: flex; justify-content: space-between; padding: 12px 20px; background: #fff; border-bottom: 1px solid #d1d5db; }
+        .toolbar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; padding: 12px 20px; background: #fff; border-bottom: 1px solid #d1d5db; }
         .toolbar button { border: 0; border-radius: 6px; background: #4338ca; color: #fff; padding: 10px 16px; font-weight: 700; cursor: pointer; }
+        .filters { display: flex; flex: 1 1 760px; flex-wrap: wrap; align-items: end; gap: 10px; }
+        .filters label { display: grid; gap: 4px; font-size: 11px; font-weight: 700; color: #374151; }
+        .filters select { min-width: 150px; border: 1px solid #d1d5db; border-radius: 5px; background: #fff; padding: 8px; font: inherit; }
+        .filters .filter-button { background: #fff; color: #3730a3; border: 1px solid #4338ca; }
         .page-heading { text-align: center; padding: 18px 12px 8px; }
         .page-heading h1 { margin: 0; font-size: 20px; text-transform: uppercase; }
         .cards { max-width: 900px; margin: 12px auto 30px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
@@ -35,7 +39,43 @@
 <body>
     <div class="toolbar">
         <strong>RSPC ID Cards</strong>
-        <button type="button" onclick="window.print()">Print ID Cards</button>
+        @isset($divisions)
+            <form method="GET" action="{{ route('admin.reports.id-cards') }}" class="filters">
+                <label>
+                    Division
+                    <select name="division_id">
+                        <option value="">All divisions</option>
+                        @foreach ($divisions as $division)
+                            <option value="{{ $division->id }}" @selected(($filters['division_id'] ?? '') == $division->id)>
+                                {{ $division->code }} · {{ $division->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </label>
+                <label>
+                    Event
+                    <select name="contest_id">
+                        <option value="">All events</option>
+                        @foreach ($contests as $event)
+                            <option value="{{ $event->id }}" @selected(($filters['contest_id'] ?? '') == $event->id)>
+                                {{ $event->category->name }} · {{ $event->level }} · {{ $event->language }}
+                            </option>
+                        @endforeach
+                    </select>
+                </label>
+                <label>
+                    Role
+                    <select name="role">
+                        <option value="">All roles</option>
+                        @foreach ($roleOptions as $value => $label)
+                            <option value="{{ $value }}" @selected(($filters['role'] ?? '') === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <button type="submit" class="filter-button">Generate cards</button>
+            </form>
+        @endisset
+        <button type="button" onclick="printIdCards()">Print ID Cards</button>
     </div>
     <header class="page-heading">
         <h1>{{ $title }}</h1>
@@ -68,4 +108,9 @@
         @endforelse
     </main>
 </body>
+<script>
+    function printIdCards() {
+        Promise.resolve(window.qrCardsReady).then(() => window.print());
+    }
+</script>
 </html>

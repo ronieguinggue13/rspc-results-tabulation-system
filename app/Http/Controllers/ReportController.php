@@ -8,6 +8,7 @@ use App\Exports\JudgeScoreSheetExport;
 use App\Exports\OfficialResultsExport;
 use App\Exports\OverallStandingsExport;
 use App\Models\Contest;
+use App\Models\Contestant;
 use App\Models\Division;
 use App\Models\Judge;
 use App\Models\User;
@@ -15,6 +16,8 @@ use App\Services\Reports\ReportDataService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Response;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -125,6 +128,202 @@ class ReportController extends Controller
             new CertificatesExport($reports->certificates()),
             'winner-certificates-list.xlsx'
         );
+    }
+
+    public function idCards(Request $request): View
+    {
+        $roleLabels = [
+            'learner_contestant' => 'Learner-Contestant',
+            'coach' => 'Coach',
+            'proctor' => 'Proctor (assigned judges)',
+            'RTWG_admin' => 'RTWG Admin',
+            'delegation_official' => 'Delegation Official',
+            'super_admin' => 'Super Admin',
+            'tabulator' => 'Tabulator',
+            'validator' => 'Validator',
+            'registrar' => 'Registrar',
+        ];
+        $filters = $request->validate([
+            'division_id' => ['nullable', 'integer', Rule::exists('divisions', 'id')],
+            'contest_id' => ['nullable', 'integer', Rule::exists('contests', 'id')],
+            'role' => ['nullable', Rule::in(array_keys($roleLabels))],
+        ]);
+        $divisionId = isset($filters['division_id']) ? (int) $filters['division_id'] : null;
+        $contestId = isset($filters['contest_id']) ? (int) $filters['contest_id'] : null;
+        $selectedRole = $filters['role'] ?? null;
+        $cards = [];
+
+        if (in_array($selectedRole, [null, 'learner_contestant', 'coach'], true)) {
+            $contestantsQuery = Contestant::query()
+                ->with(['division', 'contest.category'])
+                ->where('full_name', '!=', 'NO ENTRY')
+                ->orderBy('full_name');
+
+            if ($divisionId !== null) {
+                $contestantsQuery->where('division_id', $divisionId);
+            }
+            if ($contestId !== null) {
+                $contestantsQuery->where('contest_id', $contestId);
+            }
+
+            $contestants = $contestantsQuery->get();
+            $coaches = [];
+
+            if (in_array($selectedRole, [null, 'learner_contestant'], true)) {
+                foreach ($contestants as $contestant) {
+                    $cards[] = [
+                        'kind' => 'Learner-Contestant',
+                        'name' => $contestant->full_name,
+                        'identifier' => $contestant->registration_id,
+                        'detail' => $contestant->division->code.' · '.$contestant->division->name,
+                        'secondary' => $contestant->school,
+                        'event' => $contestant->contest->category->name.' · '.$contestant->contest->level.' · '.$contestant->contest->language,
+                        'payload' => json_encode([
+                            'type' => 'Learner-Contestant',
+                            'registration_id' => $contestant->registration_id,
+                            'name' => $contestant->full_name,
+                            'contest' => $contestant->contest->category->name,
+                            'level' => $contestant->contest->level,
+                            'medium' => $contestant->contest->language,
+                        ], JSON_UNESCAPED_SLASHES),
+                    ];
+                }
+            }
+
+            if (in_array($selectedRole, [null, 'coach'], true)) {
+                foreach ($contestants as $contestant) {
+                    if (trim((string) $contestant->coach) === '') {
+                        continue;
+                    }
+
+                    $key = strtolower(trim($contestant->coach).'|'.trim($contestant->school).'|'.$contestant->contest_id);
+                    $coaches[$key] ??= $contestant;
+                }
+                foreach ($coaches as $contestant) {
+                    $identifier = 'COACH-'.strtoupper(substr(hash('sha256', trim($contestant->coach).'|'.$contestant->school), 0, 8));
+                    $cards[] = [
+                        'kind' => 'Coach',
+                        'name' => $contestant->coach,
+                        'identifier' => $identifier,
+                        'detail' => $contestant->school,
+                        'secondary' => $contestant->division->code.' · '.$contestant->division->name,
+                        'event' => $contestant->contest->category->name.' · '.$contestant->contest->level.' · '.$contestant->contest->language,
+                        'payload' => json_encode([
+                            'type' => 'Coach',
+                            'id' => $identifier,
+                            'name' => $contestant->coach,
+                            'school' => $contestant->school,
+                            'contest' => $contestant->contest->category->name,
+                        ], JSON_UNESCAPED_SLASHES),
+                    ];
+                }
+            }
+        }
+
+        if (in_array($selectedRole, [null, 'proctor'], true) && $divisionId === null) {
+            $judgesQuery = Judge::query()
+                ->with(['contests.category'])
+                ->orderBy('name');
+
+            if ($contestId !== null) {
+                $judgesQuery->whereHas('contests', fn ($query) => $query->where('contests.id', $contestId));
+            }
+
+            foreach ($judgesQuery->get() as $judge) {
+                foreach ($judge->contests as $contest) {
+                    if ($contestId !== null && $contest->id !== $contestId) {
+                        continue;
+                    }
+
+                    $phase = $contest->pivot->phase;
+                    $eventLabel = $contest->category->name.' · '.$contest->level.' · '.$contest->language
+                        .($phase ? ' · Phase '.$phase : '');
+                    $identifier = 'PROCTOR-'.str_pad((string) $judge->id, 4, '0', STR_PAD_LEFT)
+                        .'-'.$contest->id.'-'.($phase ?? '0');
+                    $cards[] = [
+                        'kind' => 'Proctor',
+                        'name' => $judge->name,
+                        'identifier' => $identifier,
+                        'detail' => $eventLabel,
+                        'secondary' => 'Per-Event Official',
+                        'event' => '',
+                        'payload' => json_encode([
+                            'type' => 'Proctor',
+                            'id' => $identifier,
+                            'name' => $judge->name,
+                            'contest_id' => $contest->id,
+                            'contest' => $contest->category->name,
+                            'phase' => $phase,
+                        ], JSON_UNESCAPED_SLASHES),
+                    ];
+                }
+            }
+        }
+
+        $staffRoles = ['super_admin', 'RTWG_admin', 'tabulator', 'validator', 'registrar', 'delegation_official'];
+        $canIncludeGeneralStaff = $divisionId === null && $contestId === null
+            && ($selectedRole === null || in_array($selectedRole, $staffRoles, true));
+
+        if ($canIncludeGeneralStaff) {
+            $rolesToInclude = $selectedRole === null ? $staffRoles : [$selectedRole];
+            $staff = User::query()
+                ->with('roles')
+                ->whereHas('roles', fn ($query) => $query->whereIn('name', $rolesToInclude))
+                ->orderBy('name')
+                ->get();
+
+            foreach ($staff as $user) {
+                $matchingRoles = $user->getRoleNames()->filter(
+                    fn (string $role): bool => in_array($role, $rolesToInclude, true)
+                );
+                $identifier = 'RSPC-'.str_pad((string) $user->id, 6, '0', STR_PAD_LEFT);
+                $cards[] = [
+                    'kind' => $matchingRoles->map(fn (string $role): string => $roleLabels[$role] ?? $role)->implode(' · '),
+                    'name' => $user->name,
+                    'identifier' => $identifier,
+                    'detail' => 'Regional Schools Press Conference',
+                    'secondary' => 'Official',
+                    'event' => '',
+                    'payload' => json_encode([
+                        'type' => 'Official',
+                        'id' => $identifier,
+                        'name' => $user->name,
+                        'roles' => $matchingRoles->values()->all(),
+                    ], JSON_UNESCAPED_SLASHES),
+                ];
+            }
+        }
+
+        if (in_array($selectedRole, [null, 'proctor'], true) && $divisionId === null && $contestId === null) {
+            $proctors = User::query()
+                ->with('roles')
+                ->whereHas('roles', fn ($query) => $query->where('name', 'proctor'))
+                ->orderBy('name')
+                ->get();
+
+            foreach ($proctors as $user) {
+                $identifier = 'PROCTOR-'.str_pad((string) $user->id, 6, '0', STR_PAD_LEFT);
+                $cards[] = [
+                    'kind' => 'Proctor',
+                    'name' => $user->name,
+                    'identifier' => $identifier,
+                    'detail' => 'Regional Schools Press Conference',
+                    'secondary' => 'Official',
+                    'event' => '',
+                    'payload' => json_encode(['type' => 'Proctor', 'id' => $identifier, 'name' => $user->name], JSON_UNESCAPED_SLASHES),
+                ];
+            }
+        }
+
+        return view('reports.id-cards', [
+            'title' => 'ID Card Printing',
+            'cards' => $cards,
+            'contest' => null,
+            'filters' => $filters,
+            'divisions' => Division::query()->orderBy('code')->get(),
+            'contests' => Contest::query()->with('category')->orderBy('category_id')->orderBy('level')->orderBy('language')->get(),
+            'roleOptions' => $roleLabels,
+        ]);
     }
 
     public function learnerCoachCards(Contest $contest): View

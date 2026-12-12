@@ -82,6 +82,19 @@ class ReportTest extends TestCase
             ->assertSee('LEARNER CONTESTANT')
             ->assertSee('NWEE-12345');
 
+        $this->actingAs($admin)
+            ->get(route('admin.reports.id-cards', [
+                'division_id' => $division->id,
+                'contest_id' => $contest->id,
+                'role' => 'learner_contestant',
+            ]))
+            ->assertOk()
+            ->assertSee('Division')
+            ->assertSee('Event')
+            ->assertSee('Role')
+            ->assertSee('LEARNER CONTESTANT')
+            ->assertDontSee('Coach Example');
+
         $delegationOfficial = User::factory()->create(['name' => 'Delegation Official']);
         $delegationOfficial->assignRole('delegation_official');
 

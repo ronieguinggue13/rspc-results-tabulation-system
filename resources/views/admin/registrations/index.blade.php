@@ -10,6 +10,16 @@
                     {{ session('status') }}
                 </div>
             @endif
+            @if (session('error'))
+                <div class="mb-4 rounded-md bg-red-50 p-4 text-sm text-red-800" role="alert">
+                    {{ session('error') }}
+                </div>
+            @endif
+            @if ($errors->any())
+                <div class="mb-4 rounded-md bg-red-50 p-4 text-sm text-red-800" role="alert">
+                    {{ $errors->first() }}
+                </div>
+            @endif
 
             @if ($report = session('import_report'))
                 <section class="mb-6 space-y-4 rounded-lg bg-white p-6 shadow-sm" aria-label="Import report">
@@ -101,10 +111,28 @@
                     </form>
                 </div>
 
-                <div class="divide-y divide-gray-200">
+                <form method="POST" action="{{ route('admin.registrations.bulk-clear') }}"
+                      onsubmit="return confirm('Clear all entries in the selected contests? This cannot be undone.')">
+                    @csrf
+                    @method('DELETE')
+                    <div class="flex flex-col gap-3 border-b border-gray-200 bg-gray-50 px-6 py-3 sm:flex-row sm:items-center sm:justify-between">
+                        <label class="flex items-center gap-2 text-sm text-gray-700">
+                            <input type="checkbox" id="select-page-contests" class="rounded border-gray-300">
+                            Select contests on this page
+                        </label>
+                        <button type="submit"
+                                class="rounded-md border border-red-700 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50">
+                            Clear selected contest entries
+                        </button>
+                    </div>
+                    <div class="divide-y divide-gray-200">
                     @forelse ($contests as $contest)
                         <article class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
+                            <div class="flex items-start gap-3">
+                                <input type="checkbox" name="contests[]" value="{{ $contest->id }}"
+                                       class="contest-selection mt-1 rounded border-gray-300"
+                                       aria-label="Select {{ $contest->category->name }} {{ $contest->level }} {{ $contest->language }}">
+                                <div>
                                 <h4 class="font-medium text-gray-900">
                                     {{ $contest->category->name }}
                                     @if ($contest->category->type === 'school_paper')
@@ -124,6 +152,7 @@
                                 <p class="text-sm text-gray-600">
                                     {{ $contest->level }} / {{ $contest->language }} · {{ $contest->contestants_count }} entries
                                 </p>
+                                </div>
                             </div>
                             <div class="flex gap-4">
                                 <a class="text-sm font-medium text-indigo-700 hover:text-indigo-900"
@@ -139,7 +168,8 @@
                     @empty
                         <p class="px-6 py-8 text-sm text-gray-600">No contests are configured.</p>
                     @endforelse
-                </div>
+                    </div>
+                </form>
 
                 @if ($contests->hasPages())
                     <div class="border-t border-gray-200 px-6 py-4">{{ $contests->links() }}</div>
@@ -147,4 +177,14 @@
             </div>
         </div>
     </div>
+    <script>
+        const selectPageContests = document.getElementById('select-page-contests');
+        if (selectPageContests) {
+            selectPageContests.addEventListener('change', (event) => {
+                document.querySelectorAll('.contest-selection').forEach((checkbox) => {
+                    checkbox.checked = event.target.checked;
+                });
+            });
+        }
+    </script>
 </x-app-layout>

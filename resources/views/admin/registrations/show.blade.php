@@ -95,10 +95,32 @@
                         </div>
                     </div>
                 @endif
+                @if (! in_array($contest->status, ['locked', 'published'], true))
+                    <div class="flex flex-col gap-3 border-b border-gray-200 bg-gray-50 px-6 py-3 sm:flex-row sm:items-center sm:justify-between">
+                        <p class="text-sm text-gray-700">Select multiple entries to remove them from this contest.</p>
+                        <form id="clear-selected-entries" method="POST"
+                              action="{{ route('admin.registrations.entries.clear', $contest) }}"
+                              onsubmit="return confirm('Remove all selected entries? This cannot be undone.')">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit"
+                                    class="rounded-md border border-red-700 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50">
+                                Clear selected entries
+                            </button>
+                        </form>
+                    </div>
+                @endif
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50">
                             <tr>
+                                <th scope="col" class="px-4 py-3 text-left">
+                                    @if (! in_array($contest->status, ['locked', 'published'], true))
+                                        <input type="checkbox" id="select-page-entries"
+                                               class="rounded border-gray-300"
+                                               aria-label="Select all entries on this page">
+                                    @endif
+                                </th>
                                 <th scope="col" aria-sort="{{ $sort === 'division' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
                                     class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
                                     <a href="{{ request()->fullUrlWithQuery(['sort' => 'division', 'direction' => $sort === 'division' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">Division</a>
@@ -137,6 +159,13 @@
                         <tbody class="divide-y divide-gray-200 bg-white">
                             @forelse ($contestants as $contestant)
                                 <tr>
+                                    <td class="px-4 py-4">
+                                        @if (! in_array($contest->status, ['locked', 'published'], true))
+                                            <input type="checkbox" name="contestants[]" value="{{ $contestant->id }}"
+                                                   form="clear-selected-entries" class="entry-selection rounded border-gray-300"
+                                                   aria-label="Select {{ $contestant->full_name }}">
+                                        @endif
+                                    </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-700">{{ $contestant->division->name }}</td>
                                     <td class="px-6 py-4 text-sm text-gray-900">
                                         <div class="font-medium uppercase">{{ $contestant->full_name }}</div>
@@ -185,7 +214,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="8" class="px-6 py-8 text-sm text-gray-600">
+                                    <td colspan="9" class="px-6 py-8 text-sm text-gray-600">
                                         No entries registered for this contest.
                                     </td>
                                 </tr>
@@ -200,4 +229,14 @@
             </div>
         </div>
     </div>
+    <script>
+        const selectPageEntries = document.getElementById('select-page-entries');
+        if (selectPageEntries) {
+            selectPageEntries.addEventListener('change', (event) => {
+                document.querySelectorAll('.entry-selection').forEach((checkbox) => {
+                    checkbox.checked = event.target.checked;
+                });
+            });
+        }
+    </script>
 </x-app-layout>

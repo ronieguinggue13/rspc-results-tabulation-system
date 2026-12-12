@@ -293,6 +293,91 @@ class ContestantRegistrationTest extends TestCase
         $this->assertDatabaseCount('phase_codes', 0);
     }
 
+    public function test_admin_can_clear_entries_from_multiple_selected_contests(): void
+    {
+        $admin = $this->admin();
+        $firstContest = $this->createContest('individual', 'Contest One');
+        $secondContest = $this->createContest('group', 'Contest Two');
+
+        foreach ([$firstContest, $secondContest] as $contest) {
+            $division = Division::factory()->create();
+            $entry = $this->validEntry($division);
+
+            if ($contest->category->type === 'group') {
+                $entry['team_members'] = [['name' => 'Member One', 'role' => 'Reporter']];
+            }
+
+            $this->actingAs($admin)
+                ->post(route('admin.registrations.store', $contest), $entry)
+                ->assertRedirect();
+        }
+
+        $this->actingAs($admin)
+            ->delete(route('admin.registrations.bulk-clear'), [
+                'contests' => [$firstContest->id, $secondContest->id],
+            ])
+            ->assertRedirect(route('admin.registrations.index'))
+            ->assertSessionHas('status', '2 contest(s) cleared successfully.');
+
+        $this->assertDatabaseCount('contestants', 0);
+        $this->assertDatabaseCount('team_members', 0);
+        $this->assertDatabaseCount('phase_codes', 0);
+    }
+
+    public function test_admin_can_remove_multiple_selected_entries_from_one_contest(): void
+    {
+        $admin = $this->admin();
+        $contest = $this->createContest('individual');
+        $contestants = collect();
+
+        foreach (['Division One', 'Division Two'] as $divisionName) {
+            $division = Division::factory()->create(['name' => $divisionName]);
+            $this->actingAs($admin)
+                ->post(route('admin.registrations.store', $contest), $this->validEntry($division))
+                ->assertRedirect();
+            $contestants->push($contest->contestants()->where('division_id', $division->id)->sole());
+        }
+
+        $this->actingAs($admin)
+            ->delete(route('admin.registrations.entries.clear', $contest), [
+                'contestants' => $contestants->pluck('id')->all(),
+            ])
+            ->assertRedirect(route('admin.registrations.show', $contest))
+            ->assertSessionHas('status', '2 selected registration(s) removed.');
+
+        $this->assertDatabaseCount('contestants', 0);
+        $this->assertDatabaseCount('phase_codes', 0);
+        $this->assertDatabaseCount('audit_logs', 2);
+    }
+
+    public function test_bulk_clear_is_all_or_nothing_when_one_contest_is_locked(): void
+    {
+        $admin = $this->admin();
+        $firstContest = $this->createContest('individual', 'Contest One');
+        $secondContest = $this->createContest('individual', 'Contest Two');
+        $contestants = [];
+
+        foreach ([$firstContest, $secondContest] as $contest) {
+            $division = Division::factory()->create();
+            $this->actingAs($admin)
+                ->post(route('admin.registrations.store', $contest), $this->validEntry($division))
+                ->assertRedirect();
+            $contestants[] = $contest->contestants()->sole()->id;
+        }
+
+        $secondContest->update(['status' => 'locked']);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.registrations.bulk-clear'), [
+                'contests' => [$firstContest->id, $secondContest->id],
+            ])
+            ->assertRedirect(route('admin.registrations.index'))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseHas('contestants', ['id' => $contestants[0]]);
+        $this->assertDatabaseHas('contestants', ['id' => $contestants[1]]);
+    }
+
     public function test_registration_list_can_be_sorted_and_printed_with_signature_column(): void
     {
         $contest = $this->createContest('individual');

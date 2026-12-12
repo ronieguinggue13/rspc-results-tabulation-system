@@ -217,12 +217,103 @@ class ContestantRegistrationController extends Controller
             ->with('status', 'Registration entry removed.');
     }
 
+    public function clearSelectedEntries(
+        Request $request,
+        Contest $contest,
+        ContestantRegistrationService $registrationService
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'contestants' => ['required', 'array', 'min:1', 'max:200'],
+            'contestants.*' => ['required', 'integer', 'distinct', 'exists:contestants,id'],
+        ]);
+        $contestants = $contest->contestants()
+            ->whereIn('id', array_map('intval', $validated['contestants']))
+            ->get();
+
+        if ($contestants->count() !== count($validated['contestants'])) {
+            throw ValidationException::withMessages([
+                'contestants' => 'One or more selected entries do not belong to this contest.',
+            ]);
+        }
+
+        DB::transaction(function () use ($contest, $contestants, $registrationService): void {
+            foreach ($contestants as $contestant) {
+                $registrationService->delete($contest, $contestant);
+            }
+        });
+
+        return to_route('admin.registrations.show', $contest)
+            ->with('status', $contestants->count().' selected registration(s) removed.');
+    }
+
     public function clear(Contest $contest): RedirectResponse
     {
-        $this->ensureRegistrarAssigned($contest);
+        $blockedReason = DB::transaction(function () use ($contest): ?string {
+            $lockedContest = Contest::query()
+                ->whereKey($contest->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->ensureRegistrarAssigned($lockedContest);
 
+            if (($reason = $this->clearBlockedReason($lockedContest)) !== null) {
+                return $reason;
+            }
+
+            $this->clearContestEntries($lockedContest);
+
+            return null;
+        });
+
+        if ($blockedReason !== null) {
+            return back()->with('error', $blockedReason);
+        }
+
+        return to_route('admin.registrations.show', $contest)
+            ->with('status', 'All entries for this contest have been cleared.');
+    }
+
+    public function clearSelected(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'contests' => ['required', 'array', 'min:1', 'max:100'],
+            'contests.*' => ['required', 'integer', 'distinct', 'exists:contests,id'],
+        ]);
+        $contestIds = array_map('intval', $validated['contests']);
+
+        $blockedReason = DB::transaction(function () use ($contestIds): ?string {
+            $contests = Contest::query()
+                ->whereIn('id', $contestIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($contests as $contest) {
+                $this->ensureRegistrarAssigned($contest);
+
+                if (($reason = $this->clearBlockedReason($contest)) !== null) {
+                    return $contest->category->name.' ('.$contest->level.' / '.$contest->language.'): '.$reason;
+                }
+            }
+
+            foreach ($contests as $contest) {
+                $this->clearContestEntries($contest);
+            }
+
+            return null;
+        });
+
+        if ($blockedReason !== null) {
+            return back()->with('error', 'No contests were cleared. '.$blockedReason);
+        }
+
+        return to_route('admin.registrations.index')
+            ->with('status', count($contestIds).' contest(s) cleared successfully.');
+    }
+
+    private function clearBlockedReason(Contest $contest): ?string
+    {
         if (in_array($contest->status, ['locked', 'published'], true)) {
-            return back()->with('error', 'Entries cannot be cleared from a locked or published contest.');
+            return 'Entries cannot be cleared from a locked or published contest.';
         }
 
         if (
@@ -233,22 +324,22 @@ class ContestantRegistrationController extends Controller
             || $contest->phaseVerifications()->exists()
             || $contest->overallPoints()->exists()
             || JudgeScoreSheet::query()->where('contest_id', $contest->id)->exists()
+            || $contest->contestants()->whereHas('schoolPaperOffenses')->exists()
         ) {
-            return back()->with('error', 'Entries cannot be cleared after scoring or validation activity has started.');
+            return 'Entries cannot be cleared after scoring or validation activity has started.';
         }
 
-        DB::transaction(function () use ($contest): void {
-            $contest->load('category');
-            $contest->contestants()->delete();
-            $contest->update([
-                'status' => 'draft',
-                'validator_confirmed_at' => null,
-                'validator_confirmed_by' => null,
-            ]);
-        });
+        return null;
+    }
 
-        return to_route('admin.registrations.show', $contest)
-            ->with('status', 'All entries for this contest have been cleared.');
+    private function clearContestEntries(Contest $contest): void
+    {
+        $contest->contestants()->delete();
+        $contest->update([
+            'status' => 'draft',
+            'validator_confirmed_at' => null,
+            'validator_confirmed_by' => null,
+        ]);
     }
 
     private function registrationListQuery(Contest $contest, string $sort, string $direction)
