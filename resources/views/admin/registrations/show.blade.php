@@ -51,6 +51,22 @@
             @endif
 
             <div class="overflow-hidden rounded-lg bg-white shadow-sm">
+                <div class="border-b border-gray-200 px-6 py-4">
+                    <form method="GET" action="{{ route('admin.registrations.show', $contest) }}" class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                        <div class="flex-1">
+                            <label for="entry-search" class="block text-sm font-medium text-gray-700">Filter entries</label>
+                            <input id="entry-search" type="search" name="search" value="{{ $search }}"
+                                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                   placeholder="Name, school, division, paper/station, or blind code">
+                        </div>
+                        <input type="hidden" name="sort" value="{{ $sort }}">
+                        <input type="hidden" name="direction" value="{{ $direction }}">
+                        <button type="submit" class="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Filter</button>
+                        @if ($search !== '')
+                            <a href="{{ route('admin.registrations.show', $contest) }}" class="px-2 py-2 text-sm text-gray-600 hover:text-gray-900">Clear</a>
+                        @endif
+                    </form>
+                </div>
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50">

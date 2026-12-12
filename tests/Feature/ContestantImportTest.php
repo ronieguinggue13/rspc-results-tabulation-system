@@ -41,16 +41,14 @@ class ContestantImportTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Import report')
-            ->assertSee('2 imported')
-            ->assertSee('2 failed')
+            ->assertSee('3 imported')
+            ->assertSee('1 failed')
             ->assertSee('4 non-empty rows processed')
             ->assertSee('row 4')
-            ->assertSee('row 5')
-            ->assertSee('row 3')
             ->assertSee('roster members');
-        $this->assertDatabaseCount('contestants', 2);
+        $this->assertDatabaseCount('contestants', 3);
         $this->assertDatabaseCount('team_members', 0);
-        $this->assertSame(4, PhaseCode::query()->count());
+        $this->assertSame(5, PhaseCode::query()->count());
         $this->assertDatabaseHas('contestants', [
             'division_id' => $division->id,
             'full_name' => 'REPORTER ONE',
@@ -76,6 +74,37 @@ class ContestantImportTest extends TestCase
         $this->assertSame(1, $report['failed']);
         $this->assertStringContainsString('Missing required headings', $report['errors'][0]['message']);
         $this->assertDatabaseCount('contestants', 0);
+    }
+
+    public function test_import_supports_school_paper_and_station_headings(): void
+    {
+        $division = Division::factory()->create(['code' => 'ADN', 'name' => 'Agusan del Norte']);
+        $this->createContest('News', 'school_paper', 'Elementary', 'English');
+        $this->createContest('Radio Script Writing & Broadcasting', 'group', 'Secondary', 'Filipino');
+
+        $this->actingAs($this->admin())
+            ->followingRedirects()
+            ->post(
+                route('admin.registrations.import'),
+                ['file' => $this->workbook([
+                    ['Elem', 'News', 'Eng', 'Paper Entry', '', 'Coach One', 'School One', 'ADN', 'The Campus Voice', ''],
+                    ['Sec', 'Radio Script Writing & Broadcasting', 'Fil', 'Radio Team', '', 'Coach Two', 'School Two', 'ADN', '', 'Campus Radio'],
+                ], [
+                    'Level', 'Category', 'Medium', 'Name', 'Gender', 'Coach', 'School', 'Division',
+                    'School Paper Name', 'Station Name',
+                ])]
+            )
+            ->assertOk()
+            ->assertSee('2 imported');
+
+        $this->assertDatabaseHas('contestants', [
+            'division_id' => $division->id,
+            'full_name' => 'PAPER ENTRY',
+            'school_paper_name' => 'The Campus Voice',
+        ]);
+        $this->assertDatabaseHas('contestants', [
+            'station_name' => 'Campus Radio',
+        ]);
     }
 
     private function createContest(

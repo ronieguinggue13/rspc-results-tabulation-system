@@ -5,3 +5,59 @@ import Alpine from 'alpinejs';
 window.Alpine = Alpine;
 
 Alpine.start();
+
+const enhanceTables = () => {
+    document.querySelectorAll('table:not([data-list-enhanced])').forEach((table) => {
+        table.dataset.listEnhanced = 'true';
+
+        const parent = table.parentElement;
+        if (!parent || parent.querySelector('[data-table-filter]')) {
+            return;
+        }
+
+        const filterWrap = document.createElement('div');
+        filterWrap.className = 'border-b border-gray-200 px-6 py-3';
+        filterWrap.innerHTML = '<label class="sr-only">Filter table</label><input type="search" data-table-filter placeholder="Filter this list..." class="block w-full max-w-sm rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">';
+
+        parent.insertBefore(filterWrap, table);
+
+        const filter = filterWrap.querySelector('[data-table-filter]');
+        filter.addEventListener('input', () => {
+            const needle = filter.value.trim().toLowerCase();
+            table.querySelectorAll('tbody tr').forEach((row) => {
+                row.hidden = needle !== '' && !row.textContent.toLowerCase().includes(needle);
+            });
+        });
+
+        table.querySelectorAll('thead th').forEach((header, columnIndex) => {
+            header.style.cursor = 'pointer';
+            header.setAttribute('title', 'Sort column');
+            header.addEventListener('click', () => {
+                const tbody = table.querySelector('tbody');
+                if (!tbody) return;
+
+                const descending = header.dataset.sortDirection !== 'desc';
+                header.dataset.sortDirection = descending ? 'desc' : 'asc';
+
+                table.querySelectorAll('thead th').forEach((other) => {
+                    if (other !== header) delete other.dataset.sortDirection;
+                });
+
+                const rows = [...tbody.querySelectorAll('tr')].filter((row) => !row.querySelector(':scope > td[colspan]'));
+                rows.sort((left, right) => {
+                    const a = left.children[columnIndex]?.textContent.trim().toLowerCase() ?? '';
+                    const b = right.children[columnIndex]?.textContent.trim().toLowerCase() ?? '';
+                    const result = a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+                    return descending ? -result : result;
+                });
+                rows.forEach((row) => tbody.appendChild(row));
+            });
+        });
+    });
+};
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', enhanceTables);
+} else {
+    enhanceTables();
+}

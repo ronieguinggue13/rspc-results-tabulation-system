@@ -47,7 +47,7 @@
                     <h3 class="text-lg font-semibold text-gray-900">Import Enclosure 1A</h3>
                     <p class="mt-1 text-sm text-gray-600">
                         Workbook headings: Level, Category, Medium, Name, Gender, Coach, School, Division.
-                        Individual and group contests are supported; school-paper entries must be registered separately.
+                        Optional headings: School Paper Name and Station Name.
                     </p>
                     <p class="mt-1 text-xs text-amber-700">
                         Group rows are imported as team entries without roster members; add rosters before tabulation.
@@ -70,6 +70,35 @@
 
                 <div class="border-b border-gray-200 px-6 py-4">
                     <h3 class="text-lg font-semibold text-gray-900">Select a contest</h3>
+                    <form method="GET" action="{{ route('admin.registrations.index') }}" class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+                        <div class="flex-1">
+                            <label for="contest-search" class="block text-sm font-medium text-gray-700">Filter contests</label>
+                            <input id="contest-search" type="search" name="search" value="{{ $search }}"
+                                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                   placeholder="Category, level, or medium">
+                        </div>
+                        <div>
+                            <label for="contest-sort" class="block text-sm font-medium text-gray-700">Sort by</label>
+                            <select id="contest-sort" name="sort" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
+                                @foreach (['category' => 'Category', 'level' => 'Level', 'language' => 'Medium', 'entries' => 'Entries'] as $option => $label)
+                                    <option value="{{ $option }}" @selected($sort === $option)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label for="contest-direction" class="block text-sm font-medium text-gray-700">Order</label>
+                            <select id="contest-direction" name="direction" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
+                                <option value="asc" @selected($direction === 'asc')>Ascending</option>
+                                <option value="desc" @selected($direction === 'desc')>Descending</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                            Filter
+                        </button>
+                        @if ($search !== '')
+                            <a href="{{ route('admin.registrations.index') }}" class="px-2 py-2 text-sm text-gray-600 hover:text-gray-900">Clear</a>
+                        @endif
+                    </form>
                 </div>
 
                 <div class="divide-y divide-gray-200">

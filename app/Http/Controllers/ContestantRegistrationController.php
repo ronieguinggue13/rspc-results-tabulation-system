@@ -6,6 +6,7 @@ use App\Http\Requests\StoreContestantRequest;
 use App\Http\Requests\StoreEnclosure1AImportRequest;
 use App\Imports\Enclosure1AContestantImport;
 use App\Models\Contest;
+use App\Models\ContestCategory;
 use App\Models\Contestant;
 use App\Models\Division;
 use App\Services\ContestantRegistrationService;
@@ -18,17 +19,43 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class ContestantRegistrationController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        $contests = Contest::query()
-            ->with('category')
-            ->withCount('contestants')
-            ->orderBy('category_id')
-            ->orderBy('level')
-            ->orderBy('language')
-            ->paginate(20);
+        $validated = $request->validate([
+            'search' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'sort' => ['sometimes', Rule::in(['category', 'level', 'language', 'entries'])],
+            'direction' => ['sometimes', Rule::in(['asc', 'desc'])],
+        ]);
+        $search = trim((string) ($validated['search'] ?? ''));
+        $sort = $validated['sort'] ?? 'category';
+        $direction = $validated['direction'] ?? 'asc';
 
-        return view('admin.registrations.index', compact('contests'));
+        $query = Contest::query()
+            ->with('category')
+            ->withCount('contestants');
+
+        if ($search !== '') {
+            $query->where(function ($candidate) use ($search): void {
+                $candidate->whereHas('category', fn ($category) => $category
+                    ->where('name', 'like', '%'.$search.'%'))
+                    ->orWhere('level', 'like', '%'.$search.'%')
+                    ->orWhere('language', 'like', '%'.$search.'%');
+            });
+        }
+
+        match ($sort) {
+            'level' => $query->orderBy('level', $direction),
+            'language' => $query->orderBy('language', $direction),
+            'entries' => $query->orderBy('contestants_count', $direction),
+            default => $query->orderBy(
+                ContestCategory::query()->select('name')
+                    ->whereColumn('contest_categories.id', 'contests.category_id'),
+                $direction
+            ),
+        };
+        $contests = $query->orderBy('contests.id')->paginate(20)->withQueryString();
+
+        return view('admin.registrations.index', compact('contests', 'search', 'sort', 'direction'));
     }
 
     public function import(
@@ -48,14 +75,29 @@ class ContestantRegistrationController extends Controller
         $validated = $request->validate([
             'sort' => ['sometimes', Rule::in($this->sortOptions($contest))],
             'direction' => ['sometimes', Rule::in(['asc', 'desc'])],
+            'search' => ['sometimes', 'nullable', 'string', 'max:255'],
         ]);
         $sort = $validated['sort'] ?? 'division';
         $direction = $validated['direction'] ?? 'asc';
-        $contestants = $this->registrationListQuery($contest, $sort, $direction)
-            ->paginate(25)
-            ->withQueryString();
+        $search = trim((string) ($validated['search'] ?? ''));
+        $query = $this->registrationListQuery($contest, $sort, $direction);
 
-        return view('admin.registrations.show', compact('contest', 'contestants', 'sort', 'direction'));
+        if ($search !== '') {
+            $query->where(function ($candidate) use ($search): void {
+                $candidate->where('full_name', 'like', '%'.$search.'%')
+                    ->orWhere('school', 'like', '%'.$search.'%')
+                    ->orWhere('school_paper_name', 'like', '%'.$search.'%')
+                    ->orWhere('station_name', 'like', '%'.$search.'%')
+                    ->orWhere('pen_name', 'like', '%'.$search.'%')
+                    ->orWhereHas('division', fn ($division) => $division
+                        ->where('name', 'like', '%'.$search.'%')
+                        ->orWhere('code', 'like', '%'.$search.'%'));
+            });
+        }
+
+        $contestants = $query->paginate(25)->withQueryString();
+
+        return view('admin.registrations.show', compact('contest', 'contestants', 'sort', 'direction', 'search'));
     }
 
     public function printList(Request $request, Contest $contest): View

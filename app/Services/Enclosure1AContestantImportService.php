@@ -81,6 +81,7 @@ class Enclosure1AContestantImportService
             $coach = $this->cell($row, 'coach');
             $gender = $this->cell($row, 'gender');
             $stationName = $this->cell($row, 'station_name');
+            $schoolPaperName = $this->cell($row, 'school_paper_name');
 
             foreach ([
                 'Level' => $this->cell($row, 'level'),
@@ -116,6 +117,10 @@ class Enclosure1AContestantImportService
                 $rowErrors[] = 'Station name must not exceed 255 characters.';
             }
 
+            if ($schoolPaperName !== '' && mb_strlen($schoolPaperName) > 255) {
+                $rowErrors[] = 'School paper name must not exceed 255 characters.';
+            }
+
             if ($level === null) {
                 $rowErrors[] = 'Level must be Elem/Elementary or Sec/Secondary.';
             }
@@ -140,15 +145,21 @@ class Enclosure1AContestantImportService
 
             $contest = null;
 
-            if ($category !== null && $category->type === 'school_paper') {
-                $rowErrors[] = 'School-paper entries are not supported by this Enclosure 1A import.';
-            } elseif ($category !== null && $level !== null && $language !== null) {
+            if ($category !== null && $level !== null && $language !== null) {
                 $contestKey = $category->id.'|'.$level.'|'.$language;
                 $contest = $contestsByKey[$contestKey] ?? null;
 
                 if ($contest === null) {
                     $rowErrors[] = 'No contest is configured for this category, level, and medium.';
                 }
+            }
+
+            if ($category !== null && $category->type === 'school_paper' && $schoolPaperName === '') {
+                $schoolPaperName = $name;
+            }
+
+            if ($category !== null && $category->type === 'school_paper' && $schoolPaperName === '') {
+                $rowErrors[] = 'School paper name is required.';
             }
 
             if ($rowErrors !== []) {
@@ -164,7 +175,7 @@ class Enclosure1AContestantImportService
                     'gender' => $gender === '' ? null : $gender,
                     'school' => $school,
                     'coach' => $coach,
-                    'school_paper_name' => null,
+                    'school_paper_name' => $schoolPaperName === '' ? null : $schoolPaperName,
                     'station_name' => $stationName === '' ? null : $stationName,
                     'team_members' => [],
                 ]);
