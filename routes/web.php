@@ -92,6 +92,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
             ->name('registrations.update');
         Route::delete('/contests/{contest}/registrations/{contestant}', [ContestantRegistrationController::class, 'destroy'])
             ->name('registrations.destroy');
+        Route::delete('/contests/{contest}/registrations', [ContestantRegistrationController::class, 'clear'])
+            ->name('registrations.clear');
     });
 
 Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])

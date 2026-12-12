@@ -268,6 +268,30 @@ class ContestantRegistrationTest extends TestCase
         $this->assertDatabaseHas('contestants', ['id' => $contestant->id]);
     }
 
+    public function test_admin_can_clear_all_entries_from_a_draft_contest(): void
+    {
+        $contest = $this->createContest('individual');
+        $admin = $this->admin();
+
+        foreach (['Division One', 'Division Two'] as $divisionName) {
+            $division = Division::factory()->create(['name' => $divisionName]);
+            $this->actingAs($admin)
+                ->post(route('admin.registrations.store', $contest), $this->validEntry($division))
+                ->assertRedirect();
+        }
+
+        $this->assertDatabaseCount('contestants', 2);
+        $this->assertDatabaseCount('phase_codes', 6);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.registrations.clear', $contest))
+            ->assertRedirect(route('admin.registrations.show', $contest))
+            ->assertSessionHas('status', 'All entries for this contest have been cleared.');
+
+        $this->assertDatabaseCount('contestants', 0);
+        $this->assertDatabaseCount('phase_codes', 0);
+    }
+
     public function test_registration_list_can_be_sorted_and_printed_with_signature_column(): void
     {
         $contest = $this->createContest('individual');

@@ -9,12 +9,16 @@ use App\Models\Contest;
 use App\Models\ContestCategory;
 use App\Models\Contestant;
 use App\Models\Division;
+use App\Models\JudgeScoreSheet;
 use App\Services\ContestantRegistrationService;
 use App\Services\Enclosure1AContestantImportService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 
 class ContestantRegistrationController extends Controller
@@ -189,6 +193,40 @@ class ContestantRegistrationController extends Controller
             ->with('status', 'Registration entry removed.');
     }
 
+    public function clear(Contest $contest): RedirectResponse
+    {
+        $this->ensureRegistrarAssigned($contest);
+
+        if (in_array($contest->status, ['locked', 'published'], true)) {
+            return back()->with('error', 'Entries cannot be cleared from a locked or published contest.');
+        }
+
+        if (
+            $contest->scores()->exists()
+            || $contest->phaseResults()->exists()
+            || $contest->finalResults()->exists()
+            || $contest->timeRecords()->exists()
+            || $contest->phaseVerifications()->exists()
+            || $contest->overallPoints()->exists()
+            || JudgeScoreSheet::query()->where('contest_id', $contest->id)->exists()
+        ) {
+            return back()->with('error', 'Entries cannot be cleared after scoring or validation activity has started.');
+        }
+
+        DB::transaction(function () use ($contest): void {
+            $contest->load('category');
+            $contest->contestants()->delete();
+            $contest->update([
+                'status' => 'draft',
+                'validator_confirmed_at' => null,
+                'validator_confirmed_by' => null,
+            ]);
+        });
+
+        return to_route('admin.registrations.show', $contest)
+            ->with('status', 'All entries for this contest have been cleared.');
+    }
+
     private function registrationListQuery(Contest $contest, string $sort, string $direction)
     {
         $query = $contest->contestants()->with(['division', 'teamMembers']);
@@ -219,5 +257,21 @@ class ContestantRegistrationController extends Controller
         return $contest->category->usesStationName()
             ? ['division', 'entry', 'school', 'station', 'code']
             : ['division', 'entry', 'school', 'paper', 'code'];
+    }
+
+    private function ensureRegistrarAssigned(Contest $contest): void
+    {
+        $user = Auth::user();
+
+        if (
+            $user
+            && $user->hasRole('registrar')
+            && ! $user->hasAnyRole(['super_admin', 'RTWG_admin'])
+            && ! $contest->registrars()->where('users.id', $user->id)->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'contest' => 'This registrar is not assigned to the contest.',
+            ]);
+        }
     }
 }

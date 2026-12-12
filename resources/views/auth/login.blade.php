@@ -1,4 +1,6 @@
 <x-guest-layout>
+    <h2 class="mb-6 text-center text-lg font-semibold text-gray-900">Log in to RSPC Tabulation</h2>
+
     <!-- Session Status -->
     <x-auth-session-status class="mb-4" :status="session('status')" />
 

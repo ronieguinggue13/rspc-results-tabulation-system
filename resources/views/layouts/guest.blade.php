@@ -20,6 +20,10 @@
                 <a href="/">
                     <x-application-logo class="w-20 h-20 fill-current text-gray-500" />
                 </a>
+                <div class="mt-3 text-center">
+                    <p class="text-xs font-semibold uppercase tracking-widest text-indigo-700">Regional Schools Press Conference</p>
+                    <h1 class="mt-1 text-xl font-bold text-gray-900">RSPC Tabulation</h1>
+                </div>
             </div>
 
             <div class="w-full sm:max-w-md mt-6 px-6 py-4 bg-white shadow-md overflow-hidden sm:rounded-lg">

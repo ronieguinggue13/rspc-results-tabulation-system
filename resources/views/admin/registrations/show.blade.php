@@ -20,6 +20,17 @@
                    class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
                     Printable list
                 </a>
+                @if (! in_array($contest->status, ['locked', 'published'], true))
+                    <form method="POST" action="{{ route('admin.registrations.clear', $contest) }}"
+                          onsubmit="return confirm('Clear all entries for this contest? This cannot be undone.')">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit"
+                                class="rounded-md border border-red-700 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50">
+                            Clear entries
+                        </button>
+                    </form>
+                @endif
                 <a href="{{ route('admin.registrations.create', $contest) }}"
                    class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
                     Register entry
