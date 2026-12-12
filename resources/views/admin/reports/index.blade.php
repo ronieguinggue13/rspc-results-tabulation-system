@@ -16,19 +16,29 @@
                     Edit Masterlists
                 </a>
                 <div class="mt-4 divide-y divide-gray-200">
-                    @foreach ($contests as $contest)
-                        <article class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
-                                <p class="font-medium text-gray-900">{{ $contest->category->name }}</p>
-                                <p class="text-sm text-gray-600">{{ $contest->level }} / {{ $contest->language }}</p>
-                            </div>
-                            <div class="flex gap-3 text-sm">
-                                <a class="font-medium text-indigo-700" href="{{ route('admin.reports.contest.pdf', $contest) }}">PDF</a>
-                                <a class="font-medium text-indigo-700" href="{{ route('admin.reports.contest.xlsx', $contest) }}">Excel</a>
-                                <a class="font-medium text-indigo-700" target="_blank"
-                                   href="{{ route('admin.reports.id-cards', ['contest_id' => $contest->id]) }}">Learner & Coach ID Cards</a>
-                            </div>
-                        </article>
+                    @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)
+                        @php($groupContests = $contests->filter(fn ($contest) => $contest->category->type === $groupType))
+                        @if ($groupContests->isNotEmpty())
+                            <section>
+                                <h4 class="bg-gray-50 px-3 py-3 text-sm font-semibold text-gray-700">{{ $groupTitle }}</h4>
+                                <div class="divide-y divide-gray-200">
+                                    @foreach ($groupContests as $contest)
+                                        <article class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                                            <div>
+                                                <p class="font-medium text-gray-900">{{ $contest->category->name }}</p>
+                                                <p class="text-sm text-gray-600">{{ $contest->level }} / {{ $contest->language }}</p>
+                                            </div>
+                                            <div class="flex gap-3 text-sm">
+                                                <a class="font-medium text-indigo-700" href="{{ route('admin.reports.contest.pdf', $contest) }}">PDF</a>
+                                                <a class="font-medium text-indigo-700" href="{{ route('admin.reports.contest.xlsx', $contest) }}">Excel</a>
+                                                <a class="font-medium text-indigo-700" target="_blank"
+                                                   href="{{ route('admin.reports.id-cards', ['contest_id' => $contest->id]) }}">Learner & Coach ID Cards</a>
+                                            </div>
+                                        </article>
+                                    @endforeach
+                                </div>
+                            </section>
+                        @endif
                     @endforeach
                 </div>
             </section>

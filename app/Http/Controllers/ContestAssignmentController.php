@@ -39,9 +39,15 @@ class ContestAssignmentController extends Controller
                 'judge_id' => (int) $assignment['judge_id'],
                 'phase' => (int) ($assignment['phase'] ?? 0),
             ])
+            ->unique(fn (array $assignment): string => $assignment['judge_id'].'-'.$assignment['phase'])
             ->values()
             ->all();
-        $registrarIds = array_values(array_unique($validated['registrars'] ?? []));
+        $registrarIds = collect($validated['registrars'] ?? [])
+            ->filter(fn ($registrarId): bool => $registrarId !== null && $registrarId !== '')
+            ->map(fn ($registrarId): int => (int) $registrarId)
+            ->unique()
+            ->values()
+            ->all();
 
         foreach ($judgeAssignments as $assignment) {
             $phase = (int) $assignment['phase'];

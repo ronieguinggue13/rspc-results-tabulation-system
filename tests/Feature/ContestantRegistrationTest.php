@@ -56,6 +56,23 @@ class ContestantRegistrationTest extends TestCase
         $this->assertDatabaseCount('phase_codes', 3);
     }
 
+    public function test_registration_contest_list_groups_the_three_major_event_types(): void
+    {
+        foreach ([
+            ['School Paper Category', 'school_paper'],
+            ['Individual Category', 'individual'],
+            ['Group Category', 'group'],
+        ] as [$name, $type]) {
+            $category = ContestCategory::factory()->create(['name' => $name, 'type' => $type]);
+            Contest::factory()->for($category, 'category')->create();
+        }
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.registrations.index'))
+            ->assertOk()
+            ->assertSeeInOrder(['1) School Paper', '2) Individual Events', '3) Group Events']);
+    }
+
     public function test_school_paper_registration_allows_five_entries_per_division_and_rejects_a_sixth(): void
     {
         $contest = $this->createContest('school_paper');

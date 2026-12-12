@@ -23,18 +23,29 @@
                 <h2 class="font-semibold">Contests</h2>
             </div>
             <div class="divide-y divide-gray-200">
-                @forelse ($contests as $contest)
-                    <a href="{{ route('public.results.show', $contest) }}"
-                       class="flex items-center justify-between px-6 py-4 hover:bg-gray-50">
-                        <div>
-                            <p class="font-medium">{{ $contest->category->name }}</p>
-                            <p class="text-sm text-gray-600">{{ $contest->level }} / {{ $contest->language }}</p>
-                        </div>
-                        <span class="text-sm font-medium text-indigo-700">View results</span>
-                    </a>
-                @empty
+                @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)
+                    @php($groupContests = $contests->filter(fn ($contest) => $contest->category->type === $groupType))
+                    @if ($groupContests->isNotEmpty())
+                        <section>
+                            <h3 class="bg-gray-50 px-6 py-3 text-sm font-semibold text-gray-700">{{ $groupTitle }}</h3>
+                            <div class="divide-y divide-gray-200">
+                                @foreach ($groupContests as $contest)
+                                    <a href="{{ route('public.results.show', $contest) }}"
+                                       class="flex items-center justify-between px-6 py-4 hover:bg-gray-50">
+                                        <div>
+                                            <p class="font-medium">{{ $contest->category->name }}</p>
+                                            <p class="text-sm text-gray-600">{{ $contest->level }} / {{ $contest->language }}</p>
+                                        </div>
+                                        <span class="text-sm font-medium text-indigo-700">View results</span>
+                                    </a>
+                                @endforeach
+                            </div>
+                        </section>
+                    @endif
+                @endforeach
+                @if ($contests->isEmpty())
                     <p class="px-6 py-8 text-sm text-gray-600">No contest results have been published.</p>
-                @endforelse
+                @endif
             </div>
         </section>
 
