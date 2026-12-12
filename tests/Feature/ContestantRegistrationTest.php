@@ -87,9 +87,10 @@ class ContestantRegistrationTest extends TestCase
         $contest = $this->createContest('group');
         $division = Division::factory()->create();
         $entry = $this->validEntry($division);
+        unset($entry['gender'], $entry['school'], $entry['coach']);
         $entry['team_members'] = [
-            ['name' => 'Member One', 'role' => 'Anchor, Reporter'],
-            ['name' => 'Member Two', 'role' => 'Reporter'],
+            ['name' => 'Member One', 'role' => 'Anchor, Reporter', 'gender' => 'Male', 'school' => 'School One', 'coach' => 'Coach One'],
+            ['name' => 'Member Two', 'role' => 'Reporter', 'gender' => 'Female', 'school' => 'School Two', 'coach' => 'Coach Two'],
         ];
 
         $this->actingAs($this->admin())
@@ -98,7 +99,13 @@ class ContestantRegistrationTest extends TestCase
 
         $this->assertDatabaseCount('team_members', 2);
         $this->assertDatabaseCount('phase_codes', 1);
-        $this->assertDatabaseHas('team_members', ['name' => 'Member One', 'role' => 'Anchor, Reporter']);
+        $this->assertDatabaseHas('team_members', [
+            'name' => 'Member One',
+            'role' => 'Anchor, Reporter',
+            'gender' => 'Male',
+            'school' => 'School One',
+            'coach' => 'Coach One',
+        ]);
 
         $judgeUser = User::factory()->create();
         $judgeUser->assignRole(Role::findOrCreate('judge', 'web'));
@@ -145,7 +152,14 @@ class ContestantRegistrationTest extends TestCase
         $contest = $this->createContest('group', 'Radio Script Writing & Broadcasting');
         $division = Division::factory()->create();
         $entry = $this->validEntry($division);
-        $entry['team_members'] = [['name' => 'Member One', 'role' => 'Anchor']];
+        unset($entry['gender'], $entry['school'], $entry['coach']);
+        $entry['team_members'] = [[
+            'name' => 'Member One',
+            'role' => 'Anchor',
+            'gender' => 'Male',
+            'school' => 'Sample School',
+            'coach' => 'Sample Coach',
+        ]];
 
         $this->actingAs($this->admin())
             ->get(route('admin.registrations.create', $contest))
@@ -182,7 +196,14 @@ class ContestantRegistrationTest extends TestCase
             $entry['school_paper_name'] = 'The Campus Voice';
 
             if ($type === 'group') {
-                $entry['team_members'] = [['name' => 'Member One', 'role' => 'Designer']];
+                unset($entry['gender'], $entry['school'], $entry['coach']);
+                $entry['team_members'] = [[
+                    'name' => 'Member One',
+                    'role' => 'Designer',
+                    'gender' => 'Female',
+                    'school' => 'Sample School',
+                    'coach' => 'Sample Coach',
+                ]];
             }
 
             $this->actingAs($this->admin())
@@ -304,7 +325,14 @@ class ContestantRegistrationTest extends TestCase
             $entry = $this->validEntry($division);
 
             if ($contest->category->type === 'group') {
-                $entry['team_members'] = [['name' => 'Member One', 'role' => 'Reporter']];
+                unset($entry['gender'], $entry['school'], $entry['coach']);
+                $entry['team_members'] = [[
+                    'name' => 'Member One',
+                    'role' => 'Reporter',
+                    'gender' => 'Male',
+                    'school' => 'Sample School',
+                    'coach' => 'Sample Coach',
+                ]];
             }
 
             $this->actingAs($admin)

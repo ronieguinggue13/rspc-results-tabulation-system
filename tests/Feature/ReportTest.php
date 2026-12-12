@@ -62,6 +62,66 @@ class ReportTest extends TestCase
             ->assertDownload("official-results-contest-{$contest->id}.xlsx");
     }
 
+    public function test_group_school_performance_uses_each_roster_members_school(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+
+        $category = ContestCategory::factory()->create([
+            'name' => 'Collaborative Desktop Publishing',
+            'type' => 'group',
+        ]);
+        $contest = Contest::factory()->for($category, 'category')->create([
+            'level' => 'Elementary',
+            'status' => 'published',
+        ]);
+        $division = Division::factory()->create(['code' => 'ADN']);
+        $team = Contestant::factory()->for($division)->for($contest)->create([
+            'full_name' => 'AGUSAN DEL NORTE GROUP ENTRY',
+            'school' => 'School One',
+            'school_paper_name' => 'The Campus Voice',
+        ]);
+        TeamMember::create([
+            'contestant_id' => $team->id,
+            'name' => 'Learner One',
+            'gender' => 'Female',
+            'school' => 'School One',
+            'coach' => 'Coach One',
+            'role' => 'Designer',
+        ]);
+        TeamMember::create([
+            'contestant_id' => $team->id,
+            'name' => 'Learner Two',
+            'gender' => 'Male',
+            'school' => 'School Two',
+            'coach' => 'Coach Two',
+            'role' => 'Writer',
+        ]);
+        FinalResult::create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $team->id,
+            'rank_sum' => 6,
+            'final_rank' => 1,
+            'is_disqualified' => false,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.index'))
+            ->assertViewHas('schoolReport', function (array $report): bool {
+                $schools = collect($report['schools'])->keyBy('school');
+                $performance = collect($report['performance'])->keyBy('school');
+
+                $this->assertSame(1, $schools['School One']['entry_count']);
+                $this->assertSame(1, $schools['School Two']['entry_count']);
+                $this->assertSame(['The Campus Voice'], $schools['School Two']['school_papers']);
+                $this->assertSame(1, $performance['School One']['first_places']);
+                $this->assertSame(1, $performance['School Two']['first_places']);
+
+                return true;
+            });
+    }
+
     public function test_id_card_print_views_include_qr_cards(): void
     {
         foreach (['super_admin', 'delegation_official', 'proctor'] as $role) {

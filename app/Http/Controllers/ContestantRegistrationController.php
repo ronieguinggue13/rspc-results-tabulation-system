@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\GroupRosterExport;
 use App\Http\Requests\StoreContestantRequest;
 use App\Http\Requests\StoreEnclosure1AImportRequest;
 use App\Imports\Enclosure1AContestantImport;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ContestantRegistrationController extends Controller
 {
@@ -142,6 +144,18 @@ class ContestantRegistrationController extends Controller
         return view('admin.registrations.print', compact('contest', 'contestants', 'printLog'));
     }
 
+    public function exportGroupRoster(Contest $contest): BinaryFileResponse
+    {
+        $contest->load('category');
+        $this->ensureRegistrarAssigned($contest);
+        abort_unless($contest->category->type === 'group', 404);
+
+        return Excel::download(
+            new GroupRosterExport($contest),
+            "group-roster-contest-{$contest->id}.xlsx"
+        );
+    }
+
     public function create(Contest $contest): View|RedirectResponse
     {
         $contest->load('category');
@@ -182,7 +196,7 @@ class ContestantRegistrationController extends Controller
             ->map(fn ($member): array => [
                 'name' => $member->name,
                 'role' => $member->role,
-                'gender' => $member->gender ?? '',
+                'gender' => $member->gender ?? $contestant->gender ?? '',
                 'school' => $member->school ?: $contestant->school,
                 'coach' => $member->coach ?: $contestant->coach,
             ])

@@ -2,11 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Exports\GroupRosterExport;
 use App\Models\Contest;
 use App\Models\ContestCategory;
+use App\Models\Contestant;
 use App\Models\Division;
 use App\Models\PhaseCode;
+use App\Models\TeamMember;
 use App\Models\User;
+use App\Services\Enclosure1AContestantImportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Testing\File;
 use Illuminate\Http\UploadedFile;
@@ -33,7 +37,7 @@ class ContestantImportTest extends TestCase
                 route('admin.registrations.import'),
                 ['file' => $this->workbook([
                     ['Elem', 'News Writing', 'Eng', 'Reporter One', 'Female', 'Coach One', 'School One', 'ADN'],
-                    ['Sec', 'Radio Script Writing & Broadcasting', 'Fil', 'Radio Team', '', 'Coach Two', 'School Two', 'Agusan del Norte'],
+                    ['Sec', 'Radio Script Writing & Broadcasting', 'Fil', 'Radio Learner', 'M', 'Coach Two', 'School Two', 'Agusan del Norte'],
                     ['Elem', 'News', 'Eng', 'School Paper Title', '', 'Coach Three', 'School Three', 'ADN'],
                     ['Elem', 'News Writing', 'Eng', 'Duplicate Reporter', '', 'Coach Four', 'School Four', 'ADN'],
                 ])]
@@ -47,12 +51,23 @@ class ContestantImportTest extends TestCase
             ->assertSee('row 4')
             ->assertSee('roster members');
         $this->assertDatabaseCount('contestants', 3);
-        $this->assertDatabaseCount('team_members', 0);
+        $this->assertDatabaseCount('team_members', 1);
         $this->assertSame(5, PhaseCode::query()->count());
         $this->assertDatabaseHas('contestants', [
             'division_id' => $division->id,
             'full_name' => 'REPORTER ONE',
             'school' => 'School One',
+        ]);
+        $this->assertDatabaseHas('contestants', [
+            'full_name' => 'AGUSAN DEL NORTE GROUP ENTRY',
+            'gender' => null,
+            'school' => 'School Two',
+        ]);
+        $this->assertDatabaseHas('team_members', [
+            'name' => 'Radio Learner',
+            'gender' => 'Male',
+            'school' => 'School Two',
+            'coach' => 'Coach Two',
         ]);
     }
 
@@ -88,7 +103,7 @@ class ContestantImportTest extends TestCase
                 route('admin.registrations.import'),
                 ['file' => $this->workbook([
                     ['Elem', 'News', 'Eng', 'Paper Entry', '', 'Coach One', 'School One', 'ADN', 'The Campus Voice', ''],
-                    ['Sec', 'Radio Script Writing & Broadcasting', 'Fil', 'Radio Team', '', 'Coach Two', 'School Two', 'ADN', '', 'Campus Radio'],
+                    ['Sec', 'Radio Script Writing & Broadcasting', 'Fil', 'Radio Learner', 'F', 'Coach Two', 'School Two', 'ADN', '', 'Campus Radio'],
                 ], [
                     'Level', 'Category', 'Medium', 'Name', 'Gender', 'Coach', 'School', 'Division',
                     'School Paper Name', 'Station Name',
@@ -135,9 +150,60 @@ class ContestantImportTest extends TestCase
             'school_paper_name' => 'The Campus Voice',
         ]);
         $this->assertDatabaseHas('contestants', [
-            'full_name' => 'PUBLISHING TEAM',
-            'gender' => 'Male',
+            'full_name' => 'AGUSAN DEL NORTE GROUP ENTRY',
+            'gender' => null,
+            'school' => 'School Two',
             'school_paper_name' => 'The Ink House',
+        ]);
+        $this->assertDatabaseHas('team_members', [
+            'name' => 'Publishing Team',
+            'gender' => 'Male',
+            'school' => 'School Two',
+            'coach' => 'Coach Two',
+        ]);
+    }
+
+    public function test_group_roster_export_can_be_reimported_without_duplicate_members(): void
+    {
+        $division = Division::factory()->create(['code' => 'ADN', 'name' => 'Agusan del Norte']);
+        $contest = $this->createContest('Collaborative Desktop Publishing', 'group', 'Elementary', 'English');
+        $contestant = Contestant::factory()->for($contest)->for($division)->create([
+            'registration_id' => 'CDPEE-44856',
+            'full_name' => 'AGUSAN DEL NORTE GROUP ENTRY',
+            'school' => 'School One',
+            'coach' => 'Coach One',
+            'school_paper_name' => 'The Campus Voice',
+        ]);
+        $member = TeamMember::create([
+            'contestant_id' => $contestant->id,
+            'name' => 'Learner One',
+            'gender' => 'Female',
+            'school' => 'School One',
+            'coach' => 'Coach One',
+            'role' => 'Designer',
+        ]);
+        $export = new GroupRosterExport($contest);
+        $row = $export->collection()->sole();
+
+        $this->assertSame($member->id, $row['team_member_id']);
+        $this->assertSame($contestant->registration_id, $row['registration_id']);
+        $this->assertSame('The Campus Voice', $row['school_paper_name']);
+
+        $admin = $this->admin();
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.group-roster-export', $contest))
+            ->assertOk()
+            ->assertDownload("group-roster-contest-{$contest->id}.xlsx");
+
+        $row['role'] = 'Updated design assignment';
+        $report = app(Enclosure1AContestantImportService::class)->importRows(collect([$row]));
+
+        $this->assertSame(1, $report['imported']);
+        $this->assertSame(0, $report['failed']);
+        $this->assertDatabaseCount('team_members', 1);
+        $this->assertDatabaseHas('team_members', [
+            'id' => $member->id,
+            'role' => 'Updated design assignment',
         ]);
     }
 

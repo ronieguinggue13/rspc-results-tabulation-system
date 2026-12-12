@@ -146,6 +146,20 @@ class ReportController extends Controller
                     ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($oldName)])
                     ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'));
                 $affected = $contestants->count() + $teamMembers->count();
+            } elseif ($kind === 'coach') {
+                $contestants = Contestant::query()
+                    ->whereRaw('LOWER(TRIM(coach)) = ?', [strtolower($oldName)])
+                    ->whereHas('contest.category', fn ($category) => $category->where('type', '!=', 'group'));
+                $teamMembers = TeamMember::query()
+                    ->whereRaw('LOWER(TRIM(coach)) = ?', [strtolower($oldName)])
+                    ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'));
+                $legacyGroupEntries = Contestant::query()
+                    ->whereRaw('LOWER(TRIM(coach)) = ?', [strtolower($oldName)])
+                    ->whereHas('contest.category', fn ($category) => $category->where('type', 'group'))
+                    ->whereDoesntHave('teamMembers', fn ($members) => $members
+                        ->whereNotNull('coach')
+                        ->whereRaw("TRIM(coach) <> ''"));
+                $affected = $contestants->count() + $teamMembers->count() + $legacyGroupEntries->count();
             } else {
                 $contestants = Contestant::query();
 
@@ -155,8 +169,6 @@ class ReportController extends Controller
                     $contestants
                         ->whereRaw('LOWER(TRIM(school)) = ?', [strtolower(trim($validated['school']))])
                         ->whereRaw('LOWER(TRIM(school_paper_name)) = ?', [strtolower($oldName)]);
-                } else {
-                    $contestants->whereRaw('LOWER(TRIM(coach)) = ?', [strtolower($oldName)]);
                 }
 
                 $affected = $contestants->count();
@@ -172,11 +184,29 @@ class ReportController extends Controller
                 $contestants->update(['full_name' => $newName]);
                 $teamMembers->update(['name' => $newName]);
                 $model = Contestant::class.' / '.TeamMember::class;
+            } elseif ($kind === 'coach') {
+                $groupEntryIds = $teamMembers->pluck('contestant_id')->unique()->values();
+                $contestants->update(['coach' => $newName]);
+                $teamMembers->update(['coach' => $newName]);
+                $legacyGroupEntries->update(['coach' => $newName]);
+
+                if ($groupEntryIds->isNotEmpty()) {
+                    foreach (Contestant::query()->with('teamMembers')->whereIn('id', $groupEntryIds)->get() as $groupEntry) {
+                        $firstCoach = $groupEntry->teamMembers
+                            ->map(fn ($member): string => trim((string) $member->coach))
+                            ->first(fn (string $coach): bool => $coach !== '');
+
+                        if ($firstCoach !== null) {
+                            $groupEntry->update(['coach' => $firstCoach]);
+                        }
+                    }
+                }
+
+                $model = Contestant::class.' / '.TeamMember::class;
             } else {
                 $column = match ($kind) {
                     'school' => 'school',
                     'school-paper' => 'school_paper_name',
-                    'coach' => 'coach',
                 };
                 $contestants->update([$column => $newName]);
                 $model = Contestant::class;
@@ -350,7 +380,7 @@ class ReportController extends Controller
 
         if (in_array($selectedRole, [null, 'learner_contestant', 'coach'], true)) {
             $contestantsQuery = Contestant::query()
-                ->with(['division', 'contest.category'])
+                ->with(['division', 'contest.category', 'teamMembers'])
                 ->where('full_name', '!=', 'NO ENTRY')
                 ->orderBy('full_name');
 
@@ -387,27 +417,29 @@ class ReportController extends Controller
 
             if (in_array($selectedRole, [null, 'coach'], true)) {
                 foreach ($contestants as $contestant) {
-                    if (trim((string) $contestant->coach) === '') {
-                        continue;
+                    foreach ($this->coachAssignments($contestant) as $assignment) {
+                        $key = strtolower($assignment['name'].'|'.$assignment['school'].'|'.$contestant->contest_id);
+                        $coaches[$key] ??= [
+                            'contestant' => $contestant,
+                            ...$assignment,
+                        ];
                     }
-
-                    $key = strtolower(trim($contestant->coach).'|'.trim($contestant->school).'|'.$contestant->contest_id);
-                    $coaches[$key] ??= $contestant;
                 }
-                foreach ($coaches as $contestant) {
-                    $identifier = 'COACH-'.strtoupper(substr(hash('sha256', trim($contestant->coach).'|'.$contestant->school), 0, 8));
+                foreach ($coaches as $coach) {
+                    $contestant = $coach['contestant'];
+                    $identifier = 'COACH-'.strtoupper(substr(hash('sha256', $coach['name'].'|'.$coach['school']), 0, 8));
                     $cards[] = [
                         'kind' => 'Coach',
-                        'name' => $contestant->coach,
+                        'name' => $coach['name'],
                         'identifier' => $identifier,
-                        'detail' => $contestant->school,
+                        'detail' => $coach['school'],
                         'secondary' => $contestant->division->code.' · '.$contestant->division->name,
                         'event' => $contestant->contest->category->name.' · '.$contestant->contest->level.' · '.$contestant->contest->language,
                         'payload' => json_encode([
                             'type' => 'Coach',
                             'id' => $identifier,
-                            'name' => $contestant->coach,
-                            'school' => $contestant->school,
+                            'name' => $coach['name'],
+                            'school' => $coach['school'],
                             'contest' => $contestant->contest->category->name,
                         ], JSON_UNESCAPED_SLASHES),
                     ];
@@ -525,7 +557,7 @@ class ReportController extends Controller
     {
         $contest->load(['category']);
         $contestants = $contest->contestants()
-            ->with('division')
+            ->with(['division', 'teamMembers', 'contest.category'])
             ->where('full_name', '!=', 'NO ENTRY')
             ->orderBy('full_name')
             ->get();
@@ -550,24 +582,28 @@ class ReportController extends Controller
             ];
         }
 
-        $coaches = $contestants
-            ->filter(fn ($contestant): bool => trim((string) $contestant->coach) !== '')
-            ->unique(fn ($contestant): string => strtolower(trim($contestant->coach).'|'.trim($contestant->school)));
+        $coaches = [];
+        foreach ($contestants as $contestant) {
+            foreach ($this->coachAssignments($contestant) as $assignment) {
+                $key = strtolower($assignment['name'].'|'.$assignment['school']);
+                $coaches[$key] ??= $assignment;
+            }
+        }
 
-        foreach ($coaches as $contestant) {
-            $identifier = 'COACH-'.strtoupper(substr(hash('sha256', trim($contestant->coach).'|'.$contestant->school), 0, 8));
+        foreach ($coaches as $coach) {
+            $identifier = 'COACH-'.strtoupper(substr(hash('sha256', $coach['name'].'|'.$coach['school']), 0, 8));
             $cards[] = [
                 'kind' => 'Coach',
-                'name' => $contestant->coach,
+                'name' => $coach['name'],
                 'identifier' => $identifier,
-                'detail' => $contestant->school,
+                'detail' => $coach['school'],
                 'secondary' => $contest->category->name,
                 'event' => $contest->level.' · '.$contest->language,
                 'payload' => json_encode([
                     'type' => 'Coach',
                     'id' => $identifier,
-                    'name' => $contestant->coach,
-                    'school' => $contestant->school,
+                    'name' => $coach['name'],
+                    'school' => $coach['school'],
                     'contest' => $contest->category->name,
                 ], JSON_UNESCAPED_SLASHES),
             ];
@@ -638,6 +674,7 @@ class ReportController extends Controller
                     ], JSON_UNESCAPED_SLASHES),
                 ];
             }
+
         }
 
         $explicitProctors = User::query()
@@ -668,5 +705,30 @@ class ReportController extends Controller
             'cards' => $cards,
             'contest' => null,
         ]);
+    }
+
+    private function coachAssignments(Contestant $contestant): array
+    {
+        $assignments = [];
+        if ($contestant->contest->category->type === 'group') {
+            foreach ($contestant->teamMembers as $member) {
+                $name = trim((string) $member->coach);
+                if ($name === '') {
+                    continue;
+                }
+
+                $school = trim((string) ($member->school ?: $contestant->school));
+                $key = strtolower($name.'|'.$school);
+                $assignments[$key] ??= ['name' => $name, 'school' => $school];
+            }
+        }
+
+        if ($assignments === [] && trim((string) $contestant->coach) !== '') {
+            $name = trim($contestant->coach);
+            $school = trim($contestant->school);
+            $assignments[strtolower($name.'|'.$school)] = ['name' => $name, 'school' => $school];
+        }
+
+        return array_values($assignments);
     }
 }

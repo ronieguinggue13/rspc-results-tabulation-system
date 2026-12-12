@@ -20,6 +20,12 @@
                    class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
                     Printable list
                 </a>
+                @if ($contest->category->type === 'group')
+                    <a href="{{ route('admin.registrations.group-roster-export', $contest) }}"
+                       class="rounded-md border border-green-700 px-4 py-2 text-sm font-medium text-green-700 hover:bg-green-50">
+                        Export roster to Excel
+                    </a>
+                @endif
                 @if (! in_array($contest->status, ['locked', 'published'], true))
                     <form method="POST" action="{{ route('admin.registrations.clear', $contest) }}"
                           onsubmit="return confirm('Clear all entries for this contest? This cannot be undone.')">

@@ -106,7 +106,7 @@ class ReportDataService
     public function schoolReport(): array
     {
         $contestants = Contestant::query()
-            ->with(['contest.category', 'finalResult'])
+            ->with(['contest.category', 'finalResult', 'teamMembers'])
             ->where('full_name', '!=', 'NO ENTRY')
             ->orderBy('school')
             ->orderBy('full_name')
@@ -117,31 +117,50 @@ class ReportDataService
 
         foreach ($contestants as $contestant) {
             $schoolName = trim($contestant->school);
-            $schoolKey = strtolower($schoolName);
-            $schools[$schoolKey] ??= [
-                'school' => $schoolName,
-                'entry_count' => 0,
-                'school_papers' => [],
-            ];
-            $schools[$schoolKey]['entry_count']++;
-
-            $paperName = trim((string) $contestant->school_paper_name);
-            if ($paperName !== '') {
-                $schools[$schoolKey]['school_papers'][strtolower($paperName)] = $paperName;
+            $schoolOccurrences = [];
+            if ($contestant->contest->category->type === 'group' && $contestant->teamMembers->isNotEmpty()) {
+                foreach ($contestant->teamMembers as $member) {
+                    $memberSchool = trim((string) ($member->school ?: $schoolName));
+                    $memberSchoolKey = strtolower($memberSchool);
+                    $schoolOccurrences[$memberSchoolKey] ??= [
+                        'school' => $memberSchool,
+                        'entry_count' => 0,
+                    ];
+                    $schoolOccurrences[$memberSchoolKey]['entry_count']++;
+                }
+            } else {
+                $schoolOccurrences[strtolower($schoolName)] = [
+                    'school' => $schoolName,
+                    'entry_count' => 1,
+                ];
             }
-
+            $paperName = trim((string) $contestant->school_paper_name);
             $level = $contestant->contest->level;
-            $performanceKey = $schoolKey.'|'.$level;
-            $performance[$performanceKey] ??= [
-                'school' => $schoolName,
-                'level' => $level,
-                'entry_count' => 0,
-                'first_places' => 0,
-                'second_places' => 0,
-                'third_places' => 0,
-                'placement_points' => 0.0,
-            ];
-            $performance[$performanceKey]['entry_count']++;
+
+            foreach ($schoolOccurrences as $schoolKey => $occurrence) {
+                $occurrenceSchool = $occurrence['school'];
+                $schools[$schoolKey] ??= [
+                    'school' => $occurrenceSchool,
+                    'entry_count' => 0,
+                    'school_papers' => [],
+                ];
+                $schools[$schoolKey]['entry_count'] += $occurrence['entry_count'];
+                if ($paperName !== '') {
+                    $schools[$schoolKey]['school_papers'][strtolower($paperName)] = $paperName;
+                }
+
+                $performanceKey = $schoolKey.'|'.$level;
+                $performance[$performanceKey] ??= [
+                    'school' => $occurrenceSchool,
+                    'level' => $level,
+                    'entry_count' => 0,
+                    'first_places' => 0,
+                    'second_places' => 0,
+                    'third_places' => 0,
+                    'placement_points' => 0.0,
+                ];
+                $performance[$performanceKey]['entry_count'] += $occurrence['entry_count'];
+            }
 
             $result = $contestant->finalResult;
             if (
@@ -160,8 +179,11 @@ class ReportDataService
                 2 => 'second_places',
                 3 => 'third_places',
             };
-            $performance[$performanceKey][$rankKey]++;
-            $performance[$performanceKey]['placement_points'] += (float) ($placementPoints[$rank] ?? 0);
+            foreach ($schoolOccurrences as $schoolKey => $occurrence) {
+                $performanceKey = $schoolKey.'|'.$level;
+                $performance[$performanceKey][$rankKey]++;
+                $performance[$performanceKey]['placement_points'] += (float) ($placementPoints[$rank] ?? 0);
+            }
         }
 
         foreach ($schools as &$school) {
@@ -225,33 +247,32 @@ class ReportDataService
             }
 
             $schoolName = trim($contestant->school);
-
-            $paperName = trim((string) $contestant->school_paper_name);
-            if ($paperName !== '') {
-                $schoolKey = strtolower($schoolName);
-                $paperKey = $schoolKey.'|'.strtolower($paperName);
-                $schoolPapers[$paperKey] ??= [
-                    'school' => $schoolName,
-                    'name' => $paperName,
-                    'entry_count' => 0,
-                ];
-                $schoolPapers[$paperKey]['entry_count']++;
-            }
+            $schoolOccurrences = [];
 
             if ($contestant->contest->category->type === 'group' && $contestant->teamMembers->isNotEmpty()) {
+                $hasMemberCoach = false;
                 foreach ($contestant->teamMembers as $member) {
                     $memberSchool = trim((string) ($member->school ?: $schoolName));
                     $schoolKey = strtolower($memberSchool);
+                    $schoolOccurrences[$schoolKey] = $memberSchool;
                     $schools[$schoolKey] ??= [
                         'name' => $memberSchool,
                         'entry_count' => 0,
                     ];
                     $schools[$schoolKey]['entry_count']++;
                     $addPerson($learners, $member->name, $memberSchool);
-                    $addPerson($coaches, (string) $member->coach, $memberSchool);
+                    if (trim((string) $member->coach) !== '') {
+                        $addPerson($coaches, $member->coach, $memberSchool);
+                        $hasMemberCoach = true;
+                    }
+                }
+
+                if (! $hasMemberCoach) {
+                    $addPerson($coaches, (string) $contestant->coach, $schoolName);
                 }
             } elseif ($contestant->contest->category->type === 'group') {
                 $schoolKey = strtolower($schoolName);
+                $schoolOccurrences[$schoolKey] = $schoolName;
                 $schools[$schoolKey] ??= [
                     'name' => $schoolName,
                     'entry_count' => 0,
@@ -260,6 +281,7 @@ class ReportDataService
                 $addPerson($coaches, (string) $contestant->coach, $schoolName);
             } else {
                 $schoolKey = strtolower($schoolName);
+                $schoolOccurrences[$schoolKey] = $schoolName;
                 $schools[$schoolKey] ??= [
                     'name' => $schoolName,
                     'entry_count' => 0,
@@ -267,6 +289,19 @@ class ReportDataService
                 $schools[$schoolKey]['entry_count']++;
                 $addPerson($learners, $contestant->full_name, $schoolName);
                 $addPerson($coaches, (string) $contestant->coach, $schoolName);
+            }
+
+            $paperName = trim((string) $contestant->school_paper_name);
+            if ($paperName !== '') {
+                foreach ($schoolOccurrences as $schoolKey => $associatedSchool) {
+                    $paperKey = $schoolKey.'|'.strtolower($paperName);
+                    $schoolPapers[$paperKey] ??= [
+                        'school' => $associatedSchool,
+                        'name' => $paperName,
+                        'entry_count' => 0,
+                    ];
+                    $schoolPapers[$paperKey]['entry_count']++;
+                }
             }
         }
 

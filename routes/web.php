@@ -84,6 +84,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
             ->name('registrations.show');
         Route::get('/contests/{contest}/registrations/print', [ContestantRegistrationController::class, 'printList'])
             ->name('registrations.print');
+        Route::get('/contests/{contest}/registrations/group-roster.xlsx', [ContestantRegistrationController::class, 'exportGroupRoster'])
+            ->name('registrations.group-roster-export');
         Route::delete('/contests/{contest}/registrations/entries', [ContestantRegistrationController::class, 'clearSelectedEntries'])
             ->name('registrations.entries.clear');
         Route::get('/contests/{contest}/registrations/create', [ContestantRegistrationController::class, 'create'])

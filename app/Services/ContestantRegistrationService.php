@@ -117,6 +117,12 @@ class ContestantRegistrationService
                 ->first();
 
             if ($existingEntry === null) {
+                if (collect($data['team_members'])->contains(fn (array $member): bool => ! empty($member['team_member_id']))) {
+                    throw ValidationException::withMessages([
+                        'team_members' => 'Team member IDs can only update members on an existing team. Remove the IDs to import a new team.',
+                    ]);
+                }
+
                 return $this->register($lockedContest, $data);
             }
 
@@ -129,7 +135,60 @@ class ContestantRegistrationService
                 ]);
             }
 
-            $existingEntry->teamMembers()->createMany($data['team_members']);
+            $memberIds = collect($data['team_members'])
+                ->pluck('team_member_id')
+                ->filter()
+                ->map(fn ($id): int => (int) $id);
+            if ($memberIds->count() !== $memberIds->unique()->count()) {
+                throw ValidationException::withMessages([
+                    'team_members' => 'Each imported roster row must have a unique Team Member ID.',
+                ]);
+            }
+
+            if ($memberIds->isNotEmpty()) {
+                $matchingIds = $existingEntry->teamMembers()
+                    ->whereIn('id', $memberIds)
+                    ->pluck('id')
+                    ->map(fn ($id): int => (int) $id);
+
+                if ($matchingIds->count() !== $memberIds->count()) {
+                    throw ValidationException::withMessages([
+                        'team_members' => 'One or more Team Member IDs do not belong to this group entry.',
+                    ]);
+                }
+            }
+
+            foreach ($data['team_members'] as $memberData) {
+                $teamMemberId = $memberData['team_member_id'] ?? null;
+                unset($memberData['team_member_id']);
+
+                if ($teamMemberId !== null && $teamMemberId !== '') {
+                    $existingEntry->teamMembers()
+                        ->whereKey($teamMemberId)
+                        ->firstOrFail()
+                        ->fill($memberData)
+                        ->saveOrFail();
+
+                    continue;
+                }
+
+                $matchingMember = $existingEntry->teamMembers()
+                    ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower(trim($memberData['name']))])
+                    ->where('gender', $memberData['gender'])
+                    ->whereRaw('LOWER(TRIM(school)) = ?', [strtolower(trim($memberData['school']))])
+                    ->whereRaw('LOWER(TRIM(coach)) = ?', [strtolower(trim($memberData['coach']))])
+                    ->first();
+
+                if ($matchingMember) {
+                    $matchingMember->fill($memberData)->saveOrFail();
+                } else {
+                    $existingEntry->teamMembers()->create($memberData);
+                }
+            }
+
+            if (isset($data['team_entry_name']) && trim($data['team_entry_name']) !== '') {
+                $existingEntry->full_name = Str::upper(trim($data['team_entry_name']));
+            }
             $teamMetadata = $this->teamMetadata(
                 $existingEntry->teamMembers()->get(['school', 'coach'])->map(fn ($member): array => [
                     'school' => $member->school,

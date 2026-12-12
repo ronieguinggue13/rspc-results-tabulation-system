@@ -67,7 +67,7 @@
                             <tr>
                                 <th class="px-3 py-2">School</th>
                                 <th class="px-3 py-2">School paper(s)</th>
-                                <th class="px-3 py-2">Registered entries</th>
+                                <th class="px-3 py-2">Participants / entries</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-200">

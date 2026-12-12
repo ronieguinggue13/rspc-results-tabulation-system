@@ -46,7 +46,7 @@
                             <tr>
                                 <th class="px-3 py-2">Select</th>
                                 <th class="px-3 py-2">School name</th>
-                                <th class="px-3 py-2">Registrations</th>
+                                <th class="px-3 py-2">Participants / entries</th>
                                 <th class="px-3 py-2">Rename</th>
                                 <th class="px-3 py-2">Action</th>
                             </tr>

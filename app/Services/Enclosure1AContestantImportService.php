@@ -89,6 +89,8 @@ class Enclosure1AContestantImportService
             $schoolPaperName = $this->firstCell($row, ['school_paper_name', 'school_paper']);
             $registrationId = $this->cell($row, 'registration_id');
             $role = $this->firstCell($row, ['role', 'team_role', 'assigned_task', 'task']);
+            $teamEntryName = $this->firstCell($row, ['team_entry_name', 'team_name']);
+            $teamMemberId = $this->firstCell($row, ['team_member_id', 'member_id']);
 
             foreach ([
                 'Level' => $this->cell($row, 'level'),
@@ -130,6 +132,14 @@ class Enclosure1AContestantImportService
 
             if ($registrationId !== '' && mb_strlen($registrationId) > 50) {
                 $rowErrors[] = 'Registration ID must not exceed 50 characters.';
+            }
+
+            if ($teamEntryName !== '' && mb_strlen($teamEntryName) > 255) {
+                $rowErrors[] = 'Team entry name must not exceed 255 characters.';
+            }
+
+            if ($teamMemberId !== '' && filter_var($teamMemberId, FILTER_VALIDATE_INT) === false) {
+                $rowErrors[] = 'Team Member ID must be a whole number.';
             }
 
             if ($level === null) {
@@ -185,6 +195,10 @@ class Enclosure1AContestantImportService
                 $rowErrors[] = 'Gender is required for each group roster member.';
             }
 
+            if ($category?->type !== 'group' && $teamMemberId !== '') {
+                $rowErrors[] = 'Team Member ID can only be used for group entries.';
+            }
+
             if (
                 $registrationId !== ''
                 && $contest !== null
@@ -216,6 +230,8 @@ class Enclosure1AContestantImportService
                     'contest' => $contest,
                     'division' => $division,
                     'registration_ids' => [],
+                    'team_entry_names' => [],
+                    'team_member_ids' => [],
                     'members' => [],
                     'row_numbers' => [],
                     'station_names' => [],
@@ -225,6 +241,12 @@ class Enclosure1AContestantImportService
                 if ($registrationId !== '') {
                     $groupBatches[$groupKey]['registration_ids'][$registrationId] = $registrationId;
                 }
+                if ($teamEntryName !== '') {
+                    $groupBatches[$groupKey]['team_entry_names'][$teamEntryName] = $teamEntryName;
+                }
+                if ($teamMemberId !== '') {
+                    $groupBatches[$groupKey]['team_member_ids'][$teamMemberId] = $teamMemberId;
+                }
 
                 $groupBatches[$groupKey]['members'][] = [
                     'name' => $name,
@@ -232,6 +254,7 @@ class Enclosure1AContestantImportService
                     'gender' => $gender,
                     'school' => $school,
                     'coach' => $coach,
+                    'team_member_id' => $teamMemberId === '' ? null : (int) $teamMemberId,
                 ];
                 $groupBatches[$groupKey]['row_numbers'][] = $rowNumber;
 
@@ -288,6 +311,25 @@ class Enclosure1AContestantImportService
                 continue;
             }
 
+            if (count($batch['team_entry_names']) > 1) {
+                foreach ($batch['row_numbers'] as $rowNumber) {
+                    $this->recordFailure($report, $rowNumber, 'Rows for one group team must use the same Team Entry Name.');
+                }
+
+                continue;
+            }
+
+            if (count($batch['team_member_ids']) !== count(array_filter(
+                array_column($batch['members'], 'team_member_id'),
+                static fn ($id): bool => $id !== null
+            ))) {
+                foreach ($batch['row_numbers'] as $rowNumber) {
+                    $this->recordFailure($report, $rowNumber, 'Each imported roster row must have a unique Team Member ID.');
+                }
+
+                continue;
+            }
+
             $registrationId = $registrationIds[0] ?? null;
             if ($registrationId !== null && isset($groupRegistrationIds[$registrationId])) {
                 foreach ($batch['row_numbers'] as $rowNumber) {
@@ -301,10 +343,12 @@ class Enclosure1AContestantImportService
             }
 
             $firstMember = $batch['members'][0];
+            $teamEntryName = array_values($batch['team_entry_names'])[0] ?? $batch['division']->name.' Group Entry';
             $data = [
                 'registration_id' => $registrationId,
                 'division_id' => $batch['division']->id,
-                'full_name' => $batch['division']->name.' Group Entry',
+                'full_name' => $teamEntryName,
+                'team_entry_name' => $teamEntryName,
                 'gender' => null,
                 'school' => $firstMember['school'],
                 'coach' => $firstMember['coach'],
@@ -323,7 +367,7 @@ class Enclosure1AContestantImportService
                 );
 
                 if ($batch['contest']->category->usesStationName() && $data['station_name'] === null) {
-                    foreach ($batch['row_numbers'] as $rowIndex => $rowNumber) {
+                    foreach ($batch['row_numbers'] as $rowNumber) {
                         $this->recordWarning($report, $rowNumber, 'Group team imported without a station name.');
                     }
                 }
