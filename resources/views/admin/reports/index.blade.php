@@ -17,6 +17,8 @@
                             <div class="flex gap-3 text-sm">
                                 <a class="font-medium text-indigo-700" href="{{ route('admin.reports.contest.pdf', $contest) }}">PDF</a>
                                 <a class="font-medium text-indigo-700" href="{{ route('admin.reports.contest.xlsx', $contest) }}">Excel</a>
+                                <a class="font-medium text-indigo-700" target="_blank"
+                                   href="{{ route('admin.reports.learner-coach-cards', $contest) }}">Learner & Coach ID Cards</a>
                             </div>
                         </article>
                     @endforeach
@@ -37,6 +39,10 @@
                     @endforeach
                 </div>
                 <div class="mt-6 flex flex-wrap gap-3">
+                    <a href="{{ route('admin.reports.official-cards') }}" target="_blank"
+                       class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">
+                        RTWG, Proctor & Officials ID Cards
+                    </a>
                     <a href="{{ route('admin.reports.standings.pdf') }}" class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700">Overall standings PDF</a>
                     <a href="{{ route('admin.reports.standings.xlsx') }}" class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700">Overall standings Excel</a>
                     <a href="{{ route('admin.reports.certificates.pdf') }}" class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700">Certificates list PDF</a>

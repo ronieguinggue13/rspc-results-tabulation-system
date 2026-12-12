@@ -25,12 +25,20 @@ class PhaseCodeFactory extends Factory
                 ->contest_id,
             'phase' => 1,
             'suffix' => random_int(1, 60),
-            'code' => fn (array $attributes): string => sprintf(
-                'P%d-E%04d-%04d',
-                $attributes['phase'],
-                $attributes['contest_id'],
-                $attributes['suffix']
-            ),
+            'code' => function (array $attributes): string {
+                $contestant = Contestant::query()->findOrFail($attributes['contestant_id']);
+                $registrationId = (string) $contestant->registration_id;
+                $letterCode = str_contains($registrationId, '-')
+                    ? substr($registrationId, 0, (int) strpos($registrationId, '-'))
+                    : 'RSPC';
+
+                return sprintf(
+                    'P%d-%s-%04d',
+                    $attributes['phase'],
+                    strtoupper($letterCode),
+                    $attributes['suffix']
+                );
+            },
         ];
     }
 }

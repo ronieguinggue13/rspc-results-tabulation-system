@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AuditLog;
 use App\Models\Contest;
 use App\Models\Contestant;
+use App\Models\Division;
 use App\Models\PhaseCode;
 use App\Services\Tabulation\PhaseCodeGenerator;
 use Illuminate\Support\Facades\Auth;
@@ -136,12 +137,61 @@ class ContestantRegistrationService
                 'station_name' => $data['station_name'] ?? null,
             ])->saveOrFail();
 
+            foreach ($lockedContestant->phaseCodes()->get() as $phaseCode) {
+                $letterCode = $this->registrationLetterCode($lockedContestant->registration_id);
+                $phaseCode->update([
+                    'code' => sprintf('P%d-%s-%04d', $phaseCode->phase, $letterCode, $phaseCode->suffix),
+                ]);
+
+                if ($phaseCode->phase === 1) {
+                    $lockedContestant->pen_name = $phaseCode->code;
+                }
+            }
+
+            $lockedContestant->saveOrFail();
+
             if ($lockedContest->category->type === 'group') {
                 $lockedContestant->teamMembers()->delete();
                 $lockedContestant->teamMembers()->createMany($data['team_members']);
             }
 
             return $lockedContestant;
+        });
+    }
+
+    public function markNoEntry(Contest $contest, Division $division): Contestant
+    {
+        return DB::transaction(function () use ($contest, $division): Contestant {
+            $lockedContest = Contest::query()
+                ->with('category')
+                ->lockForUpdate()
+                ->findOrFail($contest->id);
+
+            $this->ensureRegistrarAssigned($lockedContest);
+
+            if (in_array($lockedContest->status, ['locked', 'published'], true)) {
+                throw ValidationException::withMessages([
+                    'contest' => 'Registration is closed for locked or published contests.',
+                ]);
+            }
+
+            if ($lockedContest->contestants()->where('division_id', $division->id)->exists()) {
+                throw ValidationException::withMessages([
+                    'division_id' => 'This division already has an entry or NO ENTRY record.',
+                ]);
+            }
+
+            return $lockedContest->contestants()->create([
+                'registration_id' => $this->generateRegistrationId($lockedContest),
+                'division_id' => $division->id,
+                'full_name' => 'NO ENTRY',
+                'pen_name' => 'NO-ENTRY-'.Str::upper(Str::random(12)),
+                'gender' => null,
+                'school' => 'NO ENTRY',
+                'coach' => 'NO ENTRY',
+                'school_paper_name' => null,
+                'station_name' => null,
+            ]);
         });
     }
 
@@ -197,6 +247,15 @@ class ContestantRegistrationService
 
             $lockedContestant->delete();
         });
+    }
+
+    private function registrationLetterCode(?string $registrationId): string
+    {
+        $registrationId = (string) $registrationId;
+
+        return str_contains($registrationId, '-')
+            ? Str::upper(substr($registrationId, 0, (int) strpos($registrationId, '-')))
+            : 'RSPC';
     }
 
     private function generateRegistrationId(Contest $contest): string

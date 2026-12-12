@@ -62,7 +62,7 @@
                     @else
                         <td>{{ $contestant->school_paper_name }}</td>
                     @endif
-                    <td>{{ $contestant->pen_name }}</td>
+                    <td>{{ $contestant->full_name === 'NO ENTRY' ? '—' : $contestant->pen_name }}</td>
                     <td class="signature"></td>
                 </tr>
             @empty

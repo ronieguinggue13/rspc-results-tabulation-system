@@ -51,7 +51,7 @@
             <section class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">User accounts</h3>
                 <p class="mt-1 text-sm text-gray-600">
-                    Create registrar, validator, judge, tabulator, viewer, RTWG admin, or super admin accounts.
+                    Create registrar, validator, judge, proctor, delegation official, tabulator, viewer, RTWG admin, or super admin accounts.
                 </p>
 
                 <form method="POST" action="{{ route('admin.settings.users.store') }}"

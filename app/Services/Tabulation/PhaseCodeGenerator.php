@@ -66,7 +66,7 @@ class PhaseCodeGenerator
                         'contestant_id' => $contestant->id,
                         'phase' => $phase,
                         'suffix' => $suffix,
-                        'code' => sprintf('P%d-E%04d-%04d', $phase, $contest->id, $suffix),
+                        'code' => $this->phaseCodeForContestant($contestant, $phase, $suffix),
                     ]);
                 }
             }
@@ -77,6 +77,16 @@ class PhaseCodeGenerator
                 ->orderBy('contestant_id')
                 ->get();
         });
+    }
+
+    private function phaseCodeForContestant(\App\Models\Contestant $contestant, int $phase, int $suffix): string
+    {
+        $registrationId = (string) $contestant->registration_id;
+        $letterCode = str_contains($registrationId, '-')
+            ? substr($registrationId, 0, (int) strpos($registrationId, '-'))
+            : 'RSPC';
+
+        return sprintf('P%d-%s-%04d', $phase, strtoupper($letterCode), $suffix);
     }
 
     private function shuffle(array $values): array

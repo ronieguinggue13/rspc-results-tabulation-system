@@ -94,6 +94,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
             ->name('registrations.destroy');
         Route::delete('/contests/{contest}/registrations', [ContestantRegistrationController::class, 'clear'])
             ->name('registrations.clear');
+        Route::post('/contests/{contest}/registrations/no-entry/{division}', [ContestantRegistrationController::class, 'markNoEntry'])
+            ->name('registrations.no-entry');
     });
 
 Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
@@ -140,6 +142,10 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('contestants.school-paper-offense');
         Route::get('/reports', [ReportController::class, 'index'])
             ->name('reports.index');
+        Route::get('/contests/{contest}/id-cards/learner-coach', [ReportController::class, 'learnerCoachCards'])
+            ->name('reports.learner-coach-cards');
+        Route::get('/id-cards/officials', [ReportController::class, 'officialCards'])
+            ->name('reports.official-cards');
         Route::get('/contests/{contest}/reports/official.pdf', [ReportController::class, 'contestPdf'])
             ->name('reports.contest.pdf');
         Route::get('/contests/{contest}/reports/official.xlsx', [ReportController::class, 'contestExcel'])

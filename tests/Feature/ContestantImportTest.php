@@ -118,8 +118,8 @@ class ContestantImportTest extends TestCase
             ->post(
                 route('admin.registrations.import'),
                 ['file' => $this->workbook([
-                    ['Elem', 'News Writing', 'Eng', 'Reporter One', 'Female', 'Coach One', 'School One', 'ADN', 'The Campus Voice', ''],
-                    ['Elem', 'Collaborative Desktop Publishing', 'Eng', 'Publishing Team', 'Mixed', 'Coach Two', 'School Two', 'ADN', 'The Ink House', ''],
+                    ['Elem', 'News Writing', 'Eng', 'Reporter One', 'F', 'Coach One', 'School One', 'ADN', 'The Campus Voice', ''],
+                    ['Elem', 'Collaborative Desktop Publishing', 'Eng', 'Publishing Team', 'M', 'Coach Two', 'School Two', 'ADN', 'The Ink House', ''],
                 ], [
                     'Level', 'Category', 'Medium', 'Name', 'Sex', 'Coach', 'School', 'Division',
                     'School Paper', 'Station Name',
@@ -136,7 +136,7 @@ class ContestantImportTest extends TestCase
         ]);
         $this->assertDatabaseHas('contestants', [
             'full_name' => 'PUBLISHING TEAM',
-            'gender' => 'Mixed',
+            'gender' => 'Male',
             'school_paper_name' => 'The Ink House',
         ]);
     }

@@ -78,6 +78,23 @@
                         @endif
                     </form>
                 </div>
+                @if ($noEntryDivisions->isNotEmpty() && ! in_array($contest->status, ['locked', 'published'], true))
+                    <div class="border-b border-gray-200 px-6 py-4">
+                        <p class="mb-3 text-sm font-medium text-gray-700">Complete Name · Set division with NO ENTRY</p>
+                        <div class="flex flex-wrap gap-2">
+                            @foreach ($noEntryDivisions as $division)
+                                <form method="POST" action="{{ route('admin.registrations.no-entry', [$contest, $division]) }}"
+                                      onsubmit="return confirm('Set {{ $division->code }} as NO ENTRY?')">
+                                    @csrf
+                                    <button type="submit"
+                                            class="rounded-md border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">
+                                        {{ $division->code }} · NO ENTRY
+                                    </button>
+                                </form>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50">
@@ -139,7 +156,9 @@
                                     @if ($contest->category->usesStationName())
                                         <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->station_name }}</td>
                                     @endif
-                                    <td class="whitespace-nowrap px-6 py-4 font-mono text-sm text-gray-700">{{ $contestant->pen_name }}</td>
+                                    <td class="whitespace-nowrap px-6 py-4 font-mono text-sm text-gray-700">
+                                        {{ $contestant->full_name === 'NO ENTRY' ? '—' : $contestant->pen_name }}
+                                    </td>
                                     <td class="px-6 py-4">
                                         <div class="h-8 w-40 border-b border-gray-500"></div>
                                     </td>

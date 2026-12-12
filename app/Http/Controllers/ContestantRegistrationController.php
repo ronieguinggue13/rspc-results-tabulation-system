@@ -101,8 +101,20 @@ class ContestantRegistrationController extends Controller
         }
 
         $contestants = $query->paginate(25)->withQueryString();
+        $noEntryDivisions = Division::query()
+            ->whereDoesntHave('contestants', fn ($contestant) => $contestant
+                ->where('contest_id', $contest->id))
+            ->orderBy('code')
+            ->get();
 
-        return view('admin.registrations.show', compact('contest', 'contestants', 'sort', 'direction', 'search'));
+        return view('admin.registrations.show', compact(
+            'contest',
+            'contestants',
+            'sort',
+            'direction',
+            'search',
+            'noEntryDivisions'
+        ));
     }
 
     public function printList(Request $request, Contest $contest): View
@@ -181,6 +193,17 @@ class ContestantRegistrationController extends Controller
 
         return to_route('admin.registrations.show', $contest)
             ->with('status', 'Registration updated. Blind code remains: '.$contestant->pen_name);
+    }
+
+    public function markNoEntry(
+        Contest $contest,
+        Division $division,
+        ContestantRegistrationService $registrationService
+    ): RedirectResponse {
+        $registrationService->markNoEntry($contest, $division);
+
+        return to_route('admin.registrations.show', $contest)
+            ->with('status', 'Division '.$division->code.' set to NO ENTRY.');
     }
 
     public function destroy(

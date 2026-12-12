@@ -1,10 +1,31 @@
 
 
 import Alpine from 'alpinejs';
+import QRCode from 'qrcode';
 
 window.Alpine = Alpine;
 
 Alpine.start();
+
+const renderQrCards = () => {
+    document.querySelectorAll('canvas[data-qr-payload]').forEach((canvas) => {
+        QRCode.toCanvas(canvas, canvas.dataset.qrPayload, {
+            width: 92,
+            margin: 1,
+            errorCorrectionLevel: 'M',
+        }).catch(() => {
+            canvas.replaceWith(Object.assign(document.createElement('span'), {
+                textContent: 'QR unavailable',
+            }));
+        });
+    });
+};
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', renderQrCards);
+} else {
+    renderQrCards();
+}
 
 const enhanceTables = () => {
     document.querySelectorAll('table:not([data-list-enhanced])').forEach((table) => {

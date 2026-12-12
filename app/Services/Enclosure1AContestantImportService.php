@@ -81,7 +81,9 @@ class Enclosure1AContestantImportService
             $name = $this->cell($row, 'name');
             $school = $this->cell($row, 'school');
             $coach = $this->cell($row, 'coach');
-            $gender = $this->firstCell($row, ['gender', 'sex', 'gender_sex', 'sex_gender', 'gender_and_sex']);
+            $gender = $this->normalizeGender(
+                $this->firstCell($row, ['gender', 'sex', 'gender_sex', 'sex_gender', 'gender_and_sex'])
+            );
             $stationName = $this->firstCell($row, ['station_name', 'station']);
             $schoolPaperName = $this->firstCell($row, ['school_paper_name', 'school_paper']);
             $registrationId = $this->cell($row, 'registration_id');
@@ -283,6 +285,15 @@ class Enclosure1AContestantImportService
             'eng', 'english' => 'English',
             'fil', 'filipino' => 'Filipino',
             default => null,
+        };
+    }
+
+    private function normalizeGender(string $value): string
+    {
+        return match ($this->normalize($value)) {
+            'm', 'male' => 'Male',
+            'f', 'female' => 'Female',
+            default => $value,
         };
     }
 

@@ -10,6 +10,7 @@ use App\Exports\OverallStandingsExport;
 use App\Models\Contest;
 use App\Models\Division;
 use App\Models\Judge;
+use App\Models\User;
 use App\Services\Reports\ReportDataService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
@@ -124,5 +125,154 @@ class ReportController extends Controller
             new CertificatesExport($reports->certificates()),
             'winner-certificates-list.xlsx'
         );
+    }
+
+    public function learnerCoachCards(Contest $contest): View
+    {
+        $contest->load(['category']);
+        $contestants = $contest->contestants()
+            ->with('division')
+            ->where('full_name', '!=', 'NO ENTRY')
+            ->orderBy('full_name')
+            ->get();
+        $cards = [];
+
+        foreach ($contestants as $contestant) {
+            $cards[] = [
+                'kind' => 'Learner-Contestant',
+                'name' => $contestant->full_name,
+                'identifier' => $contestant->registration_id,
+                'detail' => $contestant->division->code.' · '.$contestant->division->name,
+                'secondary' => $contestant->school,
+                'event' => $contest->category->name.' · '.$contest->level.' · '.$contest->language,
+                'payload' => json_encode([
+                    'type' => 'Learner-Contestant',
+                    'registration_id' => $contestant->registration_id,
+                    'name' => $contestant->full_name,
+                    'contest' => $contest->category->name,
+                    'level' => $contest->level,
+                    'medium' => $contest->language,
+                ], JSON_UNESCAPED_SLASHES),
+            ];
+        }
+
+        $coaches = $contestants
+            ->filter(fn ($contestant): bool => trim((string) $contestant->coach) !== '')
+            ->unique(fn ($contestant): string => strtolower(trim($contestant->coach).'|'.trim($contestant->school)));
+
+        foreach ($coaches as $contestant) {
+            $identifier = 'COACH-'.strtoupper(substr(hash('sha256', trim($contestant->coach).'|'.$contestant->school), 0, 8));
+            $cards[] = [
+                'kind' => 'Coach',
+                'name' => $contestant->coach,
+                'identifier' => $identifier,
+                'detail' => $contestant->school,
+                'secondary' => $contest->category->name,
+                'event' => $contest->level.' · '.$contest->language,
+                'payload' => json_encode([
+                    'type' => 'Coach',
+                    'id' => $identifier,
+                    'name' => $contestant->coach,
+                    'school' => $contestant->school,
+                    'contest' => $contest->category->name,
+                ], JSON_UNESCAPED_SLASHES),
+            ];
+        }
+
+        return view('reports.id-cards', [
+            'title' => 'Learner-Contestant & Coach ID Cards',
+            'cards' => $cards,
+            'contest' => $contest,
+        ]);
+    }
+
+    public function officialCards(): View
+    {
+        $cards = [];
+
+        $rtwgAndOfficials = User::query()
+            ->with('roles')
+            ->role(['super_admin', 'RTWG_admin', 'tabulator', 'validator', 'registrar', 'delegation_official'])
+            ->orderBy('name')
+            ->get();
+
+        foreach ($rtwgAndOfficials as $user) {
+            $roles = $user->getRoleNames()->map(static fn (string $role): string => str_replace('_', ' ', ucfirst($role)));
+            $identifier = 'RSPC-'.str_pad((string) $user->id, 6, '0', STR_PAD_LEFT);
+            $cards[] = [
+                'kind' => $roles->implode(' · '),
+                'name' => $user->name,
+                'identifier' => $identifier,
+                'detail' => 'Regional Schools Press Conference',
+                'secondary' => 'Official',
+                'event' => '',
+                'payload' => json_encode([
+                    'type' => 'Official',
+                    'id' => $identifier,
+                    'name' => $user->name,
+                    'roles' => $user->getRoleNames()->all(),
+                ], JSON_UNESCAPED_SLASHES),
+            ];
+        }
+
+        $judges = Judge::query()
+            ->with(['user', 'contests.category'])
+            ->orderBy('name')
+            ->get();
+
+        foreach ($judges as $judge) {
+            foreach ($judge->contests as $contest) {
+                $phase = $contest->pivot->phase;
+                $eventLabel = $contest->category->name.' · '.$contest->level.' · '.$contest->language
+                    .($phase ? ' · Phase '.$phase : '');
+                $identifier = 'PROCTOR-'.str_pad((string) $judge->id, 4, '0', STR_PAD_LEFT)
+                    .'-'.$contest->id.'-'.($phase ?? '0');
+                $cards[] = [
+                    'kind' => 'Proctor',
+                    'name' => $judge->name,
+                    'identifier' => $identifier,
+                    'detail' => $eventLabel,
+                    'secondary' => 'Per-Event Official',
+                    'event' => $eventLabel,
+                    'payload' => json_encode([
+                        'type' => 'Proctor',
+                        'id' => $identifier,
+                        'name' => $judge->name,
+                        'contest_id' => $contest->id,
+                        'contest' => $contest->category->name,
+                        'phase' => $phase,
+                    ], JSON_UNESCAPED_SLASHES),
+                ];
+            }
+        }
+
+        $explicitProctors = User::query()
+            ->with('roles')
+            ->role('proctor')
+            ->orderBy('name')
+            ->get();
+
+        foreach ($explicitProctors as $user) {
+            $identifier = 'PROCTOR-'.str_pad((string) $user->id, 6, '0', STR_PAD_LEFT);
+            $cards[] = [
+                'kind' => 'Proctor',
+                'name' => $user->name,
+                'identifier' => $identifier,
+                'detail' => 'Regional Schools Press Conference',
+                'secondary' => 'Official',
+                'event' => '',
+                'payload' => json_encode([
+                    'type' => 'Proctor',
+                    'id' => $identifier,
+                    'name' => $user->name,
+                ], JSON_UNESCAPED_SLASHES),
+            ];
+        }
+
+        return view('reports.id-cards', [
+            'title' => 'RTWG, Proctor & Officials ID Cards',
+            'cards' => $cards,
+            'contest' => null,
+        ]);
     }
 }

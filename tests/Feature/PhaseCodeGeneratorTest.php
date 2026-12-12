@@ -35,12 +35,19 @@ class PhaseCodeGeneratorTest extends TestCase
         }
 
         $this->assertTrue($codes->every(
-            static fn ($phaseCode): bool => $phaseCode->code === sprintf(
-                'P%d-E%04d-%04d',
-                $phaseCode->phase,
-                $contest->id,
-                $phaseCode->suffix
-            )
+            static function ($phaseCode): bool {
+                $registrationId = (string) $phaseCode->contestant->registration_id;
+                $letterCode = str_contains($registrationId, '-')
+                    ? substr($registrationId, 0, (int) strpos($registrationId, '-'))
+                    : 'RSPC';
+
+                return $phaseCode->code === sprintf(
+                    'P%d-%s-%04d',
+                    $phaseCode->phase,
+                    strtoupper($letterCode),
+                    $phaseCode->suffix
+                );
+            }
         ));
 
         $originalCodes = $codes->mapWithKeys(
@@ -77,7 +84,11 @@ class PhaseCodeGeneratorTest extends TestCase
         $phaseCode = PhaseCode::factory()->create();
 
         $this->assertSame(
-            sprintf('P1-E%04d-%04d', $phaseCode->contest_id, $phaseCode->suffix),
+            sprintf(
+                'P1-%s-%04d',
+                strtoupper(substr((string) $phaseCode->contestant->registration_id, 0, (int) strpos((string) $phaseCode->contestant->registration_id, '-'))),
+                $phaseCode->suffix
+            ),
             $phaseCode->code
         );
     }

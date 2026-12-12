@@ -54,6 +54,44 @@ class ReportTest extends TestCase
             ->assertDownload("official-results-contest-{$contest->id}.xlsx");
     }
 
+    public function test_id_card_print_views_include_qr_cards(): void
+    {
+        foreach (['super_admin', 'delegation_official', 'proctor'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $category = ContestCategory::factory()->create([
+            'name' => 'News Writing',
+            'type' => 'individual',
+        ]);
+        $contest = Contest::factory()->for($category, 'category')->create();
+        $division = Division::factory()->create(['code' => 'ADN']);
+        Contestant::factory()->for($division)->for($contest)->create([
+            'registration_id' => 'NWEE-12345',
+            'full_name' => 'LEARNER CONTESTANT',
+            'coach' => 'Coach Example',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.learner-coach-cards', $contest))
+            ->assertOk()
+            ->assertSee('Learner-Contestant')
+            ->assertSee('Coach')
+            ->assertSee('LEARNER CONTESTANT')
+            ->assertSee('NWEE-12345');
+
+        $delegationOfficial = User::factory()->create(['name' => 'Delegation Official']);
+        $delegationOfficial->assignRole('delegation_official');
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.official-cards'))
+            ->assertOk()
+            ->assertSee('Delegation Official')
+            ->assertSee('Regional Schools Press Conference');
+    }
+
     public function test_official_pdf_download_is_available(): void
     {
         Role::findOrCreate('super_admin', 'web');
