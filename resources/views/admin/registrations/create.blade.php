@@ -120,12 +120,19 @@
                         <div class="flex items-center justify-between gap-3">
                             <div>
                                 <h3 class="text-sm font-medium text-gray-900">Team members</h3>
-                                <p class="text-xs text-gray-500">Add each learner-contestant's gender, school, and coach. Different members may have different coaches. Separate multiple roles or tasks with commas.</p>
+                                <p class="text-xs text-gray-500">Add each learner-contestant's gender, school, and role or assigned task. Separate multiple roles or tasks with commas.</p>
                             </div>
-                            <button type="button" @click="members.push({ name: '', role: '', gender: '', school: '', coach: '' })"
+                            <button type="button" @click="members.push({ name: '', role: '', gender: '', school: '' })"
                                     class="text-sm font-medium text-indigo-700 hover:text-indigo-900">
                                 Add member
                             </button>
+                        </div>
+
+                        <div>
+                            <label for="coach" class="block text-sm font-medium text-gray-700">Team coach(es)</label>
+                            <input id="coach" name="coach" value="{{ old('coach', $contestant->coach ?? '') }}" required maxlength="255"
+                                   placeholder="Separate multiple coaches with semicolons"
+                                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                         </div>
 
                         <template x-for="(member, index) in members" :key="index">
@@ -153,11 +160,6 @@
                                 <div>
                                     <label :for="`member-school-${index}`" class="block text-xs font-medium text-gray-700">School</label>
                                     <input :id="`member-school-${index}`" x-model="member.school" :name="`team_members[${index}][school]`" required maxlength="255"
-                                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                                </div>
-                                <div>
-                                    <label :for="`member-coach-${index}`" class="block text-xs font-medium text-gray-700">Coach</label>
-                                    <input :id="`member-coach-${index}`" x-model="member.coach" :name="`team_members[${index}][coach]`" required maxlength="255"
                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                                 </div>
                             </div>

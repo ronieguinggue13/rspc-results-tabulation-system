@@ -172,7 +172,6 @@ class ContestantRegistrationController extends Controller
             'role' => '',
             'gender' => '',
             'school' => '',
-            'coach' => '',
         ]];
 
         return view('admin.registrations.create', compact('contest', 'divisions', 'teamMembers'));
@@ -198,7 +197,6 @@ class ContestantRegistrationController extends Controller
                 'role' => $member->role,
                 'gender' => $member->gender ?? $contestant->gender ?? '',
                 'school' => $member->school ?: $contestant->school,
-                'coach' => $member->coach ?: $contestant->coach,
             ])
             ->all();
 
@@ -208,7 +206,6 @@ class ContestantRegistrationController extends Controller
                 'role' => '',
                 'gender' => '',
                 'school' => $contestant->school,
-                'coach' => $contestant->coach,
             ]];
         }
 

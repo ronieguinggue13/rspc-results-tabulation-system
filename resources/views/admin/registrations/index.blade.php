@@ -60,7 +60,7 @@
                         Optional headings: Registration ID, School Paper or School Paper Name for non-broadcast entries, and Station Name for broadcast entries.
                     </p>
                     <p class="mt-1 text-xs text-amber-700">
-                        In group categories, each row is one learner-contestant and its Gender, School, Coach, and Role are saved on that roster member. Use the group roster export to round-trip existing member IDs.
+                        In group categories, each row is one learner-contestant with member-level Gender, School, and Role. Coach values from group rows are combined on the team entry. Use the group roster export to round-trip existing member IDs.
                     </p>
                     <form method="POST" action="{{ route('admin.registrations.import') }}" enctype="multipart/form-data" class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
                         @csrf

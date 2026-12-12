@@ -8,6 +8,7 @@ use App\Models\Contestant;
 use App\Models\Division;
 use App\Models\PhaseCode;
 use App\Services\Tabulation\PhaseCodeGenerator;
+use App\Support\CoachList;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -57,7 +58,15 @@ class ContestantRegistrationService
 
             $isGroup = $lockedContest->category->type === 'group';
             $teamMembers = $data['team_members'] ?? [];
-            $teamMetadata = $isGroup ? $this->teamMetadata($teamMembers) : null;
+            $teamSchool = $isGroup ? $this->teamSchool($teamMembers) : null;
+            $coach = $isGroup
+                ? CoachList::format(CoachList::parse($data['coach']))
+                : $data['coach'];
+            if ($isGroup && $coach === '') {
+                throw ValidationException::withMessages([
+                    'coach' => 'At least one team coach is required.',
+                ]);
+            }
 
             $contestant = $lockedContest->contestants()->create([
                 'registration_id' => $data['registration_id'] ?? $this->generateRegistrationId($lockedContest),
@@ -65,8 +74,8 @@ class ContestantRegistrationService
                 'full_name' => Str::upper($data['full_name']),
                 'pen_name' => (string) Str::uuid(),
                 'gender' => $isGroup ? null : ($data['gender'] ?? null),
-                'school' => $isGroup ? $teamMetadata['school'] : $data['school'],
-                'coach' => $isGroup ? $teamMetadata['coach'] : $data['coach'],
+                'school' => $isGroup ? $teamSchool : $data['school'],
+                'coach' => $coach,
                 'school_paper_name' => $data['school_paper_name'] ?? null,
                 'station_name' => $data['station_name'] ?? null,
             ]);
@@ -176,7 +185,6 @@ class ContestantRegistrationService
                     ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower(trim($memberData['name']))])
                     ->where('gender', $memberData['gender'])
                     ->whereRaw('LOWER(TRIM(school)) = ?', [strtolower(trim($memberData['school']))])
-                    ->whereRaw('LOWER(TRIM(coach)) = ?', [strtolower(trim($memberData['coach']))])
                     ->first();
 
                 if ($matchingMember) {
@@ -189,15 +197,14 @@ class ContestantRegistrationService
             if (isset($data['team_entry_name']) && trim($data['team_entry_name']) !== '') {
                 $existingEntry->full_name = Str::upper(trim($data['team_entry_name']));
             }
-            $teamMetadata = $this->teamMetadata(
-                $existingEntry->teamMembers()->get(['school', 'coach'])->map(fn ($member): array => [
+            $teamSchool = $this->teamSchool(
+                $existingEntry->teamMembers()->get(['school'])->map(fn ($member): array => [
                     'school' => $member->school,
-                    'coach' => $member->coach,
                 ])->all()
             );
             $existingEntry->gender = null;
-            $existingEntry->school = $teamMetadata['school'];
-            $existingEntry->coach = $teamMetadata['coach'];
+            $existingEntry->school = $teamSchool;
+            $existingEntry->coach = $data['coach'] ?? $existingEntry->coach;
             $existingEntry->saveOrFail();
 
             return $existingEntry;
@@ -242,15 +249,23 @@ class ContestantRegistrationService
 
             $isGroup = $lockedContest->category->type === 'group';
             $teamMembers = $data['team_members'] ?? [];
-            $teamMetadata = $isGroup ? $this->teamMetadata($teamMembers) : null;
+            $teamSchool = $isGroup ? $this->teamSchool($teamMembers) : null;
+            $coach = $isGroup
+                ? CoachList::format(CoachList::parse($data['coach']))
+                : $data['coach'];
+            if ($isGroup && $coach === '') {
+                throw ValidationException::withMessages([
+                    'coach' => 'At least one team coach is required.',
+                ]);
+            }
 
             $lockedContestant->fill([
                 'registration_id' => $data['registration_id'] ?? $lockedContestant->registration_id,
                 'division_id' => $data['division_id'],
                 'full_name' => Str::upper($data['full_name']),
                 'gender' => $isGroup ? null : ($data['gender'] ?? null),
-                'school' => $isGroup ? $teamMetadata['school'] : $data['school'],
-                'coach' => $isGroup ? $teamMetadata['coach'] : $data['coach'],
+                'school' => $isGroup ? $teamSchool : $data['school'],
+                'coach' => $coach,
                 'school_paper_name' => $data['school_paper_name'] ?? null,
                 'station_name' => $data['station_name'] ?? null,
             ])->saveOrFail();
@@ -396,27 +411,18 @@ class ContestantRegistrationService
         return $registrationId;
     }
 
-    private function teamMetadata(array $teamMembers): array
+    private function teamSchool(array $teamMembers): string
     {
         $schools = [];
-        $coaches = [];
 
         foreach ($teamMembers as $member) {
             $school = trim((string) ($member['school'] ?? ''));
             if ($school !== '') {
                 $schools[strtolower($school)] ??= $school;
             }
-
-            $coach = trim((string) ($member['coach'] ?? ''));
-            if ($coach !== '') {
-                $coaches[strtolower($coach)] ??= $coach;
-            }
         }
 
-        return [
-            'school' => reset($schools) ?: 'NO SCHOOL',
-            'coach' => reset($coaches) ?: 'No coach assigned',
-        ];
+        return reset($schools) ?: 'NO SCHOOL';
     }
 
     private function ensureRegistrarAssigned(Contest $contest): void

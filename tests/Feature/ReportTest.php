@@ -87,7 +87,6 @@ class ReportTest extends TestCase
             'name' => 'Learner One',
             'gender' => 'Female',
             'school' => 'School One',
-            'coach' => 'Coach One',
             'role' => 'Designer',
         ]);
         TeamMember::create([
@@ -95,7 +94,6 @@ class ReportTest extends TestCase
             'name' => 'Learner Two',
             'gender' => 'Male',
             'school' => 'School Two',
-            'coach' => 'Coach Two',
             'role' => 'Writer',
         ]);
         FinalResult::create([
@@ -296,6 +294,10 @@ class ReportTest extends TestCase
         $this->assertDatabaseHas('team_members', [
             'contestant_id' => $groupEntry->id,
             'name' => 'LEARNER UPDATED',
+        ]);
+        $this->assertDatabaseHas('contestants', [
+            'id' => $groupEntry->id,
+            'coach' => 'Coach Updated',
         ]);
     }
 }

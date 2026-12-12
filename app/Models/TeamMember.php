@@ -15,7 +15,6 @@ class TeamMember extends Model
         'name',
         'gender',
         'school',
-        'coach',
         'role',
     ];
 

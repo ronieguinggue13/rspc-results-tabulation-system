@@ -19,6 +19,9 @@
         .footer { margin-top: 12px; text-align: right; }
         .confidentiality { margin: 12px auto 0; max-width: 800px; text-align: center; font-size: 11px; font-weight: bold; text-transform: uppercase; }
         .team-roster { margin: 0; padding-left: 16px; }
+        .team-roster li { min-height: 22px; }
+        .team-signature-lines { display: grid; gap: 5px; }
+        .team-member-signature { width: 150px; min-height: 22px; border-bottom: 1px solid #444; }
         .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
         .signatures { margin-top: 32px; page-break-inside: avoid; }
         .signature-field { min-height: 48px; border-bottom: 1px solid #444; padding-top: 18px; font-size: 11px; }
@@ -73,13 +76,7 @@
                             {{ $contestant->school }}
                         @endif
                     </td>
-                    <td>
-                        @if ($contest->category->type === 'group')
-                            {{ $contestant->teamMembers->pluck('coach')->filter()->unique()->implode(', ') ?: $contestant->coach }}
-                        @else
-                            {{ $contestant->coach }}
-                        @endif
-                    </td>
+                    <td>{{ $contestant->coach }}</td>
                     @if ($contest->category->usesStationName())
                         <td>{{ $contestant->station_name }}</td>
                     @else
@@ -92,17 +89,26 @@
                                 <ul class="team-roster">
                                     @foreach ($contestant->teamMembers as $member)
                                         <li>
-                                            {{ $member->name }} — {{ $member->role }}
+                                            {{ $member->name }} — Role: {{ $member->role }}
                                             · {{ $member->gender ?? 'Gender not recorded' }}
                                             · {{ $member->school ?? 'School not recorded' }}
-                                            · Coach: {{ $member->coach ?? 'Not recorded' }}
                                         </li>
                                     @endforeach
                                 </ul>
                             @endif
                         </td>
                     @endif
-                    <td class="signature"></td>
+                    <td>
+                        @if ($contest->category->type === 'group')
+                            <div class="team-signature-lines">
+                                @foreach ($contestant->teamMembers as $member)
+                                    <div class="team-member-signature"></div>
+                                @endforeach
+                            </div>
+                        @else
+                            <div class="signature"></div>
+                        @endif
+                    </td>
                 </tr>
             @empty
                 <tr>

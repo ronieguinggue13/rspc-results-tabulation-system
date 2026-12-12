@@ -62,12 +62,12 @@ class ContestantImportTest extends TestCase
             'full_name' => 'AGUSAN DEL NORTE GROUP ENTRY',
             'gender' => null,
             'school' => 'School Two',
+            'coach' => 'Coach Two',
         ]);
         $this->assertDatabaseHas('team_members', [
             'name' => 'Radio Learner',
             'gender' => 'Male',
             'school' => 'School Two',
-            'coach' => 'Coach Two',
         ]);
     }
 
@@ -135,13 +135,14 @@ class ContestantImportTest extends TestCase
                 ['file' => $this->workbook([
                     ['Elem', 'News Writing', 'Eng', 'Reporter One', 'F', 'Coach One', 'School One', 'ADN', 'The Campus Voice', ''],
                     ['Elem', 'Collaborative Desktop Publishing', 'Eng', 'Publishing Team', 'M', 'Coach Two', 'School Two', 'ADN', 'The Ink House', ''],
+                    ['Elem', 'Collaborative Desktop Publishing', 'Eng', 'Publishing Member Two', 'F', 'Coach Three', 'School Three', 'ADN', 'The Ink House', ''],
                 ], [
                     'Level', 'Category', 'Medium', 'Name', 'Sex', 'Coach', 'School', 'Division',
                     'School Paper', 'Station Name',
                 ])]
             )
             ->assertOk()
-            ->assertSee('2 imported');
+            ->assertSee('3 imported');
 
         $this->assertDatabaseHas('contestants', [
             'division_id' => $division->id,
@@ -154,12 +155,17 @@ class ContestantImportTest extends TestCase
             'gender' => null,
             'school' => 'School Two',
             'school_paper_name' => 'The Ink House',
+            'coach' => 'Coach Two; Coach Three',
         ]);
         $this->assertDatabaseHas('team_members', [
             'name' => 'Publishing Team',
             'gender' => 'Male',
             'school' => 'School Two',
-            'coach' => 'Coach Two',
+        ]);
+        $this->assertDatabaseHas('team_members', [
+            'name' => 'Publishing Member Two',
+            'gender' => 'Female',
+            'school' => 'School Three',
         ]);
     }
 
@@ -179,7 +185,6 @@ class ContestantImportTest extends TestCase
             'name' => 'Learner One',
             'gender' => 'Female',
             'school' => 'School One',
-            'coach' => 'Coach One',
             'role' => 'Designer',
         ]);
         $export = new GroupRosterExport($contest);
@@ -187,6 +192,7 @@ class ContestantImportTest extends TestCase
 
         $this->assertSame($member->id, $row['team_member_id']);
         $this->assertSame($contestant->registration_id, $row['registration_id']);
+        $this->assertSame('Coach One', $row['coach']);
         $this->assertSame('The Campus Voice', $row['school_paper_name']);
 
         $admin = $this->admin();

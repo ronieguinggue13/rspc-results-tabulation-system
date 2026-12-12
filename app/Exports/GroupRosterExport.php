@@ -26,7 +26,7 @@ class GroupRosterExport implements FromCollection, WithHeadings
                     'medium' => $this->contest->language,
                     'name' => $member->name,
                     'gender' => $member->gender ?? $contestant->gender,
-                    'coach' => $member->coach ?: $contestant->coach,
+                    'coach' => $contestant->coach,
                     'school' => $member->school ?: $contestant->school,
                     'division' => $contestant->division->code,
                     'registration_id' => $contestant->registration_id,

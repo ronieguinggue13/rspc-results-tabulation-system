@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Contest;
 use App\Models\ContestCategory;
 use App\Models\Division;
+use App\Support\CoachList;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -233,6 +234,7 @@ class Enclosure1AContestantImportService
                     'team_entry_names' => [],
                     'team_member_ids' => [],
                     'members' => [],
+                    'coaches' => [],
                     'row_numbers' => [],
                     'station_names' => [],
                     'school_paper_names' => [],
@@ -247,13 +249,15 @@ class Enclosure1AContestantImportService
                 if ($teamMemberId !== '') {
                     $groupBatches[$groupKey]['team_member_ids'][$teamMemberId] = $teamMemberId;
                 }
+                foreach (CoachList::parse($coach) as $teamCoach) {
+                    $groupBatches[$groupKey]['coaches'][strtolower($teamCoach)] = $teamCoach;
+                }
 
                 $groupBatches[$groupKey]['members'][] = [
                     'name' => $name,
                     'role' => $role === '' ? 'Team member' : $role,
                     'gender' => $gender,
                     'school' => $school,
-                    'coach' => $coach,
                     'team_member_id' => $teamMemberId === '' ? null : (int) $teamMemberId,
                 ];
                 $groupBatches[$groupKey]['row_numbers'][] = $rowNumber;
@@ -342,6 +346,15 @@ class Enclosure1AContestantImportService
                 $groupRegistrationIds[$registrationId] = $groupKey;
             }
 
+            $teamCoach = CoachList::format(array_values($batch['coaches']));
+            if ($teamCoach === '' || mb_strlen($teamCoach) > 255) {
+                foreach ($batch['row_numbers'] as $rowNumber) {
+                    $this->recordFailure($report, $rowNumber, 'Combined team coach names must not exceed 255 characters.');
+                }
+
+                continue;
+            }
+
             $firstMember = $batch['members'][0];
             $teamEntryName = array_values($batch['team_entry_names'])[0] ?? $batch['division']->name.' Group Entry';
             $data = [
@@ -351,7 +364,7 @@ class Enclosure1AContestantImportService
                 'team_entry_name' => $teamEntryName,
                 'gender' => null,
                 'school' => $firstMember['school'],
-                'coach' => $firstMember['coach'],
+                'coach' => $teamCoach,
                 'school_paper_name' => array_values($batch['school_paper_names'])[0] ?? null,
                 'station_name' => array_values($batch['station_names'])[0] ?? null,
                 'team_members' => $batch['members'],

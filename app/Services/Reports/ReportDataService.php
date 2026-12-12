@@ -7,6 +7,7 @@ use App\Models\Contestant;
 use App\Models\Division;
 use App\Services\PlacementPointsService;
 use App\Services\Tabulation\OverallStandingsService;
+use App\Support\CoachList;
 
 class ReportDataService
 {
@@ -250,7 +251,6 @@ class ReportDataService
             $schoolOccurrences = [];
 
             if ($contestant->contest->category->type === 'group' && $contestant->teamMembers->isNotEmpty()) {
-                $hasMemberCoach = false;
                 foreach ($contestant->teamMembers as $member) {
                     $memberSchool = trim((string) ($member->school ?: $schoolName));
                     $schoolKey = strtolower($memberSchool);
@@ -261,14 +261,6 @@ class ReportDataService
                     ];
                     $schools[$schoolKey]['entry_count']++;
                     $addPerson($learners, $member->name, $memberSchool);
-                    if (trim((string) $member->coach) !== '') {
-                        $addPerson($coaches, $member->coach, $memberSchool);
-                        $hasMemberCoach = true;
-                    }
-                }
-
-                if (! $hasMemberCoach) {
-                    $addPerson($coaches, (string) $contestant->coach, $schoolName);
                 }
             } elseif ($contestant->contest->category->type === 'group') {
                 $schoolKey = strtolower($schoolName);
@@ -278,7 +270,6 @@ class ReportDataService
                     'entry_count' => 0,
                 ];
                 $schools[$schoolKey]['entry_count']++;
-                $addPerson($coaches, (string) $contestant->coach, $schoolName);
             } else {
                 $schoolKey = strtolower($schoolName);
                 $schoolOccurrences[$schoolKey] = $schoolName;
@@ -288,6 +279,15 @@ class ReportDataService
                 ];
                 $schools[$schoolKey]['entry_count']++;
                 $addPerson($learners, $contestant->full_name, $schoolName);
+            }
+
+            if ($contestant->contest->category->type === 'group') {
+                foreach (CoachList::parse($contestant->coach) as $coachName) {
+                    foreach ($schoolOccurrences as $associatedSchool) {
+                        $addPerson($coaches, $coachName, $associatedSchool);
+                    }
+                }
+            } else {
                 $addPerson($coaches, (string) $contestant->coach, $schoolName);
             }
 

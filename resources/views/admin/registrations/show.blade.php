@@ -183,10 +183,9 @@
                                             <ul class="mt-1 space-y-0.5 text-xs text-gray-500">
                                                 @foreach ($contestant->teamMembers as $member)
                                                     <li>
-                                                        {{ $member->name }} — {{ $member->role }}
+                                                        {{ $member->name }} — Role: {{ $member->role }}
                                                         · {{ $member->gender ?? 'Gender not recorded' }}
                                                         · {{ $member->school ?? 'School not recorded' }}
-                                                        · Coach: {{ $member->coach ?? 'Not recorded' }}
                                                     </li>
                                                 @endforeach
                                             </ul>
@@ -202,13 +201,7 @@
                                             {{ $contestant->school }}
                                         @endif
                                     </td>
-                                    <td class="px-6 py-4 text-sm text-gray-700">
-                                        @if ($contest->category->type === 'group')
-                                            {{ $contestant->teamMembers->pluck('coach')->filter()->unique()->implode(', ') ?: $contestant->coach }}
-                                        @else
-                                            {{ $contestant->coach }}
-                                        @endif
-                                    </td>
+                                    <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->coach }}</td>
                                     @if (! $contest->category->usesStationName())
                                         <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->school_paper_name }}</td>
                                     @endif
@@ -219,7 +212,15 @@
                                         {{ $contestant->full_name === 'NO ENTRY' ? '—' : $contestant->pen_name }}
                                     </td>
                                     <td class="px-6 py-4">
-                                        <div class="h-8 w-40 border-b border-gray-500"></div>
+                                        @if ($contest->category->type === 'group')
+                                            <div class="space-y-1">
+                                                @foreach ($contestant->teamMembers as $member)
+                                                    <div class="team-member-signature h-8 w-40 border-b border-gray-500"></div>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            <div class="h-8 w-40 border-b border-gray-500"></div>
+                                        @endif
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-right text-sm">
                                         @if (! in_array($contest->status, ['locked', 'published'], true))

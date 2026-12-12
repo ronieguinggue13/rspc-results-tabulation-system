@@ -43,9 +43,7 @@ class StoreContestantRequest extends FormRequest
             'school' => $contestType === 'group'
                 ? ['prohibited']
                 : ['required', 'string', 'max:255'],
-            'coach' => $contestType === 'group'
-                ? ['prohibited']
-                : ['required', 'string', 'max:255'],
+            'coach' => ['required', 'string', 'max:255'],
             'school_paper_name' => $contestType === 'school_paper'
                 ? ['required', 'string', 'max:255']
                 : ($contest->category->usesStationName()
@@ -57,12 +55,11 @@ class StoreContestantRequest extends FormRequest
             'team_members' => $contestType === 'group'
                 ? ['required', 'array', 'min:1']
                 : ['prohibited'],
-            'team_members.*' => ['required', 'array:name,role,gender,school,coach'],
+            'team_members.*' => ['required', 'array:name,role,gender,school'],
             'team_members.*.name' => ['required', 'string', 'max:255'],
             'team_members.*.role' => ['required', 'string', 'max:255'],
             'team_members.*.gender' => ['required', 'string', 'max:30'],
             'team_members.*.school' => ['required', 'string', 'max:255'],
-            'team_members.*.coach' => ['required', 'string', 'max:255'],
         ];
     }
 }

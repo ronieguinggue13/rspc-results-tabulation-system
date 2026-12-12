@@ -87,10 +87,11 @@ class ContestantRegistrationTest extends TestCase
         $contest = $this->createContest('group');
         $division = Division::factory()->create();
         $entry = $this->validEntry($division);
-        unset($entry['gender'], $entry['school'], $entry['coach']);
+        unset($entry['gender'], $entry['school']);
+        $entry['coach'] = 'Coach One; Coach Two';
         $entry['team_members'] = [
-            ['name' => 'Member One', 'role' => 'Anchor, Reporter', 'gender' => 'Male', 'school' => 'School One', 'coach' => 'Coach One'],
-            ['name' => 'Member Two', 'role' => 'Reporter', 'gender' => 'Female', 'school' => 'School Two', 'coach' => 'Coach Two'],
+            ['name' => 'Member One', 'role' => 'Anchor, Reporter', 'gender' => 'Male', 'school' => 'School One'],
+            ['name' => 'Member Two', 'role' => 'Reporter', 'gender' => 'Female', 'school' => 'School Two'],
         ];
 
         $this->actingAs($this->admin())
@@ -99,13 +100,34 @@ class ContestantRegistrationTest extends TestCase
 
         $this->assertDatabaseCount('team_members', 2);
         $this->assertDatabaseCount('phase_codes', 1);
+        $this->assertDatabaseHas('contestants', [
+            'contest_id' => $contest->id,
+            'coach' => 'Coach One; Coach Two',
+        ]);
         $this->assertDatabaseHas('team_members', [
             'name' => 'Member One',
             'role' => 'Anchor, Reporter',
             'gender' => 'Male',
             'school' => 'School One',
-            'coach' => 'Coach One',
         ]);
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.registrations.show', $contest))
+            ->assertOk()
+            ->assertSee('Coach One; Coach Two')
+            ->assertSee('Role: Anchor, Reporter')
+            ->assertDontSee('Coach:');
+
+        $printResponse = $this->actingAs($this->admin())
+            ->get(route('admin.registrations.print', $contest));
+        $printResponse
+            ->assertOk()
+            ->assertSee('Role: Anchor, Reporter')
+            ->assertDontSee('Coach:');
+        $this->assertSame(
+            2,
+            substr_count($printResponse->getContent(), '<div class="team-member-signature')
+        );
 
         $judgeUser = User::factory()->create();
         $judgeUser->assignRole(Role::findOrCreate('judge', 'web'));
@@ -152,13 +174,12 @@ class ContestantRegistrationTest extends TestCase
         $contest = $this->createContest('group', 'Radio Script Writing & Broadcasting');
         $division = Division::factory()->create();
         $entry = $this->validEntry($division);
-        unset($entry['gender'], $entry['school'], $entry['coach']);
+        unset($entry['gender'], $entry['school']);
         $entry['team_members'] = [[
             'name' => 'Member One',
             'role' => 'Anchor',
             'gender' => 'Male',
             'school' => 'Sample School',
-            'coach' => 'Sample Coach',
         ]];
 
         $this->actingAs($this->admin())
@@ -196,13 +217,12 @@ class ContestantRegistrationTest extends TestCase
             $entry['school_paper_name'] = 'The Campus Voice';
 
             if ($type === 'group') {
-                unset($entry['gender'], $entry['school'], $entry['coach']);
+                unset($entry['gender'], $entry['school']);
                 $entry['team_members'] = [[
                     'name' => 'Member One',
                     'role' => 'Designer',
                     'gender' => 'Female',
                     'school' => 'Sample School',
-                    'coach' => 'Sample Coach',
                 ]];
             }
 
@@ -325,13 +345,12 @@ class ContestantRegistrationTest extends TestCase
             $entry = $this->validEntry($division);
 
             if ($contest->category->type === 'group') {
-                unset($entry['gender'], $entry['school'], $entry['coach']);
+                unset($entry['gender'], $entry['school']);
                 $entry['team_members'] = [[
                     'name' => 'Member One',
                     'role' => 'Reporter',
                     'gender' => 'Male',
                     'school' => 'Sample School',
-                    'coach' => 'Sample Coach',
                 ]];
             }
 
