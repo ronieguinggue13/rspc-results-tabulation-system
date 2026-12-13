@@ -236,6 +236,41 @@ class ReportTest extends TestCase
             ->assertSee('data-qr-color="#dc2626"', false);
     }
 
+    public function test_each_coach_on_an_entry_gets_a_separate_id_card(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $category = ContestCategory::factory()->create([
+            'name' => 'News Writing',
+            'type' => 'individual',
+        ]);
+        $contest = Contest::factory()->for($category, 'category')->create();
+        $contestant = Contestant::factory()->for(Division::factory())->for($contest)->create([
+            'coach' => 'Coach One; Coach Two',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.id-cards', [
+                'contest_id' => $contest->id,
+                'role' => 'coach',
+            ]))
+            ->assertOk()
+            ->assertViewHas('cards', function (array $cards): bool {
+                $this->assertCount(2, $cards);
+                $this->assertSame(['Coach One', 'Coach Two'], array_column($cards, 'name'));
+                $this->assertCount(2, array_unique(array_column($cards, 'identifier')));
+
+                return true;
+            });
+
+        $this->get(route('admin.reports.learner-coach-cards', $contest))
+            ->assertOk()
+            ->assertSee('Coach One')
+            ->assertSee('Coach Two')
+            ->assertSee('data-qr-color="#dc2626"', false);
+    }
+
     public function test_id_card_contest_category_filters_generated_cards(): void
     {
         Role::findOrCreate('super_admin', 'web');
