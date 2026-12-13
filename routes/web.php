@@ -64,6 +64,8 @@ Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
 
 Route::get('/results', [PublicResultsController::class, 'index'])
     ->name('public.results.index');
+Route::get('/results/presentation', [PublicResultsController::class, 'presentation'])
+    ->name('public.results.presentation');
 Route::get('/results/{contest}', [PublicResultsController::class, 'show'])
     ->name('public.results.show');
 

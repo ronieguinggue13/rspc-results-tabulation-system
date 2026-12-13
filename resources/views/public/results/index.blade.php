@@ -13,7 +13,10 @@
                 <p class="text-xs font-semibold uppercase tracking-wide text-indigo-700">Regional Schools Press Conference</p>
                 <h1 class="mt-1 text-xl font-semibold">Published Results</h1>
             </div>
-            <a href="{{ url('/') }}" class="text-sm font-medium text-indigo-700 hover:text-indigo-900">Home</a>
+            <div class="flex flex-wrap gap-4">
+                <a href="{{ route('public.results.presentation') }}" class="text-sm font-medium text-indigo-700 hover:text-indigo-900">Winners presentation</a>
+                <a href="{{ url('/') }}" class="text-sm font-medium text-indigo-700 hover:text-indigo-900">Home</a>
+            </div>
         </div>
     </header>
 

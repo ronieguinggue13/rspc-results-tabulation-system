@@ -84,6 +84,8 @@ The reports section provides official contest PDF/Excel output, judge score-shee
 
 Public `/results` pages expose only published contests. They show the top three individual/group or top five school-paper results and published-contest division standings without judge-level scores.
 
+The public winners presentation, linked from the home and published-results pages, shows published top-three results by contest: third, second, first, then a recap. It shows complete names, schools and divisions, including group members, and supports contest selection, keyboard navigation and full-screen display. Tied winners share a placement slide.
+
 Administrators can edit category criterion names, groups, weights, maximum points, and sorting. Criterion weight sets must total exactly 100%. Tabulator/admin controls save over/undertime and disqualification penalties for group entries; DQ reasons and time deductions are audit logged.
 
 The settings page configures the overall 1st/2nd/3rd placement points and provides a paginated audit trail. Placement values default to 10/7/5 and are persisted with audit metadata.

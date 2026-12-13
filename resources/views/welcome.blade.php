@@ -35,6 +35,10 @@
                            class="rounded-md border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50">
                             View published results
                         </a>
+                        <a href="{{ route('public.results.presentation') }}"
+                           class="rounded-md border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                            Winners presentation
+                        </a>
                     </div>
                 </div>
                 <div class="flex min-h-72 items-center justify-center bg-indigo-700 p-10 text-white md:min-h-full">
