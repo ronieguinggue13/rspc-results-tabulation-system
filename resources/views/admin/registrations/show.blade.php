@@ -20,6 +20,25 @@
                    class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
                     Printable list
                 </a>
+                <form method="GET"
+                      action="{{ route('admin.registrations.print-phase-codes', $contest) }}"
+                      target="_blank"
+                      class="flex items-center gap-2">
+                    <label for="print-phase" class="sr-only">Phase</label>
+                    <select id="print-phase" name="phase" required
+                            class="rounded-md border-indigo-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        @foreach ($contest->category->type === 'individual' ? [1, 2, 3] : [1] as $phase)
+                            <option value="{{ $phase }}"
+                                    @disabled($contest->category->type === 'individual' && ! $contest->canPrintPhaseCodes($phase))>
+                                Phase {{ $phase }}{{ $contest->category->type === 'individual' && ! $contest->canPrintPhaseCodes($phase) ? ' (unavailable)' : '' }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <button type="submit"
+                            class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
+                        Generate printable phase codes
+                    </button>
+                </form>
                 @if ($contest->category->type === 'group')
                     <a href="{{ route('admin.registrations.group-roster-export', $contest) }}"
                        class="rounded-md border border-green-700 px-4 py-2 text-sm font-medium text-green-700 hover:bg-green-50">

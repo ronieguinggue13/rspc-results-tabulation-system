@@ -534,6 +534,58 @@ class ContestantRegistrationTest extends TestCase
         ]);
     }
 
+    public function test_registration_page_generates_printable_phase_codes_for_available_phase(): void
+    {
+        $admin = $this->admin();
+        $contest = $this->createContest('group', 'Printable Group Contest');
+        $division = Division::factory()->create();
+        $contestant = Contestant::factory()->for($contest)->for($division)->create([
+            'full_name' => 'Printable Learner',
+        ]);
+        PhaseCode::factory()->create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'phase' => 1,
+            'suffix' => 7,
+            'code' => 'PRINTABLE-PHASE-CODE',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.show', $contest))
+            ->assertOk()
+            ->assertSee('Generate printable phase codes');
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.print-phase-codes', [
+                'contest' => $contest,
+                'phase' => 1,
+            ]))
+            ->assertOk()
+            ->assertSee('Phase 1 Blind Codes')
+            ->assertSee('PRINTABLE-PHASE-CODE');
+
+        $this->assertDatabaseHas('print_logs', [
+            'contest_id' => $contest->id,
+            'user_id' => $admin->id,
+            'document_type' => 'registration_sheet',
+        ]);
+    }
+
+    public function test_registration_phase_code_print_rejects_unverified_individual_phase(): void
+    {
+        $admin = $this->admin();
+        $contest = $this->createContest('individual', 'Unverified Printable Contest');
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.print-phase-codes', [
+                'contest' => $contest,
+                'phase' => 2,
+            ]))
+            ->assertNotFound();
+
+        $this->assertDatabaseMissing('print_logs', ['contest_id' => $contest->id]);
+    }
+
     public function test_bulk_print_uses_selected_phase_codes_and_reports_unready_contests(): void
     {
         $admin = $this->admin();

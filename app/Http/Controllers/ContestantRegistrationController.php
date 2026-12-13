@@ -154,6 +154,45 @@ class ContestantRegistrationController extends Controller
         ]);
     }
 
+    public function printPhaseCodes(Request $request, Contest $contest): View
+    {
+        $contest->load('category');
+        $this->ensureRegistrarAssigned($contest);
+
+        $validated = $request->validate([
+            'phase' => ['required', 'integer', Rule::in([1, 2, 3])],
+        ]);
+        $phase = (int) $validated['phase'];
+        $allowed = $contest->category->type === 'individual'
+            ? $contest->canPrintPhaseCodes($phase)
+            : in_array($contest->category->type, ['group', 'school_paper'], true) && $phase === 1;
+
+        abort_unless($allowed, 404, 'Phase codes are not available for this contest phase.');
+
+        $codes = $contest->phaseCodes()
+            ->join('contestants', 'contestants.id', '=', 'phase_codes.contestant_id')
+            ->join('divisions', 'divisions.id', '=', 'contestants.division_id')
+            ->where('phase_codes.phase', $phase)
+            ->where('contestants.full_name', '!=', 'NO ENTRY')
+            ->orderBy('divisions.name')
+            ->orderBy('divisions.code')
+            ->orderBy('phase_codes.suffix')
+            ->orderBy('phase_codes.id')
+            ->get(['phase_codes.*']);
+
+        $user = $request->user();
+        PrintLog::query()->create([
+            'contest_id' => $contest->id,
+            'user_id' => $user?->id,
+            'account_name' => $user?->name ?? 'Unknown account',
+            'document_type' => 'registration_sheet',
+            'contest_status' => $contest->status,
+            'generated_at' => now(),
+        ]);
+
+        return view('validator.blind-codes', compact('contest', 'phase', 'codes'));
+    }
+
     public function printBatch(Request $request): View
     {
         $validated = $request->validate([
