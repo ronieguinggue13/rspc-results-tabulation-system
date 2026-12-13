@@ -26,19 +26,42 @@
         .signatures { margin-top: 32px; page-break-inside: avoid; }
         .signature-field { min-height: 48px; border-bottom: 1px solid #444; padding-top: 18px; font-size: 11px; }
         .print-metadata { margin-top: 20px; font-size: 9px; text-align: center; page-break-inside: avoid; }
+        .batch-notice { margin: 0 auto 18px; max-width: 800px; padding: 12px; border: 1px solid #a16207; background: #fef9c3; }
+        .batch-notice p { text-align: left; }
+        .registration-sheet + .registration-sheet { margin-top: 48px; }
         @media print {
             @page { margin: 12mm; }
             body { margin: 0; }
-            .print-button { display: none; }
+            .print-button, .batch-notice { display: none; }
+            .registration-sheet + .registration-sheet { break-before: page; page-break-before: always; margin-top: 0; }
             th { background: #eee !important; print-color-adjust: exact; }
         }
     </style>
 </head>
 <body>
-    <button type="button" class="print-button" onclick="window.print()">Print registration list</button>
+    @if (count($sheets) > 0)
+        <button type="button" class="print-button" onclick="window.print()">Print registration {{ count($sheets) === 1 ? 'list' : 'lists' }}</button>
+    @else
+        <div class="batch-notice" role="status"><p>No eligible contests are available for this selection.</p></div>
+    @endif
+    @if ($skipped->isNotEmpty())
+        <div class="batch-notice" role="alert">
+            <p>The following contests were skipped because Phase {{ $phase - 1 }} has not been verified:</p>
+            <ul>
+                @foreach ($skipped as $skippedContest)
+                    <li>{{ $skippedContest->category->name }} · {{ $skippedContest->level }} · {{ $skippedContest->language }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+    @foreach ($sheets as $sheet)
+    @php($contest = $sheet['contest'])
+    @php($contestants = $sheet['contestants'])
+    @php($printLog = $sheet['printLog'])
+    <article class="registration-sheet">
     <h1>Regional Schools Press Conference</h1>
     <h2>{{ $contest->category->name }}</h2>
-    <p>{{ $contest->level }} · {{ $contest->language }} · Registration List</p>
+    <p>{{ $contest->level }} · {{ $contest->language }} · Registration List{{ $phase === null ? '' : ' · Phase '.$phase }}</p>
     <p class="confidentiality">Treat this document with highest confidentiality. Do not show to judges to ensure blind judging and abstraction.</p>
 
     <table>
@@ -82,7 +105,7 @@
                     @else
                         <td>{{ $contestant->school_paper_name }}</td>
                     @endif
-                    <td>{{ $contestant->full_name === 'NO ENTRY' ? '—' : $contestant->pen_name }}</td>
+                    <td>{{ $contestant->full_name === 'NO ENTRY' ? '—' : ($phase === null ? $contestant->pen_name : ($contestant->phaseCodes->first()?->code ?? 'CODE NOT AVAILABLE')) }}</td>
                     @if ($contest->category->type === 'group')
                         <td>
                             @if ($contestant->full_name !== 'NO ENTRY')
@@ -129,5 +152,7 @@
     <div class="print-metadata">
         Print sheet generated {{ $printLog->generated_at->format('Y-m-d H:i:s T') }} · Account: {{ $printLog->account_name }}
     </div>
+    </article>
+    @endforeach
 </body>
 </html>

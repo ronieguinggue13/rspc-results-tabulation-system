@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
+use App\Models\ContestPhaseVerification;
 use App\Models\Division;
 use App\Models\Judge;
 use App\Models\PhaseResult;
+use App\Models\PhaseCode;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
@@ -528,6 +530,117 @@ class ContestantRegistrationTest extends TestCase
             'document_type' => 'registration_sheet',
             'contest_status' => $contest->status,
         ]);
+    }
+
+    public function test_bulk_print_uses_selected_phase_codes_and_reports_unready_contests(): void
+    {
+        $admin = $this->admin();
+        $ready = $this->createContest('individual', 'Ready Contest');
+        $alsoReady = $this->createContest('individual', 'Also Ready Contest');
+        $unready = $this->createContest('individual', 'Pending Contest');
+        $other = $this->createContest('group', 'Group Contest');
+        $division = Division::factory()->create();
+        ContestPhaseVerification::create([
+            'contest_id' => $ready->id,
+            'phase' => 1,
+            'verified_by' => $admin->id,
+            'verified_at' => now(),
+        ]);
+        ContestPhaseVerification::create([
+            'contest_id' => $alsoReady->id,
+            'phase' => 1,
+            'verified_by' => $admin->id,
+            'verified_at' => now(),
+        ]);
+        $readyEntry = Contestant::factory()->for($ready)->for($division)->create([
+            'full_name' => 'Ready Learner',
+            'pen_name' => 'PHASE-ONE-CODE',
+        ]);
+        PhaseCode::factory()->create([
+            'contest_id' => $ready->id,
+            'contestant_id' => $readyEntry->id,
+            'phase' => 2,
+            'suffix' => 12,
+            'code' => 'PHASE-TWO-CODE',
+        ]);
+        Contestant::factory()->for($unready)->for($division)->create(['full_name' => 'Pending Learner']);
+        Contestant::factory()->for($other)->for($division)->create(['full_name' => 'Group Learner']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.print-batch', ['contest_type' => 'individual', 'phase' => 2]))
+            ->assertOk()
+            ->assertSee('Ready Learner')
+            ->assertSee('PHASE-TWO-CODE')
+            ->assertDontSee('PHASE-ONE-CODE')
+            ->assertSee('Pending Contest')
+            ->assertSee('has not been verified')
+            ->assertDontSee('Pending Learner')
+            ->assertDontSee('Group Learner')
+            ->assertSee('Registration List · Phase 2')
+            ->assertSee('Time returned to RTWG-Core')
+            ->assertViewHas('sheets', fn (array $sheets): bool => count($sheets) === 2);
+
+        $this->assertDatabaseHas('print_logs', ['contest_id' => $ready->id, 'user_id' => $admin->id, 'document_type' => 'registration_sheet']);
+        $this->assertDatabaseHas('print_logs', ['contest_id' => $alsoReady->id, 'user_id' => $admin->id, 'document_type' => 'registration_sheet']);
+        $this->assertDatabaseMissing('print_logs', ['contest_id' => $unready->id]);
+        $this->assertDatabaseMissing('print_logs', ['contest_id' => $other->id]);
+    }
+
+    public function test_bulk_print_limits_registrars_to_assigned_contests_and_validates_phase(): void
+    {
+        $this->get(route('admin.registrations.print-batch', ['contest_type' => 'group', 'phase' => 1]))
+            ->assertRedirect(route('login'));
+
+        $registrar = User::factory()->create();
+        $registrar->assignRole(Role::findOrCreate('registrar', 'web'));
+        $assigned = $this->createContest('group', 'Assigned Group');
+        $unassigned = $this->createContest('group', 'Unassigned Group');
+        $assigned->registrars()->attach($registrar);
+        $division = Division::factory()->create();
+        Contestant::factory()->for($assigned)->for($division)->create(['full_name' => 'Assigned Entry']);
+        Contestant::factory()->for($unassigned)->for($division)->create(['full_name' => 'Unassigned Entry']);
+
+        $this->actingAs($registrar)
+            ->get(route('admin.registrations.print-batch', ['contest_type' => 'group', 'phase' => 1]))
+            ->assertOk()
+            ->assertSee('Assigned Entry')
+            ->assertSee('CODE NOT AVAILABLE')
+            ->assertDontSee('Unassigned Entry');
+        $this->assertDatabaseHas('print_logs', ['contest_id' => $assigned->id, 'user_id' => $registrar->id]);
+        $this->assertDatabaseMissing('print_logs', ['contest_id' => $unassigned->id]);
+
+        $this->from(route('admin.registrations.index'))
+            ->get(route('admin.registrations.print-batch', ['contest_type' => 'group', 'phase' => 2]))
+            ->assertSessionHasErrors('phase');
+    }
+
+    public function test_bulk_print_school_paper_phase_one_and_empty_phase_batch(): void
+    {
+        $admin = $this->admin();
+        $paper = $this->createContest('school_paper', 'School Paper Event');
+        $individual = $this->createContest('individual', 'Unverified Event');
+        $entry = Contestant::factory()->for($paper)->create(['full_name' => 'School Paper Learner']);
+        PhaseCode::factory()->create([
+            'contest_id' => $paper->id,
+            'contestant_id' => $entry->id,
+            'phase' => 1,
+            'code' => 'PAPER-PHASE-ONE',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.print-batch', ['contest_type' => 'school_paper', 'phase' => 1]))
+            ->assertOk()
+            ->assertSee('School Paper Learner')
+            ->assertSee('PAPER-PHASE-ONE')
+            ->assertDontSee('Unverified Event');
+
+        $this->get(route('admin.registrations.print-batch', ['contest_type' => 'individual', 'phase' => 3]))
+            ->assertOk()
+            ->assertSee('No eligible contests are available')
+            ->assertSee('Unverified Event')
+            ->assertSee('Phase 2 has not been verified')
+            ->assertDontSee('onclick="window.print()"', false);
+        $this->assertDatabaseMissing('print_logs', ['contest_id' => $individual->id]);
     }
 
     private function createContest(string $type, string $name = 'Test Contest'): Contest
