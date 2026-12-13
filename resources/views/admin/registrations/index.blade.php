@@ -2,9 +2,25 @@
     <x-slot name="header">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">Contest registrations</h2>
-            <a href="#bulk-registration-print" class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
-                Bulk registration printable list
-            </a>
+            <form method="GET"
+                  action="{{ route('admin.registrations.print-batch') }}"
+                  target="_blank"
+                  class="flex flex-wrap items-center gap-2">
+                <input type="hidden" name="contest_type" value="individual">
+                <label for="header-individual-print-phase" class="text-sm font-medium text-gray-700">Phase</label>
+                <select id="header-individual-print-phase"
+                        name="phase"
+                        required
+                        class="rounded-md border-gray-300 text-sm shadow-sm">
+                    @foreach ([1, 2, 3] as $phaseOption)
+                        <option value="{{ $phaseOption }}">Phase {{ $phaseOption }}</option>
+                    @endforeach
+                </select>
+                <button type="submit"
+                        class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
+                    Print all individual registration lists
+                </button>
+            </form>
         </div>
     </x-slot>
 

@@ -41,7 +41,7 @@ class ContestantRegistrationTest extends TestCase
                 return true;
             })
             ->assertSee('Group Contests')
-            ->assertSee('href="#bulk-registration-print"', false)
+            ->assertSee('action="'.route('admin.registrations.print-batch').'"', false)
             ->assertSee('Print all individual registration lists')
             ->assertSee('Print all individual blind codes');
 
