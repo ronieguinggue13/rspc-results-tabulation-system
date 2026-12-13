@@ -25,11 +25,8 @@ class ValidatorController extends Controller
             ->orderBy('category_id')
             ->get();
 
-        $individualContests = $contests->where('category.type', 'individual');
-
         return view('validator.index', [
             'contests' => $contests,
-            'individualContests' => $individualContests,
         ]);
     }
 
@@ -152,6 +149,33 @@ class ValidatorController extends Controller
     public function printPhaseTwoCodes(Contest $contest): View
     {
         return $this->blindCodesView($contest, 2);
+    }
+
+    public function printBlindCodeStickers(Request $request): View
+    {
+        $validated = $request->validate([
+            'contest_id' => ['required', 'integer', 'exists:contests,id'],
+            'phase' => ['required', 'integer', 'in:1,2,3'],
+        ]);
+        $contest = Contest::query()->with('category')->findOrFail($validated['contest_id']);
+        $phase = (int) $validated['phase'];
+        $allowed = $contest->category->type === 'individual'
+            ? $contest->canPrintPhaseCodes($phase)
+            : in_array($contest->category->type, ['group', 'school_paper'], true) && $phase === 1;
+
+        abort_unless($allowed, 404, 'Blind codes are not available for this contest phase.');
+
+        $codes = $contest->phaseCodes()
+            ->where('phase', $phase)
+            ->whereHas('contestant', fn ($query) => $query->where('full_name', '!=', 'NO ENTRY'))
+            ->orderBy('suffix')
+            ->pluck('code');
+
+        return view('validator.blind-code-stickers', [
+            'contest' => $contest,
+            'phase' => $phase,
+            'sheets' => $codes->flatMap(fn (string $code): array => [$code, $code])->chunk(30),
+        ]);
     }
 
     private function blindCodesView(Contest $contest, int $phase): View

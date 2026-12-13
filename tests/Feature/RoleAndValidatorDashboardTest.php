@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
+use App\Models\ContestPhaseVerification;
 use App\Models\Criterion;
 use App\Models\Division;
 use App\Models\FinalResult;
@@ -20,6 +21,126 @@ use Tests\TestCase;
 class RoleAndValidatorDashboardTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_validator_can_print_two_code_only_stickers_per_entry_across_a4_sheets(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $category = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'Sticker Contest']);
+        $contest = Contest::factory()->for($category, 'category')->create();
+        $division = Division::factory()->create();
+
+        for ($number = 1; $number <= 16; $number++) {
+            $entry = Contestant::factory()->for($contest)->for($division)->create([
+                'full_name' => 'PRIVATE LEARNER '.$number,
+                'school' => 'PRIVATE SCHOOL',
+                'coach' => 'PRIVATE COACH',
+            ]);
+            PhaseCode::factory()->create([
+                'contest_id' => $contest->id,
+                'contestant_id' => $entry->id,
+                'phase' => 1,
+                'suffix' => $number,
+                'code' => 'P1-STICKER-'.str_pad((string) $number, 4, '0', STR_PAD_LEFT),
+            ]);
+        }
+
+        $noEntry = Contestant::factory()->for($contest)->for($division)->create(['full_name' => 'NO ENTRY']);
+        PhaseCode::factory()->create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $noEntry->id,
+            'phase' => 1,
+            'suffix' => 17,
+            'code' => 'P1-NO-ENTRY',
+        ]);
+
+        $this->actingAs($validator)
+            ->get(route('validator.index'))
+            ->assertOk()
+            ->assertSee('Print blind-code stickers');
+
+        $this->get(route('validator.blind-code-stickers', ['contest_id' => $contest->id, 'phase' => 1]))
+            ->assertOk()
+            ->assertSee('P1-STICKER-0001')
+            ->assertDontSee('P1-NO-ENTRY')
+            ->assertDontSee('PRIVATE LEARNER')
+            ->assertDontSee('PRIVATE SCHOOL')
+            ->assertDontSee('PRIVATE COACH')
+            ->assertViewHas('sheets', function ($sheets): bool {
+                $this->assertSame([30, 2], $sheets->map->count()->all());
+                $labels = $sheets->flatten()->all();
+                $this->assertSame(array_fill(0, 16, 2), array_values(array_count_values($labels)));
+                $this->assertSame('P1-STICKER-0001', $labels[0]);
+                $this->assertSame($labels[0], $labels[1]);
+                $this->assertSame('P1-STICKER-0016', $labels[30]);
+                $this->assertSame($labels[30], $labels[31]);
+
+                return true;
+            });
+    }
+
+    public function test_sticker_printing_obeys_phase_and_role_restrictions_for_each_contest_type(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        Role::findOrCreate('registrar', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $individual = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual']),
+            'category'
+        )->create();
+        $group = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group']),
+            'category'
+        )->create();
+        $paper = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'school_paper']),
+            'category'
+        )->create();
+        $entry = Contestant::factory()->for($individual)->create();
+        PhaseCode::factory()->create([
+            'contest_id' => $individual->id,
+            'contestant_id' => $entry->id,
+            'phase' => 2,
+            'code' => 'P2-READY',
+        ]);
+        $groupEntry = Contestant::factory()->for($group)->create();
+        PhaseCode::factory()->create([
+            'contest_id' => $group->id,
+            'contestant_id' => $groupEntry->id,
+            'phase' => 1,
+            'code' => 'P1-GROUP',
+        ]);
+
+        $this->actingAs($registrar)
+            ->get(route('validator.blind-code-stickers', ['contest_id' => $group->id, 'phase' => 1]))
+            ->assertForbidden();
+        $this->actingAs($validator)
+            ->get(route('validator.blind-code-stickers', ['contest_id' => $individual->id, 'phase' => 2]))
+            ->assertNotFound();
+        $this->get(route('validator.blind-code-stickers', ['contest_id' => $group->id, 'phase' => 2]))
+            ->assertNotFound();
+
+        ContestPhaseVerification::create([
+            'contest_id' => $individual->id,
+            'phase' => 1,
+            'verified_by' => $validator->id,
+            'verified_at' => now(),
+        ]);
+        $this->get(route('validator.blind-code-stickers', ['contest_id' => $individual->id, 'phase' => 2]))
+            ->assertOk()
+            ->assertSee('P2-READY');
+        $this->get(route('validator.blind-code-stickers', ['contest_id' => $group->id, 'phase' => 1]))
+            ->assertOk()
+            ->assertSee('P1-GROUP');
+        $this->get(route('validator.blind-code-stickers', ['contest_id' => $paper->id, 'phase' => 1]))
+            ->assertOk()
+            ->assertSee('No blind codes are available')
+            ->assertDontSee('onclick="window.print()"', false);
+    }
 
     public function test_registrar_can_register_but_cannot_open_validator(): void
     {

@@ -58,6 +58,8 @@ Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
             ->name('phase.verify');
         Route::get('/blind-codes', [ValidatorController::class, 'printBlindCodes'])
             ->name('blind-codes');
+        Route::get('/blind-code-stickers', [ValidatorController::class, 'printBlindCodeStickers'])
+            ->name('blind-code-stickers');
         Route::get('/contests/{contest}/phase-2-codes', [ValidatorController::class, 'printPhaseTwoCodes'])
             ->name('phase-two-codes');
     });

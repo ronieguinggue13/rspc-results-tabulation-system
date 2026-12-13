@@ -100,34 +100,39 @@
                 </div>
             </section>
 
-            @if ($individualContests->isNotEmpty())
+            @if ($contests->isNotEmpty())
                 <section class="rounded-lg bg-white p-6 shadow-sm">
                     <h3 class="text-lg font-semibold text-gray-900">Print Blind Codes by Contest</h3>
                     <p class="mt-1 text-sm text-gray-600">
-                        Choose a contest and phase. Later-phase codes are available only after the previous phase results are verified.
+                        Choose a contest and phase. Individual later-phase codes require verification of the preceding phase; group and school-paper contests use Phase 1. Stickers print two copies of each code on A4 sheets.
                     </p>
                     <div class="mt-4 grid gap-3 sm:grid-cols-2">
-                        @foreach ($individualContests as $contest)
+                        @foreach ($contests as $contest)
                             <article class="rounded-md border border-gray-200 p-4">
                                 <p class="font-medium text-gray-900">{{ $contest->category->name }}</p>
                                 <p class="text-sm text-gray-600">{{ $contest->level }} / {{ $contest->language }}</p>
-                                <form method="GET" action="{{ route('validator.blind-codes') }}"
+                                <form method="GET" action="{{ route($contest->category->type === 'individual' ? 'validator.blind-codes' : 'validator.blind-code-stickers') }}"
                                       target="_blank" class="mt-3 flex flex-wrap items-end gap-3">
                                     <input type="hidden" name="contest_id" value="{{ $contest->id }}">
                                     <label class="text-sm text-gray-700">
                                         Phase
                                         <select name="phase" required class="mt-1 block rounded-md border-gray-300">
-                                            @foreach ([1, 2, 3] as $phase)
+                                            @foreach ($contest->category->type === 'individual' ? [1, 2, 3] : [1] as $phase)
                                                 <option value="{{ $phase }}"
-                                                        @disabled(! $contest->canPrintPhaseCodes($phase))>
-                                                    Phase {{ $phase }}@if (! $contest->canPrintPhaseCodes($phase)) (verify Phase {{ $phase - 1 }} first)@endif
+                                                        @disabled($contest->category->type === 'individual' && ! $contest->canPrintPhaseCodes($phase))>
+                                                    Phase {{ $phase }}@if ($contest->category->type === 'individual' && ! $contest->canPrintPhaseCodes($phase)) (verify Phase {{ $phase - 1 }} first)@endif
                                                 </option>
                                             @endforeach
                                         </select>
                                     </label>
-                                    <button type="submit"
-                                            class="rounded-md border border-indigo-700 px-3 py-2 text-sm font-medium text-indigo-700">
-                                        Print blind codes
+                                    @if ($contest->category->type === 'individual')
+                                        <button type="submit"
+                                                class="rounded-md border border-indigo-700 px-3 py-2 text-sm font-medium text-indigo-700">
+                                            Print blind codes
+                                        </button>
+                                    @endif
+                                    <button type="submit" formaction="{{ route('validator.blind-code-stickers') }}" class="rounded-md bg-indigo-700 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-800">
+                                        Print blind-code stickers
                                     </button>
                                 </form>
                             </article>
