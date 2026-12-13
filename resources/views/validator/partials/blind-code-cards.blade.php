@@ -7,7 +7,6 @@
                 <tr>
                     @foreach ($row as $code)
                         <td>
-                            <span class="sequence">{{ $loop->parent->index * 3 + $loop->iteration }}</span>
                             <strong>{{ $code->code }}</strong>
                         </td>
                     @endforeach

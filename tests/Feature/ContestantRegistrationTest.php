@@ -637,9 +637,9 @@ class ContestantRegistrationTest extends TestCase
             $this->assertCount(2, $rows);
             $this->assertCount(4, $cards);
             $this->assertCount(3, $xpath->query('td', $rows->item(1)));
+            $this->assertCount(0, $xpath->query('//table[@class="blind-code-cards"]//span'));
             foreach (['CUT-CODE-3', 'CUT-CODE-4', 'CUT-CODE-1', 'CUT-CODE-2'] as $index => $code) {
                 $this->assertSame($code, $xpath->evaluate('string(strong)', $cards->item($index)));
-                $this->assertSame((string) ($index + 1), $xpath->evaluate('string(span)', $cards->item($index)));
             }
         }
     }
