@@ -81,6 +81,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
     ->group(function () {
         Route::get('/registrations', [ContestantRegistrationController::class, 'index'])
             ->name('registrations.index');
+        Route::get('/registrations/print-batch', [ContestantRegistrationController::class, 'printBatch'])
+            ->name('registrations.print-batch');
         Route::post('/registrations/import', [ContestantRegistrationController::class, 'import'])
             ->name('registrations.import');
         Route::delete('/registrations/bulk-clear', [ContestantRegistrationController::class, 'clearSelected'])

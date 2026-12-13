@@ -79,6 +79,32 @@
                 </div>
 
                 <div class="border-b border-gray-200 px-6 py-4">
+                    <h3 class="text-lg font-semibold text-gray-900">Print registration lists by category and phase</h3>
+                    <p class="mt-1 text-sm text-gray-600">Print every contest in a category, with each contest starting on a new page. Group and school paper contests use Phase 1. Later individual phases require verification of the preceding phase; unavailable contests will be listed and skipped. Registrars can print their assigned contests.</p>
+                    <form method="GET" action="{{ route('admin.registrations.print-batch') }}" target="_blank" class="mt-3 flex flex-wrap items-end gap-3">
+                        <label class="block text-sm font-medium text-gray-700">
+                            Contest category
+                            <select name="contest_type" required class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
+                                @foreach (\App\Models\ContestCategory::majorContestGroups() as $value => $label)
+                                    <option value="{{ $value }}" @selected($contestType === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label class="block text-sm font-medium text-gray-700">
+                            Phase
+                            <select name="phase" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
+                                @foreach ([1, 2, 3] as $phaseOption)
+                                    <option value="{{ $phaseOption }}">Phase {{ $phaseOption }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <button type="submit" class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
+                            Print registration lists
+                        </button>
+                    </form>
+                </div>
+
+                <div class="border-b border-gray-200 px-6 py-4">
                     <h3 class="text-lg font-semibold text-gray-900">Select a contest</h3>
                     <form method="GET" action="{{ route('admin.registrations.index') }}" class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
                         <div class="flex-1">

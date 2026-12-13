@@ -147,7 +147,70 @@ class ContestantRegistrationController extends Controller
             'generated_at' => now(),
         ]);
 
-        return view('admin.registrations.print', compact('contest', 'contestants', 'printLog'));
+        return view('admin.registrations.print', [
+            'sheets' => [['contest' => $contest, 'contestants' => $contestants, 'printLog' => $printLog]],
+            'phase' => null,
+            'skipped' => collect(),
+        ]);
+    }
+
+    public function printBatch(Request $request): View
+    {
+        $validated = $request->validate([
+            'contest_type' => ['required', Rule::in(array_keys(ContestCategory::majorContestGroups()))],
+            'phase' => ['required', 'integer', Rule::in([1, 2, 3])],
+        ]);
+        $phase = (int) $validated['phase'];
+        $contestType = $validated['contest_type'];
+
+        if ($contestType !== 'individual' && $phase !== 1) {
+            throw ValidationException::withMessages([
+                'phase' => 'Group and school paper contests have only Phase 1.',
+            ]);
+        }
+
+        $user = $request->user();
+        $query = Contest::query()
+            ->with(['category', 'phaseVerifications'])
+            ->whereHas('category', fn ($category) => $category->where('type', $contestType));
+
+        if ($user->hasRole('registrar') && ! $user->hasAnyRole(['super_admin', 'RTWG_admin'])) {
+            $query->whereHas('registrars', fn ($registrar) => $registrar->where('users.id', $user->id));
+        }
+
+        $contests = $query
+            ->orderBy(ContestCategory::query()->select('name')
+                ->whereColumn('contest_categories.id', 'contests.category_id'))
+            ->orderBy('level')
+            ->orderBy('language')
+            ->orderBy('id')
+            ->get();
+        $skipped = $contests->filter(fn (Contest $contest): bool => $contestType === 'individual'
+            && ! $contest->canPrintPhaseCodes($phase));
+        $eligible = $contests->diff($skipped);
+        $generatedAt = now();
+
+        $sheets = DB::transaction(function () use ($eligible, $phase, $user, $generatedAt): array {
+            $sheets = [];
+            foreach ($eligible as $contest) {
+                $contestants = $this->registrationListQuery($contest, 'division', 'asc')
+                    ->with(['phaseCodes' => fn ($query) => $query->where('phase', $phase)])
+                    ->get();
+                $printLog = PrintLog::query()->create([
+                    'contest_id' => $contest->id,
+                    'user_id' => $user->id,
+                    'account_name' => $user->name,
+                    'document_type' => 'registration_sheet',
+                    'contest_status' => $contest->status,
+                    'generated_at' => $generatedAt,
+                ]);
+                $sheets[] = compact('contest', 'contestants', 'printLog');
+            }
+
+            return $sheets;
+        });
+
+        return view('admin.registrations.print', compact('sheets', 'phase', 'skipped'));
     }
 
     public function exportGroupRoster(Contest $contest): BinaryFileResponse
