@@ -198,13 +198,25 @@ class ContestantRegistrationController extends Controller
         $validated = $request->validate([
             'contest_type' => ['required', Rule::in(array_keys(ContestCategory::majorContestGroups()))],
             'phase' => ['required', 'integer', Rule::in([1, 2, 3])],
+            'category_name' => ['sometimes', 'nullable', 'string', Rule::in([
+                'TV Script Writing & Broadcasting',
+                'Radio Script Writing & Broadcasting',
+                'Online Publishing',
+                'Collaborative Desktop Publishing',
+            ])],
         ]);
         $phase = (int) $validated['phase'];
         $contestType = $validated['contest_type'];
+        $categoryName = $validated['category_name'] ?? null;
 
         if ($contestType !== 'individual' && $phase !== 1) {
             throw ValidationException::withMessages([
                 'phase' => 'Group and school paper contests have only Phase 1.',
+            ]);
+        }
+        if ($categoryName !== null && $contestType !== 'group') {
+            throw ValidationException::withMessages([
+                'category_name' => 'Event-specific registration lists require Group Contests.',
             ]);
         }
 
@@ -212,6 +224,9 @@ class ContestantRegistrationController extends Controller
         $query = Contest::query()
             ->with(['category', 'phaseVerifications'])
             ->whereHas('category', fn ($category) => $category->where('type', $contestType));
+        if ($categoryName !== null) {
+            $query->whereHas('category', fn ($category) => $category->where('name', $categoryName));
+        }
 
         if ($user->hasRole('registrar') && ! $user->hasAnyRole(['super_admin', 'RTWG_admin'])) {
             $query->whereHas('registrars', fn ($registrar) => $registrar->where('users.id', $user->id));

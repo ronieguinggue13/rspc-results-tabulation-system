@@ -587,6 +587,40 @@ class ContestantRegistrationTest extends TestCase
         $this->assertDatabaseMissing('print_logs', ['contest_id' => $contest->id]);
     }
 
+    public function test_registry_shows_group_event_registration_buttons_and_filters_by_event(): void
+    {
+        $admin = $this->admin();
+        $cdp = $this->createContest('group', 'Collaborative Desktop Publishing');
+        $tvsb = $this->createContest('group', 'TV Script Writing & Broadcasting');
+        $division = Division::factory()->create();
+        Contestant::factory()->for($cdp)->for($division)->create([
+            'full_name' => 'CDP Learner',
+            'school_paper_name' => 'CDP Paper',
+        ]);
+        Contestant::factory()->for($tvsb)->for($division)->create([
+            'full_name' => 'TVSB Learner',
+            'station_name' => 'TVSB Station',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.index'))
+            ->assertOk()
+            ->assertSee('Print TVSB registration list')
+            ->assertSee('Print RSWB registration list')
+            ->assertSee('Print OP registration list')
+            ->assertSee('Print CDP registration list');
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.print-batch', [
+                'contest_type' => 'group',
+                'category_name' => 'Collaborative Desktop Publishing',
+                'phase' => 1,
+            ]))
+            ->assertOk()
+            ->assertSee('CDP Learner')
+            ->assertDontSee('TVSB Learner');
+    }
+
     public function test_bulk_print_uses_selected_phase_codes_and_reports_unready_contests(): void
     {
         $admin = $this->admin();

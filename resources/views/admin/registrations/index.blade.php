@@ -136,6 +136,31 @@
                 </div>
 
                 <div class="border-b border-gray-200 px-6 py-4">
+                    <h3 class="text-lg font-semibold text-gray-900">Print group registration list by event</h3>
+                    <p class="mt-1 text-sm text-gray-600">Print the complete registration list for one group event. Each contest starts on a separate printable page.</p>
+                    <div class="mt-4 flex flex-wrap gap-3">
+                        @foreach ([
+                            'TV Script Writing & Broadcasting' => 'TVSB',
+                            'Radio Script Writing & Broadcasting' => 'RSWB',
+                            'Online Publishing' => 'OP',
+                            'Collaborative Desktop Publishing' => 'CDP',
+                        ] as $categoryName => $eventCode)
+                            <form method="GET"
+                                  action="{{ route('admin.registrations.print-batch') }}"
+                                  target="_blank">
+                                <input type="hidden" name="contest_type" value="group">
+                                <input type="hidden" name="category_name" value="{{ $categoryName }}">
+                                <input type="hidden" name="phase" value="1">
+                                <button type="submit"
+                                        class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
+                                    Print {{ $eventCode }} registration list
+                                </button>
+                            </form>
+                        @endforeach
+                    </div>
+                </div>
+
+                <div class="border-b border-gray-200 px-6 py-4">
                     <h3 class="text-lg font-semibold text-gray-900">Select a contest</h3>
                     <form method="GET" action="{{ route('admin.registrations.index') }}" class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
                         <div class="flex-1">
