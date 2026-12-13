@@ -413,22 +413,7 @@ class ReportController extends Controller
 
             if (in_array($selectedRole, [null, 'learner_contestant'], true)) {
                 foreach ($contestants as $contestant) {
-                    $cards[] = [
-                        'kind' => 'Learner-Contestant',
-                        'name' => $contestant->full_name,
-                        'identifier' => $contestant->registration_id,
-                        'detail' => $contestant->division->code.' · '.$contestant->division->name,
-                        'secondary' => $contestant->school,
-                        'event' => $contestant->contest->category->name.' · '.$contestant->contest->level.' · '.$contestant->contest->language,
-                        'payload' => json_encode([
-                            'type' => 'Learner-Contestant',
-                            'registration_id' => $contestant->registration_id,
-                            'name' => $contestant->full_name,
-                            'contest' => $contestant->contest->category->name,
-                            'level' => $contestant->contest->level,
-                            'medium' => $contestant->contest->language,
-                        ], JSON_UNESCAPED_SLASHES),
-                    ];
+                    array_push($cards, ...$this->learnerCards($contestant));
                 }
             }
 
@@ -584,22 +569,7 @@ class ReportController extends Controller
         $cards = [];
 
         foreach ($contestants as $contestant) {
-            $cards[] = [
-                'kind' => 'Learner-Contestant',
-                'name' => $contestant->full_name,
-                'identifier' => $contestant->registration_id,
-                'detail' => $contestant->division->code.' · '.$contestant->division->name,
-                'secondary' => $contestant->school,
-                'event' => $contest->category->name.' · '.$contest->level.' · '.$contest->language,
-                'payload' => json_encode([
-                    'type' => 'Learner-Contestant',
-                    'registration_id' => $contestant->registration_id,
-                    'name' => $contestant->full_name,
-                    'contest' => $contest->category->name,
-                    'level' => $contest->level,
-                    'medium' => $contest->language,
-                ], JSON_UNESCAPED_SLASHES),
-            ];
+            array_push($cards, ...$this->learnerCards($contestant));
         }
 
         $coaches = [];
@@ -725,6 +695,49 @@ class ReportController extends Controller
             'cards' => $cards,
             'contest' => null,
         ]);
+    }
+
+    private function learnerCards(Contestant $contestant): array
+    {
+        $contest = $contestant->contest;
+        $event = $contest->category->name.' · '.$contest->level.' · '.$contest->language;
+
+        if ($contest->category->type === 'group') {
+            return $contestant->teamMembers->map(fn (TeamMember $member): array => [
+                'kind' => 'Learner-Contestant',
+                'name' => $member->name,
+                'identifier' => $contestant->registration_id,
+                'detail' => $contestant->division->code.' · '.$contestant->division->name.' · '.$member->role,
+                'secondary' => $member->school ?: $contestant->school,
+                'event' => $event,
+                'payload' => json_encode([
+                    'type' => 'Learner-Contestant',
+                    'registration_id' => $contestant->registration_id,
+                    'team_member_id' => $member->id,
+                    'name' => $member->name,
+                    'contest' => $contest->category->name,
+                    'level' => $contest->level,
+                    'medium' => $contest->language,
+                ], JSON_UNESCAPED_SLASHES),
+            ])->all();
+        }
+
+        return [[
+            'kind' => 'Learner-Contestant',
+            'name' => $contestant->full_name,
+            'identifier' => $contestant->registration_id,
+            'detail' => $contestant->division->code.' · '.$contestant->division->name,
+            'secondary' => $contestant->school,
+            'event' => $event,
+            'payload' => json_encode([
+                'type' => 'Learner-Contestant',
+                'registration_id' => $contestant->registration_id,
+                'name' => $contestant->full_name,
+                'contest' => $contest->category->name,
+                'level' => $contest->level,
+                'medium' => $contest->language,
+            ], JSON_UNESCAPED_SLASHES),
+        ]];
     }
 
     private function coachAssignments(Contestant $contestant): array

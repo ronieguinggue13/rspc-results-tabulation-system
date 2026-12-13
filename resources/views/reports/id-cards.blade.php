@@ -83,6 +83,7 @@
     </header>
     <main class="cards">
         @forelse ($cards as $card)
+            @php($qrColor = $card['kind'] === 'Coach' ? '#dc2626' : ($card['kind'] === 'Learner-Contestant' ? '#2563eb' : '#15803d'))
             <article class="id-card">
                 <section class="card-main">
                     <div class="brand">Regional Schools Press Conference</div>
@@ -100,7 +101,7 @@
                     <div class="identifier">{{ $card['identifier'] }}</div>
                 </section>
                 <aside class="qr-side">
-                    <canvas data-qr-payload="{{ $card['payload'] }}"></canvas>
+                    <canvas data-qr-payload="{{ $card['payload'] }}" data-qr-color="{{ $qrColor }}"></canvas>
                     <span>Scan ID</span>
                 </aside>
             </article>

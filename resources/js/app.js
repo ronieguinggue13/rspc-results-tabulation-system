@@ -13,6 +13,10 @@ const renderQrCards = () => {
             width: 92,
             margin: 1,
             errorCorrectionLevel: 'M',
+            color: {
+                dark: canvas.dataset.qrColor,
+                light: '#ffffff',
+            },
         }).catch(() => {
             canvas.replaceWith(Object.assign(document.createElement('span'), {
                 textContent: 'QR unavailable',

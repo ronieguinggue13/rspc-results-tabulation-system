@@ -147,7 +147,9 @@ class ReportTest extends TestCase
             ->assertSee('Learner-Contestant')
             ->assertSee('Coach')
             ->assertSee('LEARNER CONTESTANT')
-            ->assertSee('NWEE-12345');
+            ->assertSee('NWEE-12345')
+            ->assertSee('data-qr-color="#2563eb"', false)
+            ->assertSee('data-qr-color="#dc2626"', false);
 
         $this->actingAs($admin)
             ->get(route('admin.reports.id-cards', [
@@ -169,7 +171,69 @@ class ReportTest extends TestCase
             ->get(route('admin.reports.official-cards'))
             ->assertOk()
             ->assertSee('Delegation Official')
-            ->assertSee('Regional Schools Press Conference');
+            ->assertSee('Regional Schools Press Conference')
+            ->assertSee('data-qr-color="#15803d"', false);
+    }
+
+    public function test_group_event_id_cards_are_generated_for_each_roster_member(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $category = ContestCategory::factory()->create([
+            'name' => 'Collaborative Publishing',
+            'type' => 'group',
+        ]);
+        $contest = Contest::factory()->for($category, 'category')->create();
+        $division = Division::factory()->create(['code' => 'ADN']);
+        $contestant = Contestant::factory()->for($division)->for($contest)->create([
+            'registration_id' => 'GROUP-12345',
+            'full_name' => 'TEAM PLACEHOLDER',
+            'school' => 'Fallback School',
+            'coach' => 'GROUP COACH',
+        ]);
+        $firstMember = TeamMember::factory()->for($contestant, 'contestant')->create([
+            'name' => 'FIRST MEMBER',
+            'role' => 'Editor',
+            'school' => 'First Member School',
+        ]);
+        $secondMember = TeamMember::factory()->for($contestant, 'contestant')->create([
+            'name' => 'SECOND MEMBER',
+            'role' => 'Reporter',
+            'school' => 'Second Member School',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.id-cards', [
+                'contest_id' => $contest->id,
+                'role' => 'learner_contestant',
+            ]))
+            ->assertOk()
+            ->assertViewHas('cards', function (array $cards) use ($firstMember, $secondMember): bool {
+                $this->assertCount(2, $cards);
+                $this->assertSame(['FIRST MEMBER', 'SECOND MEMBER'], array_column($cards, 'name'));
+                $this->assertSame(['First Member School', 'Second Member School'], array_column($cards, 'secondary'));
+                $this->assertStringContainsString('Editor', $cards[0]['detail']);
+                $this->assertStringContainsString('Reporter', $cards[1]['detail']);
+                $this->assertSame(
+                    [$firstMember->id, $secondMember->id],
+                    array_map(fn (array $card): int => json_decode($card['payload'], true)['team_member_id'], $cards)
+                );
+
+                return true;
+            })
+            ->assertDontSee('TEAM PLACEHOLDER');
+
+        $this->get(route('admin.reports.learner-coach-cards', $contest))
+            ->assertOk()
+            ->assertSee('FIRST MEMBER')
+            ->assertSee('SECOND MEMBER')
+            ->assertDontSee('TEAM PLACEHOLDER');
+
+        $this->get(route('admin.reports.id-cards', ['contest_id' => $contest->id]))
+            ->assertOk()
+            ->assertSee('data-qr-color="#2563eb"', false)
+            ->assertSee('data-qr-color="#dc2626"', false);
     }
 
     public function test_id_card_contest_category_filters_generated_cards(): void
@@ -197,6 +261,7 @@ class ReportTest extends TestCase
 
         $this->get(route('admin.reports.id-cards', ['contest_type' => 'group', 'role' => 'proctor']))
             ->assertOk()
+            ->assertSee('data-qr-color="#15803d"', false)
             ->assertViewHas('cards', function (array $cards) use ($contests): bool {
                 $this->assertCount(1, $cards);
                 $this->assertStringContainsString($contests['group']->category->name, $cards[0]['detail']);
