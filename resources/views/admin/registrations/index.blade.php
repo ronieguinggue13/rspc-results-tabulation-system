@@ -84,33 +84,39 @@
                 </div>
 
                 <div id="bulk-registration-print" tabindex="-1" class="border-b border-gray-200 px-6 py-4">
-                    <h3 class="text-lg font-semibold text-gray-900">Bulk print registration lists by category and phase</h3>
-                    <p class="mt-1 text-sm text-gray-600">Print every contest in a category, with each contest starting on a new page. Group and school paper contests use Phase 1. Later individual phases require verification of the preceding phase; unavailable contests will be listed and skipped. Registrars can print their assigned contests.</p>
-                    <form method="GET" action="{{ route('admin.registrations.print-batch') }}" target="_blank"
-                          x-data="{ contestType: $el.dataset.initialType, phase: '1' }" data-initial-type="{{ $contestType ?: 'school_paper' }}"
-                          class="mt-3 flex flex-wrap items-end gap-3">
-                        <label class="block text-sm font-medium text-gray-700">
-                            Contest category
-                            <select name="contest_type" required x-model="contestType"
-                                    x-on:change="if (contestType !== 'individual') phase = '1'"
-                                    class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
-                                @foreach (\App\Models\ContestCategory::majorContestGroups() as $value => $label)
-                                    <option value="{{ $value }}" @selected($contestType === $value)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label class="block text-sm font-medium text-gray-700">
-                            Phase
-                            <select name="phase" x-model="phase" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
-                                @foreach ([1, 2, 3] as $phaseOption)
-                                    <option value="{{ $phaseOption }}" @if ($phaseOption > 1) x-bind:disabled="contestType !== 'individual'" @endif>Phase {{ $phaseOption }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <button type="submit" class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
-                            Generate printable lists
-                        </button>
-                    </form>
+                    <h3 class="text-lg font-semibold text-gray-900">Bulk print individual contest documents</h3>
+                    <p class="mt-1 text-sm text-gray-600">Print all individual contest registration lists or blind codes for a selected phase. Later phases require verification of the preceding phase; unavailable contests will be listed and skipped. Registrars can print their assigned contests.</p>
+                    <div class="mt-4 grid gap-4 lg:grid-cols-2">
+                        <form method="GET" action="{{ route('admin.registrations.print-batch') }}" target="_blank"
+                              class="flex flex-wrap items-end gap-3 rounded-md border border-gray-200 p-4">
+                            <input type="hidden" name="contest_type" value="individual">
+                            <label class="block text-sm font-medium text-gray-700">
+                                Phase
+                                <select name="phase" required class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
+                                    @foreach ([1, 2, 3] as $phaseOption)
+                                        <option value="{{ $phaseOption }}">Phase {{ $phaseOption }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <button type="submit" class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
+                                Print all individual registration lists
+                            </button>
+                        </form>
+                        <form method="GET" action="{{ route('admin.registrations.print-individual-blind-codes') }}" target="_blank"
+                              class="flex flex-wrap items-end gap-3 rounded-md border border-gray-200 p-4">
+                            <label class="block text-sm font-medium text-gray-700">
+                                Phase
+                                <select name="phase" required class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
+                                    @foreach ([1, 2, 3] as $phaseOption)
+                                        <option value="{{ $phaseOption }}">Phase {{ $phaseOption }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <button type="submit" class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
+                                Print all individual blind codes
+                            </button>
+                        </form>
+                    </div>
                 </div>
 
                 <div class="border-b border-gray-200 px-6 py-4">

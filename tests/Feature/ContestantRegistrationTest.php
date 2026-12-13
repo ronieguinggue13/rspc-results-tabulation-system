@@ -42,7 +42,8 @@ class ContestantRegistrationTest extends TestCase
             })
             ->assertSee('Group Contests')
             ->assertSee('href="#bulk-registration-print"', false)
-            ->assertSee('Generate printable lists');
+            ->assertSee('Print all individual registration lists')
+            ->assertSee('Print all individual blind codes');
 
         $this->get(route('admin.tabulation.index', ['contest_type' => 'individual']))
             ->assertOk()
@@ -638,6 +639,54 @@ class ContestantRegistrationTest extends TestCase
         $this->assertDatabaseHas('print_logs', ['contest_id' => $alsoReady->id, 'user_id' => $admin->id, 'document_type' => 'registration_sheet']);
         $this->assertDatabaseMissing('print_logs', ['contest_id' => $unready->id]);
         $this->assertDatabaseMissing('print_logs', ['contest_id' => $other->id]);
+    }
+
+    public function test_bulk_individual_blind_codes_use_phase_and_skip_unready_contests(): void
+    {
+        $admin = $this->admin();
+        $ready = $this->createContest('individual', 'Ready Blind Code Contest');
+        $unready = $this->createContest('individual', 'Unready Blind Code Contest');
+        $group = $this->createContest('group', 'Excluded Group Contest');
+        $division = Division::factory()->create();
+        ContestPhaseVerification::create([
+            'contest_id' => $ready->id,
+            'phase' => 1,
+            'verified_by' => $admin->id,
+            'verified_at' => now(),
+        ]);
+        $readyEntry = Contestant::factory()->for($ready)->for($division)->create([
+            'full_name' => 'Ready Blind Code Learner',
+        ]);
+        PhaseCode::factory()->create([
+            'contest_id' => $ready->id,
+            'contestant_id' => $readyEntry->id,
+            'phase' => 2,
+            'suffix' => 9,
+            'code' => 'ALL-INDIVIDUAL-BLIND-CODE',
+        ]);
+        Contestant::factory()->for($unready)->for($division)->create([
+            'full_name' => 'Unready Blind Code Learner',
+        ]);
+        Contestant::factory()->for($group)->for($division)->create([
+            'full_name' => 'Excluded Group Learner',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.print-individual-blind-codes', ['phase' => 2]))
+            ->assertOk()
+            ->assertSee('ALL-INDIVIDUAL-BLIND-CODE')
+            ->assertSee('Unready Blind Code Contest')
+            ->assertSee('Phase 1 has not been verified')
+            ->assertDontSee('Excluded Group Contest')
+            ->assertDontSee('Ready Blind Code Learner');
+
+        $this->assertDatabaseHas('print_logs', [
+            'contest_id' => $ready->id,
+            'user_id' => $admin->id,
+            'document_type' => 'registration_sheet',
+        ]);
+        $this->assertDatabaseMissing('print_logs', ['contest_id' => $unready->id]);
+        $this->assertDatabaseMissing('print_logs', ['contest_id' => $group->id]);
     }
 
     public function test_bulk_print_limits_registrars_to_assigned_contests_and_validates_phase(): void
