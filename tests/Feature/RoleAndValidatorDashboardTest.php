@@ -55,12 +55,7 @@ class RoleAndValidatorDashboardTest extends TestCase
             'name' => 'Individual Category',
             'type' => 'individual',
         ]);
-        $individualContest = Contest::factory()->for($individualCategory, 'category')->create();
-        $secondIndividualCategory = ContestCategory::factory()->create([
-            'name' => 'Second Individual Category',
-            'type' => 'individual',
-        ]);
-        Contest::factory()->for($secondIndividualCategory, 'category')->create();
+        Contest::factory()->for($individualCategory, 'category')->create();
         $groupCategory = ContestCategory::factory()->create([
             'name' => 'Group Category',
             'type' => 'group',
@@ -72,17 +67,7 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('Individual Category')
             ->assertDontSee('Group Category')
-            ->assertSee('validator-group-filter')
-            ->assertSee('validator-contest-filter');
-
-        $this->actingAs($validator)
-            ->get(route('validator.index', [
-                'group' => 'individual',
-                'contest_id' => $individualContest->id,
-            ]))
-            ->assertOk()
-            ->assertViewHas('contests', fn ($contests): bool => $contests->count() === 1
-                && $contests->first()->id === $individualContest->id);
+            ->assertSee('validator-group-filter');
     }
 
     public function test_validator_confirmation_locks_individual_contest_and_prints_phase_two_codes(): void

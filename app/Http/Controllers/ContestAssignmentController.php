@@ -21,10 +21,8 @@ class ContestAssignmentController extends Controller
     {
         $validated = $request->validate([
             'group' => ['sometimes', 'nullable', Rule::in(['all', ...array_keys(ContestCategory::majorContestGroups())])],
-            'contest_id' => ['sometimes', 'nullable', 'integer', Rule::exists('contests', 'id')],
         ]);
         $groupFilter = $validated['group'] ?? 'all';
-        $selectedContestId = isset($validated['contest_id']) ? (int) $validated['contest_id'] : null;
         $contestQuery = Contest::query()
             ->with(['category', 'judges', 'registrars'])
             ->orderBy('category_id')
@@ -35,22 +33,8 @@ class ContestAssignmentController extends Controller
             $contestQuery->whereHas('category', fn ($query) => $query->where('type', $groupFilter));
         }
 
-        $contestOptions = $contestQuery->get();
-        $contests = $contestOptions;
-        if ($selectedContestId !== null) {
-            $selectedContest = $contestOptions->firstWhere('id', $selectedContestId);
-            if ($selectedContest === null) {
-                throw ValidationException::withMessages([
-                    'contest_id' => 'Choose a contest within the selected contest group.',
-                ]);
-            }
-            $contests = collect([$selectedContest]);
-        }
-
         return view('admin.assignments.index', [
-            'contests' => $contests,
-            'contestOptions' => $contestOptions,
-            'selectedContestId' => $selectedContestId,
+            'contests' => $contestQuery->get(),
             'judges' => Judge::query()->with('user')->orderBy('name')->get(),
             'registrars' => User::role('registrar')->orderBy('name')->get(),
             'groupFilter' => $groupFilter,
