@@ -18,15 +18,16 @@
     </header>
 
     <main class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <section class="overflow-hidden rounded-lg bg-white shadow-sm">
+        <section class="overflow-hidden rounded-lg bg-white shadow-sm" x-data="{ contestType: '' }">
             <div class="border-b border-gray-200 px-6 py-4">
                 <h2 class="font-semibold">Contests</h2>
+                <x-contest-type-filter x-model="contestType" />
             </div>
             <div class="divide-y divide-gray-200">
                 @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)
                     @php($groupContests = $contests->filter(fn ($contest) => $contest->category->type === $groupType))
                     @if ($groupContests->isNotEmpty())
-                        <section>
+                        <section data-contest-type="{{ $groupType }}" x-show="!contestType || contestType === $el.dataset.contestType">
                             <h3 class="bg-gray-50 px-6 py-3 text-sm font-semibold text-gray-700">{{ $groupTitle }}</h3>
                             <div class="divide-y divide-gray-200">
                                 @foreach ($groupContests as $contest)

@@ -6,27 +6,39 @@ use App\Http\Requests\ChangeContestStatusRequest;
 use App\Http\Requests\UpdateTabulationTieRequest;
 use App\Jobs\RecomputeContestTabulation;
 use App\Models\Contest;
+use App\Models\ContestCategory;
 use App\Models\FinalResult;
 use App\Models\JudgeScoreSheet;
 use App\Services\ContestStatusService;
 use App\Services\Tabulation\ContestTabulationService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class TabulationController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $validated = $request->validate([
+            'contest_type' => ['nullable', Rule::in(array_keys(ContestCategory::majorContestGroups()))],
+        ]);
+        $contestType = $validated['contest_type'] ?? '';
         $contests = Contest::query()
             ->withCount('contestants')
             ->with(['category'])
+            ->when($contestType !== '', fn ($query) => $query->whereHas(
+                'category',
+                fn ($category) => $category->where('type', $contestType)
+            ))
             ->orderBy('level')
             ->orderBy('category_id')
-            ->paginate(20);
+            ->paginate(20)
+            ->withQueryString();
 
-        return view('admin.tabulation.index', ['contests' => $contests]);
+        return view('admin.tabulation.index', compact('contests', 'contestType'));
     }
 
     public function show(Contest $contest): View

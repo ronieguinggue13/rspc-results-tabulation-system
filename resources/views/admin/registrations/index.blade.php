@@ -87,6 +87,7 @@
                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                    placeholder="Category, level, or medium">
                         </div>
+                        <x-contest-type-filter :selected="$contestType" />
                         <div>
                             <label for="contest-sort" class="block text-sm font-medium text-gray-700">Sort by</label>
                             <select id="contest-sort" name="sort" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
@@ -105,7 +106,7 @@
                         <button type="submit" class="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
                             Filter
                         </button>
-                        @if ($search !== '')
+                        @if ($search !== '' || $contestType !== '')
                             <a href="{{ route('admin.registrations.index') }}" class="px-2 py-2 text-sm text-gray-600 hover:text-gray-900">Clear</a>
                         @endif
                     </form>
@@ -166,7 +167,7 @@
                             </div>
                         </article>
                     @empty
-                        <p class="px-6 py-8 text-sm text-gray-600">No contests are configured.</p>
+                        <p class="px-6 py-8 text-sm text-gray-600">No contests match the selected filters.</p>
                     @endforelse
                     </div>
                 </form>

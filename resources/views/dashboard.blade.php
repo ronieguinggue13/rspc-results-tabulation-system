@@ -33,9 +33,10 @@
                 @endunless
             </section>
 
-            <section class="overflow-hidden rounded-lg bg-white shadow-sm">
+            <section class="overflow-hidden rounded-lg bg-white shadow-sm" x-data="{ contestType: '' }">
                 <div class="border-b border-gray-200 px-6 py-4">
                     <h3 class="text-lg font-semibold text-gray-900">Contest progress</h3>
+                    <x-contest-type-filter x-model="contestType" />
                 </div>
 
                 @if (count($contests) > 0)
@@ -55,7 +56,7 @@
                             </thead>
                             <tbody class="divide-y divide-gray-200 bg-white">
                                 @foreach ($contests as $contest)
-                                    <tr>
+                                    <tr data-contest-type="{{ $contest['category_type'] }}" x-show="!contestType || contestType === $el.dataset.contestType">
                                         <td class="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">
                                             {{ $contest['category'] }}
                                             @if ($contest['category_type'] === 'school_paper')

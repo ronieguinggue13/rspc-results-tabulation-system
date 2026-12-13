@@ -7,6 +7,7 @@ use App\Models\Contestant;
 use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\FinalResult;
+use App\Models\Judge;
 use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -169,6 +170,39 @@ class ReportTest extends TestCase
             ->assertOk()
             ->assertSee('Delegation Official')
             ->assertSee('Regional Schools Press Conference');
+    }
+
+    public function test_id_card_contest_category_filters_generated_cards(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $division = Division::factory()->create();
+        $judge = Judge::factory()->create(['name' => 'Event Proctor']);
+
+        foreach (['group' => 'Group Learner', 'school_paper' => 'Paper Learner'] as $type => $name) {
+            $category = ContestCategory::factory()->create(['type' => $type]);
+            $contest = Contest::factory()->for($category, 'category')->create();
+            $contest->judges()->attach($judge, ['phase' => null]);
+            Contestant::factory()->for($division)->for($contest)->create(['full_name' => $name]);
+            $contests[$type] = $contest;
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.id-cards', ['contest_type' => 'school_paper', 'role' => 'learner_contestant']))
+            ->assertOk()
+            ->assertSee('School Paper Contests')
+            ->assertSee('Paper Learner')
+            ->assertDontSee('Group Learner');
+
+        $this->get(route('admin.reports.id-cards', ['contest_type' => 'group', 'role' => 'proctor']))
+            ->assertOk()
+            ->assertViewHas('cards', function (array $cards) use ($contests): bool {
+                $this->assertCount(1, $cards);
+                $this->assertStringContainsString($contests['group']->category->name, $cards[0]['detail']);
+
+                return true;
+            });
     }
 
     public function test_official_pdf_download_is_available(): void

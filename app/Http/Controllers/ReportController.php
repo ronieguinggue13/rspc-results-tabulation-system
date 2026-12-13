@@ -9,6 +9,7 @@ use App\Exports\OfficialResultsExport;
 use App\Exports\OverallStandingsExport;
 use App\Models\AuditLog;
 use App\Models\Contest;
+use App\Models\ContestCategory;
 use App\Models\Contestant;
 use App\Models\Division;
 use App\Models\Judge;
@@ -382,10 +383,12 @@ class ReportController extends Controller
         $filters = $request->validate([
             'division_id' => ['nullable', 'integer', Rule::exists('divisions', 'id')],
             'contest_id' => ['nullable', 'integer', Rule::exists('contests', 'id')],
+            'contest_type' => ['nullable', Rule::in(array_keys(ContestCategory::majorContestGroups()))],
             'role' => ['nullable', Rule::in(array_keys($roleLabels))],
         ]);
         $divisionId = isset($filters['division_id']) ? (int) $filters['division_id'] : null;
         $contestId = isset($filters['contest_id']) ? (int) $filters['contest_id'] : null;
+        $contestType = $filters['contest_type'] ?? null;
         $selectedRole = $filters['role'] ?? null;
         $cards = [];
 
@@ -400,6 +403,9 @@ class ReportController extends Controller
             }
             if ($contestId !== null) {
                 $contestantsQuery->where('contest_id', $contestId);
+            }
+            if ($contestType !== null) {
+                $contestantsQuery->whereHas('contest.category', fn ($query) => $query->where('type', $contestType));
             }
 
             $contestants = $contestantsQuery->get();
@@ -472,6 +478,9 @@ class ReportController extends Controller
                     if ($contestId !== null && $contest->id !== $contestId) {
                         continue;
                     }
+                    if ($contestType !== null && $contest->category->type !== $contestType) {
+                        continue;
+                    }
 
                     $phase = $contest->pivot->phase;
                     $eventLabel = $contest->category->name.' · '.$contest->level.' · '.$contest->language
@@ -499,7 +508,7 @@ class ReportController extends Controller
         }
 
         $staffRoles = ['super_admin', 'RTWG_admin', 'tabulator', 'validator', 'registrar', 'delegation_official'];
-        $canIncludeGeneralStaff = $divisionId === null && $contestId === null
+        $canIncludeGeneralStaff = $divisionId === null && $contestId === null && $contestType === null
             && ($selectedRole === null || in_array($selectedRole, $staffRoles, true));
 
         if ($canIncludeGeneralStaff) {
@@ -532,7 +541,7 @@ class ReportController extends Controller
             }
         }
 
-        if (in_array($selectedRole, [null, 'proctor'], true) && $divisionId === null && $contestId === null) {
+        if (in_array($selectedRole, [null, 'proctor'], true) && $divisionId === null && $contestId === null && $contestType === null) {
             $proctors = User::query()
                 ->with('roles')
                 ->whereHas('roles', fn ($query) => $query->where('name', 'proctor'))

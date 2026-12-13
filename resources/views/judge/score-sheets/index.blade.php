@@ -11,14 +11,16 @@
                 </div>
             @endif
 
-            <div class="overflow-hidden rounded-lg bg-white shadow-sm">
+            <div class="overflow-hidden rounded-lg bg-white shadow-sm" x-data="{ contestType: '' }">
+                <div class="border-b border-gray-200 px-6 py-4"><x-contest-type-filter x-model="contestType" /></div>
                 <div class="divide-y divide-gray-200">
                     @forelse ($assignments as $assignment)
                         @php
                             $contest = $assignment['contest'];
                             $phase = $assignment['phase'];
                         @endphp
-                        <article class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                        <article data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
+                                 class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                                 <h3 class="font-medium text-gray-900">{{ $contest->category->name }}</h3>
                                 <p class="text-sm text-gray-600">

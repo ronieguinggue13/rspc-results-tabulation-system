@@ -52,12 +52,13 @@
                         @endforeach
                     </select>
                 </label>
+                <x-contest-type-filter id="id-card-contest-type" :selected="$filters['contest_type'] ?? ''" />
                 <label>
                     Event
-                    <select name="contest_id">
+                    <select name="contest_id" id="id-card-contest">
                         <option value="">All events</option>
                         @foreach ($contests as $event)
-                            <option value="{{ $event->id }}" @selected(($filters['contest_id'] ?? '') == $event->id)>
+                            <option value="{{ $event->id }}" data-contest-type="{{ $event->category->type }}" @selected(($filters['contest_id'] ?? '') == $event->id)>
                                 {{ $event->category->name }} · {{ $event->level }} · {{ $event->language }}
                             </option>
                         @endforeach
@@ -109,6 +110,21 @@
     </main>
 </body>
 <script>
+    const contestType = document.getElementById('id-card-contest-type');
+    const contestSelect = document.getElementById('id-card-contest');
+    if (contestType && contestSelect) {
+        const filterContests = () => {
+            for (const option of contestSelect.options) {
+                const hidden = option.value !== '' && contestType.value !== '' && option.dataset.contestType !== contestType.value;
+                option.hidden = hidden;
+                option.disabled = hidden;
+                if (hidden && option.selected) contestSelect.value = '';
+            }
+        };
+        contestType.addEventListener('change', filterContests);
+        filterContests();
+    }
+
     function printIdCards() {
         Promise.resolve(window.qrCardsReady).then(() => window.print());
     }

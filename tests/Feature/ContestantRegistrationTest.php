@@ -17,6 +17,39 @@ class ContestantRegistrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_contest_type_filter_combines_with_search_and_paginates_filtered_contests(): void
+    {
+        $admin = $this->admin();
+        $individual = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'Broadcast Individual']);
+        for ($index = 1; $index <= 21; $index++) {
+            $group = ContestCategory::factory()->create(['type' => 'group', 'name' => 'Broadcast Group '.$index]);
+            Contest::factory()->for($group, 'category')->create(['level' => 'Elementary']);
+        }
+        Contest::factory()->for($individual, 'category')->create(['level' => 'Elementary']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.index', ['contest_type' => 'group', 'search' => 'Broadcast', 'sort' => 'level']))
+            ->assertOk()
+            ->assertViewHas('contests', function ($contests): bool {
+                $this->assertSame(21, $contests->total());
+                $this->assertSame(20, $contests->count());
+                $this->assertTrue($contests->every(fn ($contest) => $contest->category->type === 'group'));
+                $this->assertStringContainsString('contest_type=group', $contests->url(2));
+
+                return true;
+            })
+            ->assertSee('Group Contests');
+
+        $this->get(route('admin.tabulation.index', ['contest_type' => 'individual']))
+            ->assertOk()
+            ->assertViewHas('contests', fn ($contests): bool => $contests->total() === 1
+                && $contests->first()->category->type === 'individual');
+
+        $this->from(route('admin.registrations.index'))
+            ->get(route('admin.registrations.index', ['contest_type' => 'invalid']))
+            ->assertSessionHasErrors('contest_type');
+    }
+
     public function test_admin_registration_creates_blind_codes_for_each_individual_phase(): void
     {
         $contest = $this->createContest('individual');

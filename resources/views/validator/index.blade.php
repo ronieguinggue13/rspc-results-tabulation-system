@@ -18,12 +18,13 @@
                 </div>
             @endif
 
-            <section class="overflow-hidden rounded-lg bg-white shadow-sm">
+            <section class="overflow-hidden rounded-lg bg-white shadow-sm" x-data="{ contestType: '' }">
                 <div class="border-b border-gray-200 px-6 py-4">
                     <h3 class="text-lg font-semibold text-gray-900">Confirm Results and Lock</h3>
                     <p class="mt-1 text-sm text-gray-600">
                         Confirmation recomputes the contest and adds individual/group results to the overall standings before locking.
                     </p>
+                    <x-contest-type-filter x-model="contestType" />
                 </div>
                 <div class="divide-y divide-gray-200">
                     @forelse ($contests as $contest)
@@ -31,7 +32,8 @@
                             $allPhasesVerified = $contest->category->type !== 'individual'
                                 || collect([1, 2, 3])->every(fn ($phase) => $contest->isPhaseVerified($phase));
                         @endphp
-                        <article class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                        <article data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
+                                 class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                                 <p class="font-medium text-gray-900">
                                     {{ $contest->category->name }}

@@ -4,7 +4,7 @@
     </x-slot>
 
     <div class="py-8">
-        <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+        <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8" x-data="{ contestType: '' }">
             @if (session('status'))
                 <div class="rounded-md bg-green-50 p-4 text-sm text-green-800" role="status">
                     {{ session('status') }}
@@ -21,8 +21,12 @@
                 </div>
             @endif
 
+            <div class="rounded-lg bg-white p-4 shadow-sm">
+                <x-contest-type-filter x-model="contestType" />
+            </div>
             @foreach ($categories as $category)
                 <form method="POST" action="{{ route('admin.criteria.update', $category) }}"
+                      data-contest-type="{{ $category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
                       class="rounded-lg bg-white p-6 shadow-sm">
                     @csrf
                     <div class="mb-4">

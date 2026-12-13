@@ -5,8 +5,9 @@
 
     <div class="py-8">
         <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
-            <section class="rounded-lg bg-white p-6 shadow-sm">
+            <section class="rounded-lg bg-white p-6 shadow-sm" x-data="{ contestType: '' }">
                 <h3 class="font-semibold text-gray-900">Official contest results</h3>
+                <div class="mt-4"><x-contest-type-filter x-model="contestType" /></div>
                 <a href="{{ route('admin.reports.id-cards') }}"
                    class="mt-4 inline-flex rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
                     Open ID Card Printing
@@ -17,7 +18,8 @@
                 </a>
                 <div class="mt-4 divide-y divide-gray-200">
                     @foreach ($contests as $contest)
-                        <article class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                        <article data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
+                                 class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                                 <p class="font-medium text-gray-900">{{ $contest->category->name }}</p>
                                 <p class="text-sm text-gray-600">{{ $contest->level }} / {{ $contest->language }}</p>

@@ -34,6 +34,9 @@ class PublicResultsTest extends TestCase
         $this->get(route('public.results.index'))
             ->assertOk()
             ->assertSee('Published Results')
+            ->assertSee('School Paper Contests')
+            ->assertSee('Individual Contests')
+            ->assertSee('Group Contests')
             ->assertSee('News Writing')
             ->assertDontSee('Secondary');
 

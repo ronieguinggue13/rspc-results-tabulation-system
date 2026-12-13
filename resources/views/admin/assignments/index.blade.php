@@ -4,7 +4,7 @@
     </x-slot>
 
     <div class="py-8">
-        <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+        <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8" x-data="{ contestType: '' }">
             @if (session('status'))
                 <div class="rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</div>
             @endif
@@ -18,6 +18,9 @@
                 </div>
             @endif
 
+            <div class="rounded-lg bg-white p-4 shadow-sm">
+                <x-contest-type-filter x-model="contestType" />
+            </div>
             @foreach ($contests as $contest)
                 @php
                     $assignedJudgeIds = $contest->judges->mapWithKeys(
@@ -26,6 +29,7 @@
                     $assignedRegistrarIds = $contest->registrars->pluck('id')->all();
                 @endphp
                 <form method="POST" action="{{ route('admin.assignments.update', $contest) }}"
+                      data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
                       class="rounded-lg bg-white p-6 shadow-sm">
                     @csrf
                     <div class="mb-4">

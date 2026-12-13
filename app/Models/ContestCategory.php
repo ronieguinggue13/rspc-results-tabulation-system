@@ -10,6 +10,15 @@ class ContestCategory extends Model
 {
     use HasFactory;
 
+    public static function majorContestGroups(): array
+    {
+        return [
+            'school_paper' => 'School Paper Contests',
+            'individual' => 'Individual Contests',
+            'group' => 'Group Contests',
+        ];
+    }
+
     protected $fillable = [
         'name',
         'type',
