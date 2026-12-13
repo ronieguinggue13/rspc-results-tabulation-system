@@ -780,6 +780,92 @@ class ContestantRegistrationTest extends TestCase
         $this->assertDatabaseMissing('print_logs', ['contest_id' => $group->id]);
     }
 
+    public function test_bulk_group_blind_codes_include_assigned_events_in_division_order(): void
+    {
+        $url = route('admin.registrations.print-group-blind-codes');
+        $this->get($url)->assertRedirect(route('login'));
+
+        $registrar = User::factory()->create();
+        $registrar->assignRole(Role::findOrCreate('registrar', 'web'));
+        $radio = $this->createContest('group', 'Radio Script Writing & Broadcasting');
+        $tv = $this->createContest('group', 'TV Script Writing & Broadcasting');
+        $unassigned = $this->createContest('group', 'Online Publishing');
+        $individual = $this->createContest('individual', 'Individual Contest');
+        $radio->registrars()->attach($registrar);
+        $tv->registrars()->attach($registrar);
+        $alpha = Division::factory()->create(['name' => 'Alpha Division']);
+        $zeta = Division::factory()->create(['name' => 'Zeta Division']);
+
+        foreach ([
+            [$radio, $zeta, 'RADIO-ZETA', 1],
+            [$radio, $alpha, 'RADIO-ALPHA', 2],
+            [$tv, $alpha, 'TV-CODE', 3],
+            [$unassigned, $alpha, 'UNASSIGNED-CODE', 4],
+            [$individual, $alpha, 'INDIVIDUAL-CODE', 5],
+        ] as [$contest, $division, $code, $suffix]) {
+            $entry = Contestant::factory()->for($contest)->for($division)->create([
+                'full_name' => 'PRIVATE ENTRY '.$suffix,
+            ]);
+            PhaseCode::factory()->create([
+                'contest_id' => $contest->id,
+                'contestant_id' => $entry->id,
+                'phase' => 1,
+                'suffix' => $suffix,
+                'code' => $code,
+            ]);
+        }
+
+        $noEntry = Contestant::factory()->for($radio)->for($alpha)->create(['full_name' => 'NO ENTRY']);
+        PhaseCode::factory()->create([
+            'contest_id' => $radio->id,
+            'contestant_id' => $noEntry->id,
+            'phase' => 1,
+            'suffix' => 6,
+            'code' => 'NO-ENTRY-CODE',
+        ]);
+
+        $this->actingAs($registrar)
+            ->get(route('admin.registrations.index'))
+            ->assertOk()
+            ->assertSee($url)
+            ->assertSee('Print all group blind codes');
+
+        $this->get($url)
+            ->assertOk()
+            ->assertSee('Group Contest Phase 1 Blind Codes')
+            ->assertSee('border: 1px dashed #555', false)
+            ->assertSeeInOrder(['RADIO-ALPHA', 'RADIO-ZETA', 'TV-CODE'])
+            ->assertDontSee('UNASSIGNED-CODE')
+            ->assertDontSee('INDIVIDUAL-CODE')
+            ->assertDontSee('NO-ENTRY-CODE')
+            ->assertDontSee('PRIVATE ENTRY')
+            ->assertDontSee('Alpha Division')
+            ->assertViewHas('sheets', fn (array $sheets): bool => count($sheets) === 2);
+
+        $this->assertDatabaseHas('print_logs', ['contest_id' => $radio->id, 'user_id' => $registrar->id]);
+        $this->assertDatabaseHas('print_logs', ['contest_id' => $tv->id, 'user_id' => $registrar->id]);
+        $this->assertDatabaseMissing('print_logs', ['contest_id' => $unassigned->id, 'user_id' => $registrar->id]);
+
+        $this->actingAs($this->admin())
+            ->get($url)
+            ->assertOk()
+            ->assertSee('UNASSIGNED-CODE')
+            ->assertDontSee('INDIVIDUAL-CODE');
+    }
+
+    public function test_bulk_group_blind_codes_reports_when_no_assigned_contests_are_available(): void
+    {
+        $registrar = User::factory()->create();
+        $registrar->assignRole(Role::findOrCreate('registrar', 'web'));
+        $this->createContest('group', 'Unassigned Event');
+
+        $this->actingAs($registrar)
+            ->get(route('admin.registrations.print-group-blind-codes'))
+            ->assertOk()
+            ->assertSee('No eligible group contests are available')
+            ->assertDontSee('onclick="window.print()"', false);
+    }
+
     public function test_bulk_print_limits_registrars_to_assigned_contests_and_validates_phase(): void
     {
         $this->get(route('admin.registrations.print-batch', ['contest_type' => 'group', 'phase' => 1]))

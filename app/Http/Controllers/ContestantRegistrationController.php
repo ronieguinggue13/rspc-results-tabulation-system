@@ -272,12 +272,22 @@ class ContestantRegistrationController extends Controller
         $validated = $request->validate([
             'phase' => ['required', 'integer', Rule::in([1, 2, 3])],
         ]);
-        $phase = (int) $validated['phase'];
+
+        return $this->printBlindCodesBatch($request, 'individual', (int) $validated['phase']);
+    }
+
+    public function printGroupBlindCodes(Request $request): View
+    {
+        return $this->printBlindCodesBatch($request, 'group', 1);
+    }
+
+    private function printBlindCodesBatch(Request $request, string $contestType, int $phase): View
+    {
         $user = $request->user();
 
         $query = Contest::query()
             ->with(['category', 'phaseVerifications'])
-            ->whereHas('category', fn ($category) => $category->where('type', 'individual'));
+            ->whereHas('category', fn ($category) => $category->where('type', $contestType));
 
         if ($user->hasRole('registrar') && ! $user->hasAnyRole(['super_admin', 'RTWG_admin'])) {
             $query->whereHas('registrars', fn ($registrar) => $registrar->where('users.id', $user->id));
@@ -290,7 +300,8 @@ class ContestantRegistrationController extends Controller
             ->orderBy('language')
             ->orderBy('id')
             ->get();
-        $skipped = $contests->filter(fn (Contest $contest): bool => ! $contest->canPrintPhaseCodes($phase));
+        $skipped = $contests->filter(fn (Contest $contest): bool => $contestType === 'individual'
+            && ! $contest->canPrintPhaseCodes($phase));
         $eligible = $contests->diff($skipped);
         $generatedAt = now();
 
@@ -321,7 +332,7 @@ class ContestantRegistrationController extends Controller
             return $sheets;
         });
 
-        return view('admin.registrations.print-blind-codes', compact('sheets', 'phase', 'skipped'));
+        return view('admin.registrations.print-blind-codes', compact('sheets', 'phase', 'skipped', 'contestType'));
     }
 
     public function exportGroupRoster(Contest $contest): BinaryFileResponse

@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Individual Contest Phase {{ $phase }} Blind Codes</title>
+    <title>{{ ucfirst($contestType) }} Contest Phase {{ $phase }} Blind Codes</title>
     <style>
         body { font-family: "Bookman Old Style", "URW Bookman", serif; margin: 24px; color: #111; }
         h1, h2, p { margin: 0; text-align: center; }
@@ -26,7 +26,7 @@
     @if (count($sheets) > 0)
         <button type="button" class="print-button" onclick="window.print()">Print all blind codes</button>
     @else
-        <div class="notice"><p>No eligible individual contests are available for this phase.</p></div>
+        <div class="notice"><p>No eligible {{ $contestType }} contests are available for this phase.</p></div>
     @endif
     @if ($skipped->isNotEmpty())
         <div class="notice">

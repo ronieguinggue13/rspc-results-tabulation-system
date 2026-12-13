@@ -87,6 +87,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
             ->name('registrations.print-batch');
         Route::get('/registrations/print-individual-blind-codes', [ContestantRegistrationController::class, 'printIndividualBlindCodes'])
             ->name('registrations.print-individual-blind-codes');
+        Route::get('/registrations/print-group-blind-codes', [ContestantRegistrationController::class, 'printGroupBlindCodes'])
+            ->name('registrations.print-group-blind-codes');
         Route::post('/registrations/import', [ContestantRegistrationController::class, 'import'])
             ->name('registrations.import');
         Route::delete('/registrations/bulk-clear', [ContestantRegistrationController::class, 'clearSelected'])

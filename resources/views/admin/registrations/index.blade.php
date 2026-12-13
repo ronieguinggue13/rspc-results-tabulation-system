@@ -138,6 +138,12 @@
                 <div class="border-b border-gray-200 px-6 py-4">
                     <h3 class="text-lg font-semibold text-gray-900">Print group registration list by event</h3>
                     <p class="mt-1 text-sm text-gray-600">Print the complete registration list for one group event. Each contest starts on a separate printable page.</p>
+                    <form method="GET" action="{{ route('admin.registrations.print-group-blind-codes') }}" target="_blank" class="mt-4">
+                        <button type="submit"
+                                class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
+                            Print all group blind codes
+                        </button>
+                    </form>
                     <div class="mt-4 flex flex-wrap gap-3">
                         @foreach ([
                             'TV Script Writing & Broadcasting' => 'TVSB',
