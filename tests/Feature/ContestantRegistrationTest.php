@@ -40,7 +40,9 @@ class ContestantRegistrationTest extends TestCase
 
                 return true;
             })
-            ->assertSee('Group Contests');
+            ->assertSee('Group Contests')
+            ->assertSee('href="#bulk-registration-print"', false)
+            ->assertSee('Generate printable lists');
 
         $this->get(route('admin.tabulation.index', ['contest_type' => 'individual']))
             ->assertOk()

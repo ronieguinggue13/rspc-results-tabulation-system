@@ -1,6 +1,11 @@
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight">Contest registrations</h2>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="font-semibold text-xl text-gray-800 leading-tight">Contest registrations</h2>
+            <a href="#bulk-registration-print" class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
+                Bulk registration printable list
+            </a>
+        </div>
     </x-slot>
 
     <div class="py-8">
@@ -78,8 +83,8 @@
                     </form>
                 </div>
 
-                <div class="border-b border-gray-200 px-6 py-4">
-                    <h3 class="text-lg font-semibold text-gray-900">Print registration lists by category and phase</h3>
+                <div id="bulk-registration-print" tabindex="-1" class="border-b border-gray-200 px-6 py-4">
+                    <h3 class="text-lg font-semibold text-gray-900">Bulk print registration lists by category and phase</h3>
                     <p class="mt-1 text-sm text-gray-600">Print every contest in a category, with each contest starting on a new page. Group and school paper contests use Phase 1. Later individual phases require verification of the preceding phase; unavailable contests will be listed and skipped. Registrars can print their assigned contests.</p>
                     <form method="GET" action="{{ route('admin.registrations.print-batch') }}" target="_blank"
                           x-data="{ contestType: $el.dataset.initialType, phase: '1' }" data-initial-type="{{ $contestType ?: 'school_paper' }}"
@@ -103,7 +108,7 @@
                             </select>
                         </label>
                         <button type="submit" class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
-                            Print registration lists
+                            Generate printable lists
                         </button>
                     </form>
                 </div>
