@@ -142,6 +142,74 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertDontSee('onclick="window.print()"', false);
     }
 
+    public function test_group_blind_code_printouts_are_sorted_by_division_without_identifying_entries(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Broadcast Contest']),
+            'category'
+        )->create();
+        $alpha = Division::factory()->create(['name' => 'Alpha Division']);
+        $zeta = Division::factory()->create(['name' => 'Zeta Division']);
+
+        foreach ([[$zeta, 1], [$alpha, 2]] as [$division, $suffix]) {
+            $entry = Contestant::factory()->for($contest)->for($division)->create([
+                'full_name' => 'PRIVATE TEAM '.$suffix,
+                'school' => 'PRIVATE SCHOOL',
+            ]);
+            PhaseCode::factory()->create([
+                'contest_id' => $contest->id,
+                'contestant_id' => $entry->id,
+                'phase' => 1,
+                'suffix' => $suffix,
+                'code' => sprintf('P1-GROUP-%04d', $suffix),
+            ]);
+        }
+
+        $noEntry = Contestant::factory()->for($contest)->for($alpha)->create(['full_name' => 'NO ENTRY']);
+        PhaseCode::factory()->create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $noEntry->id,
+            'phase' => 1,
+            'suffix' => 3,
+            'code' => 'P1-NO-ENTRY',
+        ]);
+
+        $this->actingAs($validator)->get(route('validator.index'))
+            ->assertOk()
+            ->assertSee(route('validator.blind-codes'))
+            ->assertSee('Print blind codes');
+
+        foreach (['validator.blind-codes', 'validator.blind-code-stickers'] as $route) {
+            $this->get(route($route, ['contest_id' => $contest->id, 'phase' => 1]))
+                ->assertOk()
+                ->assertSeeInOrder(['P1-GROUP-0002', 'P1-GROUP-0001'])
+                ->assertDontSee('P1-NO-ENTRY')
+                ->assertDontSee('Alpha Division')
+                ->assertDontSee('Zeta Division')
+                ->assertDontSee('PRIVATE TEAM')
+                ->assertDontSee('PRIVATE SCHOOL');
+            $this->get(route($route, ['contest_id' => $contest->id, 'phase' => 2]))
+                ->assertNotFound();
+        }
+
+        $this->get(route('validator.blind-code-stickers', ['contest_id' => $contest->id, 'phase' => 1]))
+            ->assertViewHas('sheets', fn ($sheets): bool => $sheets->flatten()->all() === [
+                'P1-GROUP-0002', 'P1-GROUP-0002', 'P1-GROUP-0001', 'P1-GROUP-0001',
+            ]);
+        $this->get(route('validator.phase-two-codes', $contest))->assertNotFound();
+
+        $paper = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'school_paper']),
+            'category'
+        )->create();
+        $this->get(route('validator.blind-codes', ['contest_id' => $paper->id, 'phase' => 1]))
+            ->assertOk()
+            ->assertSee('No blind codes are available');
+    }
+
     public function test_registrar_can_register_but_cannot_open_validator(): void
     {
         Role::findOrCreate('registrar', 'web');

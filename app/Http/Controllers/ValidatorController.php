@@ -9,6 +9,7 @@ use App\Models\FinalResult;
 use App\Services\ContestStatusService;
 use App\Services\Tabulation\ContestTabulationService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -159,42 +160,41 @@ class ValidatorController extends Controller
         ]);
         $contest = Contest::query()->with('category')->findOrFail($validated['contest_id']);
         $phase = (int) $validated['phase'];
+        $codes = $this->blindCodesFor($contest, $phase);
+
+        return view('validator.blind-code-stickers', [
+            'contest' => $contest,
+            'phase' => $phase,
+            'sheets' => $codes->pluck('code')->flatMap(fn (string $code): array => [$code, $code])->chunk(30),
+        ]);
+    }
+
+    private function blindCodesView(Contest $contest, int $phase): View
+    {
+        return view('validator.blind-codes', [
+            'contest' => $contest,
+            'phase' => $phase,
+            'codes' => $this->blindCodesFor($contest, $phase),
+        ]);
+    }
+
+    private function blindCodesFor(Contest $contest, int $phase): Collection
+    {
         $allowed = $contest->category->type === 'individual'
             ? $contest->canPrintPhaseCodes($phase)
             : in_array($contest->category->type, ['group', 'school_paper'], true) && $phase === 1;
 
         abort_unless($allowed, 404, 'Blind codes are not available for this contest phase.');
 
-        $codes = $contest->phaseCodes()
-            ->where('phase', $phase)
-            ->whereHas('contestant', fn ($query) => $query->where('full_name', '!=', 'NO ENTRY'))
-            ->orderBy('suffix')
-            ->pluck('code');
-
-        return view('validator.blind-code-stickers', [
-            'contest' => $contest,
-            'phase' => $phase,
-            'sheets' => $codes->flatMap(fn (string $code): array => [$code, $code])->chunk(30),
-        ]);
-    }
-
-    private function blindCodesView(Contest $contest, int $phase): View
-    {
-        abort_unless(
-            $contest->canPrintPhaseCodes($phase),
-            404,
-            'Blind codes are available only for an open individual contest phase.'
-        );
-
-        $codes = $contest->phaseCodes()
-            ->where('phase', $phase)
-            ->orderBy('suffix')
-            ->get();
-
-        return view('validator.blind-codes', [
-            'contest' => $contest,
-            'phase' => $phase,
-            'codes' => $codes,
-        ]);
+        return $contest->phaseCodes()
+            ->join('contestants', 'contestants.id', '=', 'phase_codes.contestant_id')
+            ->join('divisions', 'divisions.id', '=', 'contestants.division_id')
+            ->where('phase_codes.phase', $phase)
+            ->where('contestants.full_name', '!=', 'NO ENTRY')
+            ->orderBy('divisions.name')
+            ->orderBy('divisions.code')
+            ->orderBy('phase_codes.suffix')
+            ->orderBy('phase_codes.id')
+            ->get(['phase_codes.*']);
     }
 }

@@ -12,6 +12,7 @@
         table { width: 100%; border-collapse: collapse; margin-top: 24px; }
         th, td { border: 1px solid #777; padding: 10px; text-align: center; }
         th { background: #eee; }
+        td strong { font-size: 20pt; }
         .print-button { margin: 16px auto; display: block; }
         @media print { .print-button { display: none; } }
     </style>

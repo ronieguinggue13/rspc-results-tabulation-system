@@ -11,7 +11,9 @@
         .toolbar p { margin: 8px 0; }
         .toolbar button { padding: 8px 16px; }
         .sheet { display: grid; grid-template-columns: repeat(3, 64mm); grid-template-rows: repeat(10, 27mm); width: 192mm; height: 270mm; margin: 12px auto; background: #fff; }
-        .sticker { display: flex; align-items: center; justify-content: center; border: 0.2mm dashed #aaa; padding: 2mm; text-align: center; font-size: 15pt; font-weight: bold; overflow-wrap: anywhere; }
+        .sticker { display: flex; align-items: center; justify-content: center; border: 0.2mm dashed #aaa; padding: 2mm; text-align: center; font-size: 21pt; font-weight: bold; line-height: 1.05; overflow-wrap: anywhere; }
+        .sticker .long-code { font-size: 17pt; }
+        .sticker .extra-long-code { font-size: 12pt; }
         @media print {
             @page { size: A4 portrait; margin: 13.5mm 9mm; }
             body { background: #fff; }
@@ -36,7 +38,7 @@
         @foreach ($sheets as $sheet)
             <section class="sheet" aria-label="Sticker sheet {{ $loop->iteration }}">
                 @foreach ($sheet as $code)
-                    <div class="sticker">{{ $code }}</div>
+                    <div class="sticker"><span @class(['long-code' => strlen($code) > 18 && strlen($code) <= 30, 'extra-long-code' => strlen($code) > 30])>{{ $code }}</span></div>
                 @endforeach
             </section>
         @endforeach
