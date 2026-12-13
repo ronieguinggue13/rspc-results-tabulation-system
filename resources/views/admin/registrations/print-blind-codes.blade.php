@@ -10,10 +10,6 @@
         h1 { font-size: 20px; text-transform: uppercase; }
         h2 { margin-top: 6px; font-size: 14px; text-transform: uppercase; }
         p { margin-top: 5px; font-size: 12px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 24px; }
-        th, td { border: 1px solid #777; padding: 10px; text-align: center; }
-        th { background: #eee; }
-        td strong { font-size: 20pt; }
         .print-button { margin: 16px auto; display: block; padding: 8px 18px; }
         .notice { max-width: 800px; margin: 16px auto; padding: 12px; border: 1px solid #a16207; background: #fef9c3; }
         .blind-code-sheet + .blind-code-sheet { break-before: page; page-break-before: always; margin-top: 48px; }
@@ -24,6 +20,7 @@
             .blind-code-sheet + .blind-code-sheet { margin-top: 0; }
         }
     </style>
+    @include('validator.partials.blind-code-card-styles')
 </head>
 <body>
     @if (count($sheets) > 0)
@@ -48,26 +45,7 @@
             <h1>Regional Schools Press Conference</h1>
             <h2>{{ $contest->category->name }}</h2>
             <p>{{ $contest->level }} · {{ $contest->language }} · Phase {{ $phase }} Blind Codes</p>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Sequence</th>
-                        <th>Blind Code</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($codes as $index => $code)
-                        <tr>
-                            <td>{{ $index + 1 }}</td>
-                            <td><strong>{{ $code->code }}</strong></td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="2">No blind codes are available for this contest and phase.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
+            @include('validator.partials.blind-code-cards', ['codes' => $codes])
         </article>
     @endforeach
 </body>

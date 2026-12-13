@@ -195,6 +195,11 @@ class RoleAndValidatorDashboardTest extends TestCase
                 ->assertNotFound();
         }
 
+        $this->get(route('validator.blind-codes', ['contest_id' => $contest->id, 'phase' => 1]))
+            ->assertOk()
+            ->assertSee('class="blind-code-cards"', false)
+            ->assertSee('border: 1px dashed #555', false);
+
         $this->get(route('validator.blind-code-stickers', ['contest_id' => $contest->id, 'phase' => 1]))
             ->assertViewHas('sheets', fn ($sheets): bool => $sheets->flatten()->all() === [
                 'P1-GROUP-0002', 'P1-GROUP-0002', 'P1-GROUP-0001', 'P1-GROUP-0001',

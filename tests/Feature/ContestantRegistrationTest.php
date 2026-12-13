@@ -587,6 +587,63 @@ class ContestantRegistrationTest extends TestCase
         $this->assertDatabaseMissing('print_logs', ['contest_id' => $contest->id]);
     }
 
+    public function test_registration_blind_code_printouts_have_cuttable_cards_ordered_by_division(): void
+    {
+        $contest = $this->createContest('individual', 'Cut-out Contest');
+        $alpha = Division::factory()->create(['name' => 'Alpha Division']);
+        $zeta = Division::factory()->create(['name' => 'Zeta Division']);
+
+        foreach ([[$zeta, 1], [$zeta, 2], [$alpha, 3], [$alpha, 4]] as [$division, $suffix]) {
+            $entry = Contestant::factory()->for($contest)->for($division)->create([
+                'full_name' => 'PRIVATE LEARNER '.$suffix,
+            ]);
+            PhaseCode::factory()->create([
+                'contest_id' => $contest->id,
+                'contestant_id' => $entry->id,
+                'phase' => 1,
+                'suffix' => $suffix,
+                'code' => 'CUT-CODE-'.$suffix,
+            ]);
+        }
+
+        $noEntry = Contestant::factory()->for($contest)->for($alpha)->create(['full_name' => 'NO ENTRY']);
+        PhaseCode::factory()->create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $noEntry->id,
+            'phase' => 1,
+            'suffix' => 5,
+            'code' => 'EXCLUDED-CODE',
+        ]);
+
+        $this->actingAs($this->admin());
+        foreach ([
+            route('admin.registrations.print-phase-codes', ['contest' => $contest, 'phase' => 1]),
+            route('admin.registrations.print-individual-blind-codes', ['phase' => 1]),
+        ] as $url) {
+            $response = $this->get($url)
+                ->assertOk()
+                ->assertSee('border: 1px dashed #555', false)
+                ->assertDontSee('PRIVATE LEARNER')
+                ->assertDontSee('Alpha Division')
+                ->assertDontSee('Zeta Division')
+                ->assertDontSee('EXCLUDED-CODE');
+
+            $document = new \DOMDocument;
+            $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
+            $xpath = new \DOMXPath($document);
+            $rows = $xpath->query('//table[@class="blind-code-cards"]/tbody/tr');
+            $cards = $xpath->query('//table[@class="blind-code-cards"]/tbody/tr/td[strong]');
+
+            $this->assertCount(2, $rows);
+            $this->assertCount(4, $cards);
+            $this->assertCount(3, $xpath->query('td', $rows->item(1)));
+            foreach (['CUT-CODE-3', 'CUT-CODE-4', 'CUT-CODE-1', 'CUT-CODE-2'] as $index => $code) {
+                $this->assertSame($code, $xpath->evaluate('string(strong)', $cards->item($index)));
+                $this->assertSame((string) ($index + 1), $xpath->evaluate('string(span)', $cards->item($index)));
+            }
+        }
+    }
+
     public function test_registry_shows_group_event_registration_buttons_and_filters_by_event(): void
     {
         $admin = $this->admin();
