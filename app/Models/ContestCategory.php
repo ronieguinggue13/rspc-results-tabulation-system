@@ -26,15 +26,6 @@ class ContestCategory extends Model
         ];
     }
 
-    public static function majorContestGroups(): array
-    {
-        return [
-            'school_paper' => '1) School Paper',
-            'individual' => '2) Individual Events',
-            'group' => '3) Group Events',
-        ];
-    }
-
     public function contests(): HasMany
     {
         return $this->hasMany(Contest::class, 'category_id');

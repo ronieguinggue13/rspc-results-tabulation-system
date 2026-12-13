@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Contest;
-use App\Models\ContestCategory;
 use App\Models\ContestPhaseVerification;
 use App\Models\FinalResult;
 use App\Services\ContestStatusService;
@@ -13,35 +12,24 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ValidatorController extends Controller
 {
-    public function index(Request $request): View
+    public function index(): View
     {
-        $validated = $request->validate([
-            'group' => ['sometimes', 'nullable', Rule::in(['all', ...array_keys(ContestCategory::majorContestGroups())])],
-        ]);
-        $groupFilter = $validated['group'] ?? 'all';
-        $query = Contest::query()
+        $contests = Contest::query()
             ->with(['category', 'phaseVerifications'])
             ->withCount('contestants')
             ->orderBy('status')
-            ->orderBy('category_id');
-
-        if ($groupFilter !== 'all') {
-            $query->whereHas('category', fn ($category) => $category->where('type', $groupFilter));
-        }
-
-        $contests = $query->get();
+            ->orderBy('category_id')
+            ->get();
 
         $individualContests = $contests->where('category.type', 'individual');
 
         return view('validator.index', [
             'contests' => $contests,
             'individualContests' => $individualContests,
-            'groupFilter' => $groupFilter,
         ]);
     }
 

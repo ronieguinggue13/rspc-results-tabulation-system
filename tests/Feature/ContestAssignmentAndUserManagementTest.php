@@ -45,15 +45,11 @@ class ContestAssignmentAndUserManagementTest extends TestCase
                 ], [
                     'judge_id' => $judge->id,
                     'phase' => 2,
-                ], [
-                    'judge_id' => $judge->id,
-                    'phase' => 1,
                 ]],
                 'registrars' => [$registrar->id],
             ])
             ->assertSessionHas('status', 'Contest assignments updated.');
 
-        $this->assertSame(2, $contest->judges()->count());
         $this->assertDatabaseHas('contest_judge', [
             'contest_id' => $contest->id,
             'judge_id' => $judge->id,
@@ -68,47 +64,6 @@ class ContestAssignmentAndUserManagementTest extends TestCase
             'contest_id' => $contest->id,
             'user_id' => $registrar->id,
         ]);
-    }
-
-    public function test_assignment_page_groups_contests_and_uses_addable_dropdown_rows(): void
-    {
-        foreach (['super_admin', 'judge', 'registrar'] as $role) {
-            Role::findOrCreate($role, 'web');
-        }
-
-        $admin = User::factory()->create();
-        $admin->assignRole('super_admin');
-        $judgeUser = User::factory()->create();
-        $judgeUser->assignRole('judge');
-        Judge::create(['user_id' => $judgeUser->id, 'name' => 'Judge One']);
-        $registrar = User::factory()->create();
-        $registrar->assignRole('registrar');
-
-        foreach ([
-            ['School Paper Category', 'school_paper'],
-            ['Individual Category', 'individual'],
-            ['Group Category', 'group'],
-        ] as [$name, $type]) {
-            $category = ContestCategory::factory()->create(['name' => $name, 'type' => $type]);
-            Contest::factory()->for($category, 'category')->create();
-        }
-
-        $this->actingAs($admin)
-            ->get(route('admin.assignments.index'))
-            ->assertOk()
-            ->assertSeeInOrder(['1) School Paper', '2) Individual Events', '3) Group Events'])
-            ->assertSee('name="judges[0][judge_id]"', false)
-            ->assertSee('name="registrars[0]"', false)
-            ->assertSee('+ Add judge assignment')
-            ->assertSee('+ Add registrar assignment')
-            ->assertDontSee('type="checkbox"', false);
-
-        $this->actingAs($admin)
-            ->get(route('admin.assignments.index', ['group' => 'individual']))
-            ->assertOk()
-            ->assertSee('Individual Category')
-            ->assertDontSee('School Paper Category')
-            ->assertDontSee('Group Category');
     }
 
     public function test_admin_can_enter_scores_for_assigned_judge_and_phase(): void

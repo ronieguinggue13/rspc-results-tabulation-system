@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 class DashboardProgressService
 {
-    public function forUser(User $user, string $groupFilter = 'all'): array
+    public function forUser(User $user): array
     {
         $canViewAllContests = $user->hasAnyRole(['super_admin', 'RTWG_admin', 'tabulator']);
         $judgeOnly = ! $canViewAllContests && $user->hasRole('judge');
@@ -25,10 +25,6 @@ class DashboardProgressService
                 'criteria',
             ])
             ->withCount('contestants');
-
-        if ($groupFilter !== 'all') {
-            $contestQuery->whereHas('category', fn ($query) => $query->where('type', $groupFilter));
-        }
 
         if ($judgeOnly) {
             $contestQuery->whereHas('judges', fn ($query) => $query->where('judges.id', $judgeId));

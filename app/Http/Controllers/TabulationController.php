@@ -6,40 +6,27 @@ use App\Http\Requests\ChangeContestStatusRequest;
 use App\Http\Requests\UpdateTabulationTieRequest;
 use App\Jobs\RecomputeContestTabulation;
 use App\Models\Contest;
-use App\Models\ContestCategory;
 use App\Models\FinalResult;
 use App\Models\JudgeScoreSheet;
 use App\Services\ContestStatusService;
 use App\Services\Tabulation\ContestTabulationService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class TabulationController extends Controller
 {
-    public function index(Request $request): View
+    public function index(): View
     {
-        $validated = $request->validate([
-            'group' => ['sometimes', 'nullable', Rule::in(['all', ...array_keys(ContestCategory::majorContestGroups())])],
-        ]);
-        $groupFilter = $validated['group'] ?? 'all';
-        $query = Contest::query()
+        $contests = Contest::query()
             ->withCount('contestants')
             ->with(['category'])
             ->orderBy('level')
-            ->orderBy('category_id');
+            ->orderBy('category_id')
+            ->paginate(20);
 
-        if ($groupFilter !== 'all') {
-            $query->whereHas('category', fn ($category) => $category->where('type', $groupFilter));
-        }
-
-        return view('admin.tabulation.index', [
-            'contests' => $query->paginate(20)->withQueryString(),
-            'groupFilter' => $groupFilter,
-        ]);
+        return view('admin.tabulation.index', ['contests' => $contests]);
     }
 
     public function show(Contest $contest): View

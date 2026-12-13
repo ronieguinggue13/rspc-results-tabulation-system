@@ -102,19 +102,10 @@
                                 <option value="desc" @selected($direction === 'desc')>Descending</option>
                             </select>
                         </div>
-                        <div>
-                            <label for="contest-group-filter" class="block text-sm font-medium text-gray-700">Contest group</label>
-                            <select id="contest-group-filter" name="group" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
-                                <option value="all" @selected($groupFilter === 'all')>All contest groups</option>
-                                @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)
-                                    <option value="{{ $groupType }}" @selected($groupFilter === $groupType)>{{ $groupTitle }}</option>
-                                @endforeach
-                            </select>
-                        </div>
                         <button type="submit" class="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
                             Filter
                         </button>
-                        @if ($search !== '' || $groupFilter !== 'all')
+                        @if ($search !== '')
                             <a href="{{ route('admin.registrations.index') }}" class="px-2 py-2 text-sm text-gray-600 hover:text-gray-900">Clear</a>
                         @endif
                     </form>
@@ -135,50 +126,48 @@
                         </button>
                     </div>
                     <div class="divide-y divide-gray-200">
-                        @php($contestCollection = $contests->getCollection())
-                        @foreach (\App\Models\ContestCategory::majorContestGroups() as $groupType => $groupTitle)
-                            @php($groupContests = $contestCollection->filter(fn ($contest) => $contest->category->type === $groupType))
-                            @if ($groupContests->isNotEmpty())
-                                <section>
-                                    <h4 class="bg-gray-50 px-6 py-3 text-sm font-semibold text-gray-700">{{ $groupTitle }}</h4>
-                                    <div class="divide-y divide-gray-200">
-                                        @foreach ($groupContests as $contest)
-                                            <article class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                                                <div class="flex items-start gap-3">
-                                                    <input type="checkbox" name="contests[]" value="{{ $contest->id }}"
-                                                           class="contest-selection mt-1 rounded border-gray-300"
-                                                           aria-label="Select {{ $contest->category->name }} {{ $contest->level }} {{ $contest->language }}">
-                                                    <div>
-                                                        <h5 class="font-medium text-gray-900">
-                                                            {{ $contest->category->name }}
-                                                            @if ($groupType === 'school_paper')
-                                                                <span class="ml-2 rounded-full bg-violet-100 px-2 py-1 text-xs font-semibold text-violet-800">1 Phase</span>
-                                                            @elseif ($groupType === 'individual')
-                                                                <span class="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">3 Phases</span>
-                                                            @else
-                                                                <span class="ml-2 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800">1 Phase</span>
-                                                            @endif
-                                                        </h5>
-                                                        <p class="text-sm text-gray-600">
-                                                            {{ $contest->level }} / {{ $contest->language }} · {{ $contest->contestants_count }} entries
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                <div class="flex gap-4">
-                                                    <a class="text-sm font-medium text-indigo-700 hover:text-indigo-900"
-                                                       href="{{ route('admin.registrations.show', $contest) }}">View entries</a>
-                                                    <a class="text-sm font-medium text-indigo-700 hover:text-indigo-900"
-                                                       href="{{ route('admin.registrations.create', $contest) }}">Register entry</a>
-                                                </div>
-                                            </article>
-                                        @endforeach
-                                    </div>
-                                </section>
-                            @endif
-                        @endforeach
-                        @if ($contestCollection->isEmpty())
-                            <p class="px-6 py-8 text-sm text-gray-600">No contests are configured.</p>
-                        @endif
+                    @forelse ($contests as $contest)
+                        <article class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div class="flex items-start gap-3">
+                                <input type="checkbox" name="contests[]" value="{{ $contest->id }}"
+                                       class="contest-selection mt-1 rounded border-gray-300"
+                                       aria-label="Select {{ $contest->category->name }} {{ $contest->level }} {{ $contest->language }}">
+                                <div>
+                                <h4 class="font-medium text-gray-900">
+                                    {{ $contest->category->name }}
+                                    @if ($contest->category->type === 'school_paper')
+                                        <span class="ml-2 rounded-full bg-violet-100 px-2 py-1 text-xs font-semibold text-violet-800">
+                                            School Paper · 1 Phase
+                                        </span>
+                                    @elseif ($contest->category->type === 'individual')
+                                        <span class="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">
+                                            Individual · 3 Phases
+                                        </span>
+                                    @else
+                                        <span class="ml-2 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800">
+                                            Group · 1 Phase
+                                        </span>
+                                    @endif
+                                </h4>
+                                <p class="text-sm text-gray-600">
+                                    {{ $contest->level }} / {{ $contest->language }} · {{ $contest->contestants_count }} entries
+                                </p>
+                                </div>
+                            </div>
+                            <div class="flex gap-4">
+                                <a class="text-sm font-medium text-indigo-700 hover:text-indigo-900"
+                                   href="{{ route('admin.registrations.show', $contest) }}">
+                                    View entries
+                                </a>
+                                <a class="text-sm font-medium text-indigo-700 hover:text-indigo-900"
+                                   href="{{ route('admin.registrations.create', $contest) }}">
+                                    Register entry
+                                </a>
+                            </div>
+                        </article>
+                    @empty
+                        <p class="px-6 py-8 text-sm text-gray-600">No contests are configured.</p>
+                    @endforelse
                     </div>
                 </form>
 

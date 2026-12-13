@@ -5,39 +5,26 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreContestAssignmentsRequest;
 use App\Models\AuditLog;
 use App\Models\Contest;
-use App\Models\ContestCategory;
 use App\Models\Judge;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
-use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ContestAssignmentController extends Controller
 {
-    public function index(Request $request): View
+    public function index(): View
     {
-        $validated = $request->validate([
-            'group' => ['sometimes', 'nullable', Rule::in(['all', ...array_keys(ContestCategory::majorContestGroups())])],
-        ]);
-        $groupFilter = $validated['group'] ?? 'all';
-        $contestQuery = Contest::query()
-            ->with(['category', 'judges', 'registrars'])
-            ->orderBy('category_id')
-            ->orderBy('level')
-            ->orderBy('language');
-
-        if ($groupFilter !== 'all') {
-            $contestQuery->whereHas('category', fn ($query) => $query->where('type', $groupFilter));
-        }
-
         return view('admin.assignments.index', [
-            'contests' => $contestQuery->get(),
+            'contests' => Contest::query()
+                ->with(['category', 'judges', 'registrars'])
+                ->orderBy('category_id')
+                ->orderBy('level')
+                ->orderBy('language')
+                ->get(),
             'judges' => Judge::query()->with('user')->orderBy('name')->get(),
             'registrars' => User::role('registrar')->orderBy('name')->get(),
-            'groupFilter' => $groupFilter,
         ]);
     }
 
@@ -52,15 +39,9 @@ class ContestAssignmentController extends Controller
                 'judge_id' => (int) $assignment['judge_id'],
                 'phase' => (int) ($assignment['phase'] ?? 0),
             ])
-            ->unique(fn (array $assignment): string => $assignment['judge_id'].'-'.$assignment['phase'])
             ->values()
             ->all();
-        $registrarIds = collect($validated['registrars'] ?? [])
-            ->filter(fn ($registrarId): bool => $registrarId !== null && $registrarId !== '')
-            ->map(fn ($registrarId): int => (int) $registrarId)
-            ->unique()
-            ->values()
-            ->all();
+        $registrarIds = array_values(array_unique($validated['registrars'] ?? []));
 
         foreach ($judgeAssignments as $assignment) {
             $phase = (int) $assignment['phase'];

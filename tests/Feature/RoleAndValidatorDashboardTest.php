@@ -45,31 +45,6 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_validator_dashboard_filters_contests_by_major_group(): void
-    {
-        Role::findOrCreate('validator', 'web');
-        $validator = User::factory()->create();
-        $validator->assignRole('validator');
-
-        $individualCategory = ContestCategory::factory()->create([
-            'name' => 'Individual Category',
-            'type' => 'individual',
-        ]);
-        Contest::factory()->for($individualCategory, 'category')->create();
-        $groupCategory = ContestCategory::factory()->create([
-            'name' => 'Group Category',
-            'type' => 'group',
-        ]);
-        Contest::factory()->for($groupCategory, 'category')->create();
-
-        $this->actingAs($validator)
-            ->get(route('validator.index', ['group' => 'individual']))
-            ->assertOk()
-            ->assertSee('Individual Category')
-            ->assertDontSee('Group Category')
-            ->assertSee('validator-group-filter');
-    }
-
     public function test_validator_confirmation_locks_individual_contest_and_prints_phase_two_codes(): void
     {
         Role::findOrCreate('validator', 'web');
