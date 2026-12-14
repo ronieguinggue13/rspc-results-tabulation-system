@@ -106,6 +106,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
             ->name('registrations.print');
         Route::get('/contests/{contest}/registrations/print-phase-codes', [ContestantRegistrationController::class, 'printPhaseCodes'])
             ->name('registrations.print-phase-codes');
+        Route::post('/contests/{contest}/registrations/print-phase-codes', [ContestantRegistrationController::class, 'regeneratePhaseCodes'])
+            ->name('registrations.regenerate-phase-codes');
         Route::get('/contests/{contest}/registrations/group-roster.xlsx', [ContestantRegistrationController::class, 'exportGroupRoster'])
             ->name('registrations.group-roster-export');
         Route::delete('/contests/{contest}/registrations/entries', [ContestantRegistrationController::class, 'clearSelectedEntries'])

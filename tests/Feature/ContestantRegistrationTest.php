@@ -8,9 +8,10 @@ use App\Models\ContestCategory;
 use App\Models\ContestPhaseVerification;
 use App\Models\Division;
 use App\Models\Judge;
-use App\Models\PhaseResult;
 use App\Models\PhaseCode;
+use App\Models\PhaseResult;
 use App\Models\User;
+use App\Services\Tabulation\PhaseCodeGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -570,6 +571,76 @@ class ContestantRegistrationTest extends TestCase
             'user_id' => $admin->id,
             'document_type' => 'registration_sheet',
         ]);
+    }
+
+    public function test_registration_page_can_reassign_phase_codes_before_printing_them(): void
+    {
+        $admin = $this->admin();
+        $contest = $this->createContest('individual', 'Reassignable Phase Codes');
+        $contestant = Contestant::factory()->for($contest)->create();
+        $generator = app(PhaseCodeGenerator::class);
+        $initialCodes = $generator->generateForContest($contest);
+        $oldPhaseTwoCode = $initialCodes->first(
+            fn (PhaseCode $code): bool => $code->contestant_id === $contestant->id && $code->phase === 2
+        )->code;
+        $phaseOneCode = $initialCodes->first(
+            fn (PhaseCode $code): bool => $code->contestant_id === $contestant->id && $code->phase === 1
+        )->code;
+        $phaseThreeCode = $initialCodes->first(
+            fn (PhaseCode $code): bool => $code->contestant_id === $contestant->id && $code->phase === 3
+        )->code;
+
+        $this->actingAs($admin)
+            ->get(route('admin.registrations.show', $contest))
+            ->assertOk()
+            ->assertSee('Reassign blind codes')
+            ->assertSee('Reassign and print new codes');
+
+        $this->post(route('admin.registrations.regenerate-phase-codes', $contest), [
+            'phase' => 2,
+        ])
+            ->assertOk()
+            ->assertSee('New blind codes assigned for this phase.')
+            ->assertDontSee($oldPhaseTwoCode);
+
+        $newPhaseTwoCode = $contestant->phaseCodes()->where('phase', 2)->value('code');
+        $this->assertNotSame($oldPhaseTwoCode, $newPhaseTwoCode);
+        $this->assertSame($phaseOneCode, $contestant->phaseCodes()->where('phase', 1)->value('code'));
+        $this->assertSame($phaseThreeCode, $contestant->phaseCodes()->where('phase', 3)->value('code'));
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'reassigned_phase_blind_codes',
+            'model_id' => (string) $contest->id,
+        ]);
+        $this->assertDatabaseHas('print_logs', [
+            'contest_id' => $contest->id,
+            'user_id' => $admin->id,
+        ]);
+    }
+
+    public function test_phase_codes_cannot_be_reassigned_after_phase_results_exist(): void
+    {
+        $admin = $this->admin();
+        $contest = $this->createContest('individual', 'Scored Phase Codes');
+        $contestant = Contestant::factory()->for($contest)->create();
+        app(PhaseCodeGenerator::class)->generateForContest($contest);
+        $oldCode = $contestant->phaseCodes()->where('phase', 2)->value('code');
+        PhaseResult::create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'phase' => 2,
+            'total_score' => 90,
+            'rank' => 1,
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.registrations.show', $contest))
+            ->post(route('admin.registrations.regenerate-phase-codes', $contest), [
+                'phase' => 2,
+            ])
+            ->assertSessionHasErrors('phase');
+
+        $this->assertSame($oldCode, $contestant->phaseCodes()->where('phase', 2)->value('code'));
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'reassigned_phase_blind_codes']);
     }
 
     public function test_registration_phase_two_codes_can_print_without_prior_validation(): void

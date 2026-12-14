@@ -173,6 +173,7 @@ class ValidatorController extends Controller
             'contest' => $contest,
             'phase' => $phase,
             'codes' => $this->blindCodesFor($contest, $phase),
+            'regenerated' => false,
         ]);
     }
 

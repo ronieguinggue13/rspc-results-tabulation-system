@@ -3,10 +3,12 @@
 namespace App\Services\Tabulation;
 
 use App\Models\Contest;
+use App\Models\Contestant;
 use App\Models\PhaseCode;
 use DomainException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PhaseCodeGenerator
 {
@@ -79,7 +81,110 @@ class PhaseCodeGenerator
         });
     }
 
-    private function phaseCodeForContestant(\App\Models\Contestant $contestant, int $phase, int $suffix): string
+    /**
+     * @return Collection<int, PhaseCode>
+     */
+    public function regeneratePhaseForContest(Contest $contest, int $phase): Collection
+    {
+        return DB::transaction(function () use ($contest, $phase): Collection {
+            $contest = Contest::query()
+                ->with('category')
+                ->lockForUpdate()
+                ->findOrFail($contest->getKey());
+
+            if (in_array($contest->status, ['locked', 'published'], true)) {
+                throw ValidationException::withMessages([
+                    'contest' => 'Blind codes cannot be reassigned after the contest is locked or published.',
+                ]);
+            }
+
+            $validPhases = $contest->category->type === 'individual' ? [1, 2, 3] : [1];
+            if (! in_array($phase, $validPhases, true)) {
+                throw ValidationException::withMessages([
+                    'phase' => 'Blind codes are not available for this contest phase.',
+                ]);
+            }
+
+            $contestants = $contest->contestants()
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            if ($contestants->count() > self::MAX_SUFFIX) {
+                throw new DomainException(
+                    "Contest {$contest->id} has more than ".self::MAX_SUFFIX.' entries; phase codes cannot be unique.'
+                );
+            }
+
+            $hasScoringData = $contest->scores()->where('phase', $phase)->exists()
+                || $contest->phaseResults()->where('phase', $phase)->exists()
+                || $contest->phaseVerifications()->where('phase', $phase)->exists()
+                || $contest->contestants()
+                    ->where(fn ($query) => $query
+                        ->whereHas('timeRecord')
+                        ->orWhereHas('finalResult'))
+                    ->exists();
+            if ($hasScoringData) {
+                throw ValidationException::withMessages([
+                    'phase' => 'Blind codes cannot be reassigned after scoring or result records exist for the contest.',
+                ]);
+            }
+
+            $existingCodes = PhaseCode::query()
+                ->where('contest_id', $contest->id)
+                ->where('phase', $phase)
+                ->get()
+                ->keyBy('contestant_id');
+
+            $shift = random_int(1, self::MAX_SUFFIX - 1);
+            $newSuffixes = [];
+            $usedSuffixes = [];
+
+            foreach ($contestants as $contestant) {
+                $existingCode = $existingCodes->get($contestant->id);
+                if ($existingCode === null) {
+                    continue;
+                }
+
+                $suffix = (((int) $existingCode->suffix - 1 + $shift) % self::MAX_SUFFIX) + 1;
+                $newSuffixes[$contestant->id] = $suffix;
+                $usedSuffixes[$suffix] = true;
+            }
+
+            $availableSuffixes = array_values(array_diff(range(1, self::MAX_SUFFIX), array_keys($usedSuffixes)));
+            $availableSuffixes = $this->shuffle($availableSuffixes);
+
+            foreach ($contestants as $contestant) {
+                if (! isset($newSuffixes[$contestant->id])) {
+                    $newSuffixes[$contestant->id] = array_pop($availableSuffixes);
+                }
+            }
+
+            PhaseCode::query()
+                ->where('contest_id', $contest->id)
+                ->where('phase', $phase)
+                ->delete();
+
+            foreach ($contestants as $contestant) {
+                $suffix = $newSuffixes[$contestant->id];
+                PhaseCode::query()->create([
+                    'contest_id' => $contest->id,
+                    'contestant_id' => $contestant->id,
+                    'phase' => $phase,
+                    'suffix' => $suffix,
+                    'code' => $this->phaseCodeForContestant($contestant, $phase, $suffix),
+                ]);
+            }
+
+            return PhaseCode::query()
+                ->where('contest_id', $contest->id)
+                ->where('phase', $phase)
+                ->orderBy('contestant_id')
+                ->get();
+        });
+    }
+
+    private function phaseCodeForContestant(Contestant $contestant, int $phase, int $suffix): string
     {
         $registrationId = (string) $contestant->registration_id;
         $letterCode = str_contains($registrationId, '-')

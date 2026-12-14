@@ -79,6 +79,33 @@ class PhaseCodeGeneratorTest extends TestCase
         $this->assertSame([1], $codes->pluck('phase')->unique()->all());
     }
 
+    public function test_reassigning_a_phase_gives_every_contestant_a_fresh_unique_code(): void
+    {
+        $contest = $this->contest('individual');
+        $this->addContestants($contest, 4);
+        $generator = app(PhaseCodeGenerator::class);
+        $initialCodes = $generator->generateForContest($contest);
+        $oldCodes = $initialCodes
+            ->where('phase', 2)
+            ->mapWithKeys(static fn (PhaseCode $code): array => [$code->contestant_id => $code->code]);
+
+        $newCodes = $generator->regeneratePhaseForContest($contest, 2);
+
+        $this->assertCount(4, $newCodes);
+        $this->assertCount(4, $newCodes->pluck('suffix')->unique());
+        foreach ($newCodes as $code) {
+            $this->assertNotSame($oldCodes[$code->contestant_id], $code->code);
+        }
+        $this->assertSame(
+            $initialCodes->where('phase', 1)->pluck('code')->sort()->values()->all(),
+            PhaseCode::query()->where('contest_id', $contest->id)->where('phase', 1)->pluck('code')->sort()->values()->all()
+        );
+        $this->assertSame(
+            $initialCodes->where('phase', 3)->pluck('code')->sort()->values()->all(),
+            PhaseCode::query()->where('contest_id', $contest->id)->where('phase', 3)->pluck('code')->sort()->values()->all()
+        );
+    }
+
     public function test_phase_code_factory_creates_a_well_formed_code(): void
     {
         $phaseCode = PhaseCode::factory()->create();

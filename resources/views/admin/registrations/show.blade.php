@@ -39,6 +39,34 @@
                         Generate printable phase codes
                     </button>
                 </form>
+                @if (! in_array($contest->status, ['locked', 'published'], true))
+                    <details class="relative">
+                        <summary class="cursor-pointer rounded-md border border-amber-700 px-4 py-2 text-sm font-medium text-amber-800 hover:bg-amber-50">
+                            Reassign blind codes
+                        </summary>
+                        <form method="POST"
+                              action="{{ route('admin.registrations.regenerate-phase-codes', $contest) }}"
+                              target="_blank"
+                              onsubmit="return confirm('This will invalidate previously printed codes for the selected phase. Reassign and print new codes?')"
+                              class="absolute right-0 z-10 mt-2 w-72 space-y-3 rounded-md border border-gray-200 bg-white p-4 text-left shadow-lg">
+                            @csrf
+                            <label for="reassign-phase" class="block text-xs font-medium text-gray-700">Phase to reassign</label>
+                            <select id="reassign-phase" name="phase" required
+                                    class="block w-full rounded-md border-gray-300 text-sm shadow-sm">
+                                @foreach ($contest->category->type === 'individual' ? [1, 2, 3] : [1] as $phaseOption)
+                                    <option value="{{ $phaseOption }}">Phase {{ $phaseOption }}</option>
+                                @endforeach
+                            </select>
+                            <p class="text-xs text-gray-600">
+                                This changes every code for the selected phase. Reassignment is unavailable after scoring or results exist.
+                            </p>
+                            <button type="submit"
+                                    class="w-full rounded-md bg-amber-700 px-3 py-2 text-sm font-medium text-white hover:bg-amber-800">
+                                Reassign and print new codes
+                            </button>
+                        </form>
+                    </details>
+                @endif
                 @if ($contest->category->type === 'group')
                     <a href="{{ route('admin.registrations.group-roster-export', $contest) }}"
                        class="rounded-md border border-green-700 px-4 py-2 text-sm font-medium text-green-700 hover:bg-green-50">

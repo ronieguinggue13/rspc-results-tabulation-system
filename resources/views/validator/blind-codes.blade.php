@@ -20,6 +20,9 @@
 </head>
 <body>
     <button type="button" class="print-button" onclick="window.print()">Print</button>
+    @if ($regenerated)
+        <p style="text-align: center; font-weight: bold;">New blind codes assigned for this phase. Previously printed codes are invalid.</p>
+    @endif
     <h1>Phase {{ $phase }} Blind Codes</h1>
     <h2>{{ $contest->category->name }} · {{ $contest->level }} · {{ $contest->language }}</h2>
     @include('validator.partials.blind-code-cards', ['codes' => $codes])
