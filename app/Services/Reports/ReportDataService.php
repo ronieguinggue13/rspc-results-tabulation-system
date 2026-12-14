@@ -214,10 +214,10 @@ class ReportDataService
     public function editableMasterlists(): array
     {
         $contestants = Contestant::query()
-            ->with(['contest.category', 'teamMembers'])
+            ->with(['contest.category', 'division', 'teamMembers'])
             ->orderBy('school')
             ->orderBy('full_name')
-            ->get(['id', 'contest_id', 'school', 'school_paper_name', 'full_name', 'coach']);
+            ->get(['id', 'contest_id', 'division_id', 'school', 'school_paper_name', 'full_name', 'coach']);
         $schools = [];
         $schoolPapers = [];
         $learners = [];
@@ -286,6 +286,10 @@ class ReportDataService
                 $addPerson($learners, $contestant->full_name, $schoolName);
             }
 
+            foreach ($schoolOccurrences as $schoolKey => $associatedSchool) {
+                $schools[$schoolKey]['divisions'][$contestant->division->id] = $contestant->division->name;
+            }
+
             if ($contestant->contest->category->type === 'group') {
                 foreach (CoachList::parse($contestant->coach) as $coachName) {
                     foreach ($schoolOccurrences as $associatedSchool) {
@@ -325,6 +329,11 @@ class ReportDataService
         $coaches = $sortPeople($coaches);
         $roles = $sortPeople($roles);
 
+        foreach ($schools as &$school) {
+            $school['divisions'] = array_values($school['divisions']);
+            sort($school['divisions'], SORT_NATURAL | SORT_FLAG_CASE);
+        }
+        unset($school);
         $schools = array_values($schools);
         $schoolPapers = array_values($schoolPapers);
         usort($schools, static fn (array $first, array $second): int => strcasecmp($first['name'], $second['name']));

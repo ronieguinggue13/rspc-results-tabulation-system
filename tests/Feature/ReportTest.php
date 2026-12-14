@@ -335,6 +335,47 @@ class ReportTest extends TestCase
         ]);
     }
 
+    public function test_schools_masterlist_shows_divisions_for_individual_and_group_members(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $alpha = Division::factory()->create(['name' => 'Alpha Division']);
+        $zeta = Division::factory()->create(['name' => 'Zeta Division']);
+        $individual = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual']),
+            'category'
+        )->create();
+        $group = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group']),
+            'category'
+        )->create();
+
+        Contestant::factory()->for($individual)->for($zeta)->create(['school' => 'Shared School']);
+        Contestant::factory()->for($individual)->for($alpha)->create(['school' => 'Shared School']);
+        $team = Contestant::factory()->for($group)->for($alpha)->create(['school' => 'Shared School']);
+        $team->teamMembers()->create([
+            'name' => 'Group Member',
+            'role' => 'Writer',
+            'school' => 'Member School',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.masterlists'))
+            ->assertOk()
+            ->assertSee('Division')
+            ->assertSee('Alpha Division, Zeta Division')
+            ->assertViewHas('masterlists', function (array $masterlists): bool {
+                $schools = collect($masterlists['schools'])->keyBy('name');
+
+                $this->assertSame(['Alpha Division', 'Zeta Division'], $schools['Shared School']['divisions']);
+                $this->assertSame(['Alpha Division'], $schools['Member School']['divisions']);
+                $this->assertSame(2, $schools['Shared School']['entry_count']);
+
+                return true;
+            });
+    }
+
     public function test_admin_can_merge_schools_and_edit_masterlist_entries(): void
     {
         Role::findOrCreate('super_admin', 'web');

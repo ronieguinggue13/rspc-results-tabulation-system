@@ -46,6 +46,7 @@
                             <tr>
                                 <th class="px-3 py-2">Select</th>
                                 <th class="px-3 py-2">School name</th>
+                                <th class="px-3 py-2">Division</th>
                                 <th class="px-3 py-2">Participants / entries</th>
                                 <th class="px-3 py-2">Rename</th>
                                 <th class="px-3 py-2">Action</th>
@@ -60,6 +61,7 @@
                                                class="rounded border-gray-300" aria-label="Select {{ $school['name'] }} for merging">
                                     </td>
                                     <td class="px-3 py-2">{{ $school['name'] }}</td>
+                                    <td class="px-3 py-2">{{ implode(', ', $school['divisions']) }}</td>
                                     <td class="px-3 py-2">{{ $school['entry_count'] }}</td>
                                     <td class="px-3 py-2">
                                         <form id="{{ $formId }}" method="POST" action="{{ route('admin.reports.masterlists.update', 'school') }}">
@@ -75,7 +77,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td class="px-3 py-3 text-gray-500" colspan="5">No school entries found.</td></tr>
+                                <tr><td class="px-3 py-3 text-gray-500" colspan="6">No school entries found.</td></tr>
                             @endforelse
                         </tbody>
                     </table>
