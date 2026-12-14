@@ -27,7 +27,7 @@ class JudgeScoreSheetService
 
         if ($phase !== null && ! $contest->canScorePhase($phase)) {
             throw ValidationException::withMessages([
-                'phase' => 'This phase is not open for scoring until the preceding phase result is verified.',
+                'phase' => 'Scoring is closed after Phase 3 results are verified or the contest is locked.',
             ]);
         }
 

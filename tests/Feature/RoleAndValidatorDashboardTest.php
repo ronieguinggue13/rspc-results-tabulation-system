@@ -306,44 +306,58 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->get(route('validator.index'))
             ->assertOk()
             ->assertSee('Print Blind Codes by Contest')
-            ->assertSee('Verify Phase 1 Results');
-
-        $this->actingAs($validator)
-            ->get(route('validator.blind-codes', ['contest_id' => $contest->id, 'phase' => 2]))
-            ->assertNotFound();
-
-        $this->actingAs($judgeUser)
-            ->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 2]))
-            ->assertForbidden();
-
-        $this->actingAs($validator)
-            ->post(route('validator.phase.verify', [$contest, 2]))
-            ->assertSessionHasErrors('phase');
-
-        $this->actingAs($validator)
-            ->post(route('validator.phase.verify', [$contest, 1]))
-            ->assertSessionHas('status', 'Phase 1 results verified.');
-
-        $this->actingAs($judgeUser)
-            ->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 2]))
-            ->assertOk();
+            ->assertSee('Verify Results After Phase 3')
+            ->assertDontSee('Verify Phase 1 Results')
+            ->assertDontSee('Verify Phase 2 Results');
 
         $this->actingAs($validator)
             ->get(route('validator.blind-codes', ['contest_id' => $contest->id, 'phase' => 2]))
             ->assertOk()
             ->assertSee('ADN-001-P2');
 
+        $this->get(route('validator.blind-codes', ['contest_id' => $contest->id, 'phase' => 3]))
+            ->assertOk()
+            ->assertSee('ADN-001-P3');
+
+        $this->actingAs($judgeUser)
+            ->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 2]))
+            ->assertOk();
+
         $this->actingAs($validator)
             ->post(route('validator.phase.verify', [$contest, 2]))
-            ->assertSessionHas('status', 'Phase 2 results verified.');
+            ->assertSessionHasErrors('phase');
+
+        $this->post(route('validator.phase.verify', [$contest, 1]))
+            ->assertSessionHasErrors('phase');
 
         $this->actingAs($judgeUser)
             ->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 3]))
             ->assertOk();
 
         $this->actingAs($validator)
+            ->post(route('validator.confirm', $contest))
+            ->assertSessionHasErrors('contest');
+
+        $this->actingAs($validator)
             ->post(route('validator.phase.verify', [$contest, 3]))
             ->assertSessionHas('status', 'Phase 3 results verified.');
+
+        $this->assertDatabaseHas('contest_phase_verifications', [
+            'contest_id' => $contest->id,
+            'phase' => 3,
+        ]);
+        $this->assertDatabaseMissing('contest_phase_verifications', [
+            'contest_id' => $contest->id,
+            'phase' => 1,
+        ]);
+        $this->assertDatabaseMissing('contest_phase_verifications', [
+            'contest_id' => $contest->id,
+            'phase' => 2,
+        ]);
+
+        $this->actingAs($validator)
+            ->post(route('validator.phase.verify', [$contest, 1]))
+            ->assertSessionHasErrors('phase');
 
         $this->actingAs($validator)
             ->post(route('validator.confirm', $contest))

@@ -15,8 +15,8 @@ class StoreContestAssignmentsRequest extends FormRequest
     {
         return [
             'judges' => ['nullable', 'array'],
-            'judges.*.judge_id' => ['nullable', 'integer', 'exists:judges,id'],
-            'judges.*.phase' => ['nullable', 'in:1,2,3,0'],
+            'judges.*' => ['array'],
+            'judges.*.*' => ['integer', 'exists:judges,id'],
             'registrars' => ['nullable', 'array'],
             'registrars.*' => ['integer', 'exists:users,id'],
         ];

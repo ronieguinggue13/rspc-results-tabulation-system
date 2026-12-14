@@ -572,19 +572,28 @@ class ContestantRegistrationTest extends TestCase
         ]);
     }
 
-    public function test_registration_phase_code_print_rejects_unverified_individual_phase(): void
+    public function test_registration_phase_two_codes_can_print_without_prior_validation(): void
     {
         $admin = $this->admin();
         $contest = $this->createContest('individual', 'Unverified Printable Contest');
+        $entry = Contestant::factory()->for($contest)->create();
+        PhaseCode::factory()->create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $entry->id,
+            'phase' => 2,
+            'suffix' => 1,
+            'code' => 'UNVERIFIED-PHASE-TWO-CODE',
+        ]);
 
         $this->actingAs($admin)
             ->get(route('admin.registrations.print-phase-codes', [
                 'contest' => $contest,
                 'phase' => 2,
             ]))
-            ->assertNotFound();
+            ->assertOk()
+            ->assertSee('UNVERIFIED-PHASE-TWO-CODE');
 
-        $this->assertDatabaseMissing('print_logs', ['contest_id' => $contest->id]);
+        $this->assertDatabaseHas('print_logs', ['contest_id' => $contest->id]);
     }
 
     public function test_registration_blind_code_printouts_have_cuttable_cards_ordered_by_division(): void
@@ -678,7 +687,7 @@ class ContestantRegistrationTest extends TestCase
             ->assertDontSee('TVSB Learner');
     }
 
-    public function test_bulk_print_uses_selected_phase_codes_and_reports_unready_contests(): void
+    public function test_bulk_print_uses_selected_phase_codes_without_prior_validation(): void
     {
         $admin = $this->admin();
         $ready = $this->createContest('individual', 'Ready Contest');
@@ -719,20 +728,19 @@ class ContestantRegistrationTest extends TestCase
             ->assertSee('PHASE-TWO-CODE')
             ->assertDontSee('PHASE-ONE-CODE')
             ->assertSee('Pending Contest')
-            ->assertSee('has not been verified')
-            ->assertDontSee('Pending Learner')
+            ->assertSee('Pending Learner')
             ->assertDontSee('Group Learner')
             ->assertSee('Registration List · Phase 2')
             ->assertSee('Time returned to RTWG-Core')
-            ->assertViewHas('sheets', fn (array $sheets): bool => count($sheets) === 2);
+            ->assertViewHas('sheets', fn (array $sheets): bool => count($sheets) === 3);
 
         $this->assertDatabaseHas('print_logs', ['contest_id' => $ready->id, 'user_id' => $admin->id, 'document_type' => 'registration_sheet']);
         $this->assertDatabaseHas('print_logs', ['contest_id' => $alsoReady->id, 'user_id' => $admin->id, 'document_type' => 'registration_sheet']);
-        $this->assertDatabaseMissing('print_logs', ['contest_id' => $unready->id]);
+        $this->assertDatabaseHas('print_logs', ['contest_id' => $unready->id]);
         $this->assertDatabaseMissing('print_logs', ['contest_id' => $other->id]);
     }
 
-    public function test_bulk_individual_blind_codes_use_phase_and_skip_unready_contests(): void
+    public function test_bulk_individual_blind_codes_include_contests_without_prior_validation(): void
     {
         $admin = $this->admin();
         $ready = $this->createContest('individual', 'Ready Blind Code Contest');
@@ -767,7 +775,7 @@ class ContestantRegistrationTest extends TestCase
             ->assertOk()
             ->assertSee('ALL-INDIVIDUAL-BLIND-CODE')
             ->assertSee('Unready Blind Code Contest')
-            ->assertSee('Phase 1 has not been verified')
+            ->assertDontSee('Phase 1 has not been verified')
             ->assertDontSee('Excluded Group Contest')
             ->assertDontSee('Ready Blind Code Learner');
 
@@ -776,7 +784,7 @@ class ContestantRegistrationTest extends TestCase
             'user_id' => $admin->id,
             'document_type' => 'registration_sheet',
         ]);
-        $this->assertDatabaseMissing('print_logs', ['contest_id' => $unready->id]);
+        $this->assertDatabaseHas('print_logs', ['contest_id' => $unready->id]);
         $this->assertDatabaseMissing('print_logs', ['contest_id' => $group->id]);
     }
 
@@ -894,7 +902,7 @@ class ContestantRegistrationTest extends TestCase
             ->assertSessionHasErrors('phase');
     }
 
-    public function test_bulk_print_school_paper_phase_one_and_empty_phase_batch(): void
+    public function test_bulk_print_school_paper_phase_one_and_individual_phase_three_without_validation(): void
     {
         $admin = $this->admin();
         $paper = $this->createContest('school_paper', 'School Paper Event');
@@ -906,6 +914,16 @@ class ContestantRegistrationTest extends TestCase
             'phase' => 1,
             'code' => 'PAPER-PHASE-ONE',
         ]);
+        $individualEntry = Contestant::factory()->for($individual)->create([
+            'full_name' => 'Individual Phase Three Learner',
+        ]);
+        PhaseCode::factory()->create([
+            'contest_id' => $individual->id,
+            'contestant_id' => $individualEntry->id,
+            'phase' => 3,
+            'suffix' => 1,
+            'code' => 'INDIVIDUAL-PHASE-THREE',
+        ]);
 
         $this->actingAs($admin)
             ->get(route('admin.registrations.print-batch', ['contest_type' => 'school_paper', 'phase' => 1]))
@@ -916,11 +934,11 @@ class ContestantRegistrationTest extends TestCase
 
         $this->get(route('admin.registrations.print-batch', ['contest_type' => 'individual', 'phase' => 3]))
             ->assertOk()
-            ->assertSee('No eligible contests are available')
             ->assertSee('Unverified Event')
-            ->assertSee('Phase 2 has not been verified')
-            ->assertDontSee('onclick="window.print()"', false);
-        $this->assertDatabaseMissing('print_logs', ['contest_id' => $individual->id]);
+            ->assertSee('Individual Phase Three Learner')
+            ->assertSee('INDIVIDUAL-PHASE-THREE')
+            ->assertDontSee('Phase 2 has not been verified');
+        $this->assertDatabaseHas('print_logs', ['contest_id' => $individual->id]);
     }
 
     private function createContest(string $type, string $name = 'Test Contest'): Contest

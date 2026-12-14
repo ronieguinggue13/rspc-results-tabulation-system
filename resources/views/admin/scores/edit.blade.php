@@ -43,7 +43,7 @@
                                     <option value="{{ $phaseOption['phase'] }}"
                                             @selected(old('phase') == $phaseOption['phase'])
                                             @disabled(! $phaseOption['available'])>
-                                        Phase {{ $phaseOption['phase'] }}@if (! $phaseOption['available']) (previous phase not verified)@endif
+                                        Phase {{ $phaseOption['phase'] }}@if (! $phaseOption['available']) (scoring closed after final validation)@endif
                                     </option>
                                 @endforeach
                             </select>

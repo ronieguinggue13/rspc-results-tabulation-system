@@ -222,7 +222,7 @@ class ContestantRegistrationController extends Controller
 
         $user = $request->user();
         $query = Contest::query()
-            ->with(['category', 'phaseVerifications'])
+            ->with('category')
             ->whereHas('category', fn ($category) => $category->where('type', $contestType));
         if ($categoryName !== null) {
             $query->whereHas('category', fn ($category) => $category->where('name', $categoryName));
@@ -239,14 +239,11 @@ class ContestantRegistrationController extends Controller
             ->orderBy('language')
             ->orderBy('id')
             ->get();
-        $skipped = $contests->filter(fn (Contest $contest): bool => $contestType === 'individual'
-            && ! $contest->canPrintPhaseCodes($phase));
-        $eligible = $contests->diff($skipped);
         $generatedAt = now();
 
-        $sheets = DB::transaction(function () use ($eligible, $phase, $user, $generatedAt): array {
+        $sheets = DB::transaction(function () use ($contests, $phase, $user, $generatedAt): array {
             $sheets = [];
-            foreach ($eligible as $contest) {
+            foreach ($contests as $contest) {
                 $contestants = $this->registrationListQuery($contest, 'division', 'asc')
                     ->with(['phaseCodes' => fn ($query) => $query->where('phase', $phase)])
                     ->get();
@@ -264,7 +261,7 @@ class ContestantRegistrationController extends Controller
             return $sheets;
         });
 
-        return view('admin.registrations.print', compact('sheets', 'phase', 'skipped'));
+        return view('admin.registrations.print', compact('sheets', 'phase'));
     }
 
     public function printIndividualBlindCodes(Request $request): View
@@ -286,7 +283,7 @@ class ContestantRegistrationController extends Controller
         $user = $request->user();
 
         $query = Contest::query()
-            ->with(['category', 'phaseVerifications'])
+            ->with('category')
             ->whereHas('category', fn ($category) => $category->where('type', $contestType));
 
         if ($user->hasRole('registrar') && ! $user->hasAnyRole(['super_admin', 'RTWG_admin'])) {
@@ -300,14 +297,11 @@ class ContestantRegistrationController extends Controller
             ->orderBy('language')
             ->orderBy('id')
             ->get();
-        $skipped = $contests->filter(fn (Contest $contest): bool => $contestType === 'individual'
-            && ! $contest->canPrintPhaseCodes($phase));
-        $eligible = $contests->diff($skipped);
         $generatedAt = now();
 
-        $sheets = DB::transaction(function () use ($eligible, $phase, $user, $generatedAt): array {
+        $sheets = DB::transaction(function () use ($contests, $phase, $user, $generatedAt): array {
             $sheets = [];
-            foreach ($eligible as $contest) {
+            foreach ($contests as $contest) {
                 $codes = $contest->phaseCodes()
                     ->join('contestants', 'contestants.id', '=', 'phase_codes.contestant_id')
                     ->join('divisions', 'divisions.id', '=', 'contestants.division_id')
@@ -332,7 +326,7 @@ class ContestantRegistrationController extends Controller
             return $sheets;
         });
 
-        return view('admin.registrations.print-blind-codes', compact('sheets', 'phase', 'skipped', 'contestType'));
+        return view('admin.registrations.print-blind-codes', compact('sheets', 'phase', 'contestType'));
     }
 
     public function exportGroupRoster(Contest $contest): BinaryFileResponse

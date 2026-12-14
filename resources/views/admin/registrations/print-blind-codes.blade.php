@@ -28,16 +28,6 @@
     @else
         <div class="notice"><p>No eligible {{ $contestType }} contests are available for this phase.</p></div>
     @endif
-    @if ($skipped->isNotEmpty())
-        <div class="notice">
-            <p>The following contests were skipped because Phase {{ $phase - 1 }} has not been verified:</p>
-            <ul>
-                @foreach ($skipped as $skippedContest)
-                    <li>{{ $skippedContest->category->name }} · {{ $skippedContest->level }} · {{ $skippedContest->language }}</li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
     @foreach ($sheets as $sheet)
         @php($contest = $sheet['contest'])
         @php($codes = $sheet['codes'])

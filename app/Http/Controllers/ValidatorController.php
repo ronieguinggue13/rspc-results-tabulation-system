@@ -38,12 +38,10 @@ class ValidatorController extends Controller
     ): RedirectResponse {
         try {
             if ($contest->category->type === 'individual') {
-                foreach ([1, 2, 3] as $phase) {
-                    if (! $contest->isPhaseVerified($phase)) {
-                        throw ValidationException::withMessages([
-                            'contest' => "Verify phase {$phase} results before confirming and locking this contest.",
-                        ]);
-                    }
+                if (! $contest->isPhaseVerified(3)) {
+                    throw ValidationException::withMessages([
+                        'contest' => 'Verify results after Phase 3 before confirming and locking this contest.',
+                    ]);
                 }
             }
 
@@ -95,14 +93,14 @@ class ValidatorController extends Controller
         int $phase,
         ContestTabulationService $tabulation
     ): RedirectResponse {
-        if (! $contest->canScorePhase($phase)) {
+        if ($contest->category->type !== 'individual' || $phase !== 3 || ! $contest->canScorePhase(3)) {
             return back()->withErrors([
-                'phase' => 'This phase cannot be verified until the preceding phase result is verified.',
+                'phase' => 'Individual contest results can only be verified after Phase 3 is complete.',
             ]);
         }
 
         try {
-            $tabulation->recomputePhase($contest, $phase);
+            $tabulation->recompute($contest);
 
             DB::transaction(function () use ($contest, $phase): void {
                 $verification = ContestPhaseVerification::query()->create([

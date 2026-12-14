@@ -55,7 +55,7 @@ class AdminScoreEntryController extends Controller
 
         if ($phase !== null && ! $contest->canScorePhase((int) $phase)) {
             return back()->withErrors([
-                'phase' => 'This phase is not open for scoring until the preceding phase result is verified.',
+                'phase' => 'Scoring is closed after Phase 3 results are verified or the contest is locked.',
             ])->withInput();
         }
 

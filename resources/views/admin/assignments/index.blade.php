@@ -55,51 +55,62 @@
                     <div class="grid gap-6 lg:grid-cols-2">
                         <fieldset>
                             <legend class="font-medium text-gray-900">Judge assignments</legend>
-                            <div class="mt-3 space-y-2">
-                                @foreach ($judges as $judge)
-                                    @if ($contest->category->type === 'individual')
-                                        @foreach ([1, 2, 3] as $phase)
-                                            <label class="flex items-center gap-3 text-sm text-gray-700">
-                                                <input type="checkbox"
-                                                       name="judges[{{ $loop->parent->index * 3 + $loop->index }}][judge_id]"
-                                                       value="{{ $judge->id }}"
-                                                       @checked($assignedJudgeIds->has($judge->id.'-'.$phase))>
-                                                <input type="hidden"
-                                                       name="judges[{{ $loop->parent->index * 3 + $loop->index }}][phase]"
-                                                       value="{{ $phase }}">
-                                                {{ $judge->name }} · Phase {{ $phase }}
-                                            </label>
-                                        @endforeach
-                                    @else
-                                        <label class="flex items-center gap-3 text-sm text-gray-700">
-                                            <input type="checkbox"
-                                                   name="judges[{{ $loop->index }}][judge_id]"
-                                                   value="{{ $judge->id }}"
-                                                   @checked($assignedJudgeIds->has($judge->id.'-'))>
-                                            <input type="hidden"
-                                                   name="judges[{{ $loop->index }}][phase]"
-                                                   value="0">
-                                            {{ $judge->name }} · 1 Phase
+                            @if ($judges->isEmpty())
+                                <p class="mt-3 text-sm text-gray-500">No judge accounts exist.</p>
+                            @elseif ($contest->category->type === 'individual')
+                                <div class="mt-3 grid gap-4 sm:grid-cols-3">
+                                    @foreach ([1, 2, 3] as $phase)
+                                        <label class="block text-sm text-gray-700">
+                                            Phase {{ $phase }}
+                                            <select name="judges[{{ $phase }}][]" multiple size="5"
+                                                    class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm">
+                                                @foreach ($judges as $judge)
+                                                    <option value="{{ $judge->id }}"
+                                                            @selected($assignedJudgeIds->has($judge->id.'-'.$phase))>
+                                                        {{ $judge->name }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
                                         </label>
-                                    @endif
-                                @endforeach
-                            </div>
+                                    @endforeach
+                                </div>
+                            @else
+                                <label class="mt-3 block text-sm text-gray-700">
+                                    Judges · 1 Phase
+                                    <select name="judges[0][]" multiple size="5"
+                                            class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm">
+                                        @foreach ($judges as $judge)
+                                            <option value="{{ $judge->id }}"
+                                                    @selected($assignedJudgeIds->has($judge->id.'-'))>
+                                                {{ $judge->name }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </label>
+                            @endif
+                            <p class="mt-1 text-xs text-gray-500">Use Ctrl or Command to select multiple judges.</p>
                         </fieldset>
 
                         <fieldset>
                             <legend class="font-medium text-gray-900">Registrar assignments</legend>
-                            <div class="mt-3 space-y-2">
-                                @forelse ($registrars as $registrar)
-                                    <label class="flex items-center gap-3 text-sm text-gray-700">
-                                        <input type="checkbox" name="registrars[]"
-                                               value="{{ $registrar->id }}"
-                                               @checked(in_array($registrar->id, $assignedRegistrarIds, true))>
-                                        {{ $registrar->name }} · {{ $registrar->email }}
-                                    </label>
-                                @empty
-                                    <p class="text-sm text-gray-500">No registrar accounts exist.</p>
-                                @endforelse
-                            </div>
+                            @forelse ($registrars as $registrar)
+                                @if ($loop->first)
+                                    <select name="registrars[]" multiple size="5"
+                                            class="mt-3 block w-full rounded-md border-gray-300 text-sm shadow-sm">
+                                @endif
+                                <option value="{{ $registrar->id }}"
+                                        @selected(in_array($registrar->id, $assignedRegistrarIds, true))>
+                                    {{ $registrar->name }} · {{ $registrar->email }}
+                                </option>
+                                @if ($loop->last)
+                                    </select>
+                                @endif
+                            @empty
+                                <p class="mt-3 text-sm text-gray-500">No registrar accounts exist.</p>
+                            @endforelse
+                            @if ($registrars->isNotEmpty())
+                                <p class="mt-1 text-xs text-gray-500">Use Ctrl or Command to select multiple registrars.</p>
+                            @endif
                         </fieldset>
                     </div>
 

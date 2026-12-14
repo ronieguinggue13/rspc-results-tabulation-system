@@ -38,14 +38,17 @@ class ContestAssignmentAndUserManagementTest extends TestCase
         $admin->assignRole('super_admin');
 
         $this->actingAs($admin)
-            ->post(route('admin.assignments.update', $contest), [
-                'judges' => [[
-                    'judge_id' => $judge->id,
-                    'phase' => 1,
-                ], [
-                    'judge_id' => $judge->id,
-                    'phase' => 2,
-                ]],
+            ->get(route('admin.assignments.index'))
+            ->assertOk()
+            ->assertSee('name="judges[1][]"', false)
+            ->assertSee('name="judges[2][]"', false)
+            ->assertSee('name="registrars[]"', false);
+
+        $this->post(route('admin.assignments.update', $contest), [
+                'judges' => [
+                    1 => [$judge->id],
+                    2 => [$judge->id],
+                ],
                 'registrars' => [$registrar->id],
             ])
             ->assertSessionHas('status', 'Contest assignments updated.');

@@ -29,8 +29,8 @@
                 <div class="divide-y divide-gray-200">
                     @forelse ($contests as $contest)
                         @php
-                            $allPhasesVerified = $contest->category->type !== 'individual'
-                                || collect([1, 2, 3])->every(fn ($phase) => $contest->isPhaseVerified($phase));
+                            $resultsVerified = $contest->category->type !== 'individual'
+                                || $contest->isPhaseVerified(3);
                         @endphp
                         <article data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
                                  class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -56,31 +56,29 @@
                                 @endif
                                 @if ($contest->category->type === 'individual')
                                     <div class="mt-4 flex flex-wrap gap-2">
-                                        @foreach ([1, 2, 3] as $phase)
-                                            @if ($contest->isPhaseVerified($phase))
-                                                <span class="rounded-md bg-green-100 px-3 py-2 text-xs font-medium text-green-800">
-                                                    Phase {{ $phase }} verified
-                                                </span>
-                                            @elseif ($contest->canScorePhase($phase))
-                                                <form method="POST" action="{{ route('validator.phase.verify', [$contest, $phase]) }}">
-                                                    @csrf
-                                                    <button type="submit"
-                                                            onclick="return confirm('Recompute and verify Phase {{ $phase }} results? Scores for this phase will be locked.')"
-                                                            class="rounded-md border border-indigo-700 px-3 py-2 text-xs font-medium text-indigo-700">
-                                                        Verify Phase {{ $phase }} Results
-                                                    </button>
-                                                </form>
-                                            @else
-                                                <span class="rounded-md bg-gray-100 px-3 py-2 text-xs text-gray-600">
-                                                    Phase {{ $phase }} · verify Phase {{ $phase - 1 }} first
-                                                </span>
-                                            @endif
-                                        @endforeach
+                                        @if ($contest->isPhaseVerified(3))
+                                            <span class="rounded-md bg-green-100 px-3 py-2 text-xs font-medium text-green-800">
+                                                Results verified after Phase 3
+                                            </span>
+                                        @elseif ($contest->canScorePhase(3))
+                                            <form method="POST" action="{{ route('validator.phase.verify', [$contest, 3]) }}">
+                                                @csrf
+                                                <button type="submit"
+                                                        onclick="return confirm('Recompute and verify contest results after Phase 3?')"
+                                                        class="rounded-md border border-indigo-700 px-3 py-2 text-xs font-medium text-indigo-700">
+                                                    Verify Results After Phase 3
+                                                </button>
+                                            </form>
+                                        @else
+                                            <span class="rounded-md bg-gray-100 px-3 py-2 text-xs text-gray-600">
+                                                Results can be verified after Phase 3 is complete.
+                                            </span>
+                                        @endif
                                     </div>
                                 @endif
                             </div>
                             @if (! in_array($contest->status, ['locked', 'published'], true))
-                                @if ($allPhasesVerified)
+                                @if ($resultsVerified)
                                     <form method="POST" action="{{ route('validator.confirm', $contest) }}">
                                         @csrf
                                         <button type="submit"
@@ -90,7 +88,7 @@
                                         </button>
                                     </form>
                                 @else
-                                    <span class="text-sm text-amber-700">Verify all phases before locking.</span>
+                                    <span class="text-sm text-amber-700">Verify results after Phase 3 before locking.</span>
                                 @endif
                             @endif
                         </article>
@@ -104,7 +102,7 @@
                 <section class="rounded-lg bg-white p-6 shadow-sm">
                     <h3 class="text-lg font-semibold text-gray-900">Print Blind Codes by Contest</h3>
                     <p class="mt-1 text-sm text-gray-600">
-                        Choose a contest and phase. Individual later-phase codes require verification of the preceding phase; group and school-paper contests use Phase 1. Codes are sorted by division. Stickers print two copies of each code on A4 sheets.
+                        Choose a contest and phase. Individual codes for all three phases are available without prior validation; group and school-paper contests use Phase 1. Codes are sorted by division. Stickers print two copies of each code on A4 sheets.
                     </p>
                     <div class="mt-4 grid gap-3 sm:grid-cols-2">
                         @foreach ($contests as $contest)
@@ -118,10 +116,7 @@
                                         Phase
                                         <select name="phase" required class="mt-1 block rounded-md border-gray-300">
                                             @foreach ($contest->category->type === 'individual' ? [1, 2, 3] : [1] as $phase)
-                                                <option value="{{ $phase }}"
-                                                        @disabled($contest->category->type === 'individual' && ! $contest->canPrintPhaseCodes($phase))>
-                                                    Phase {{ $phase }}@if ($contest->category->type === 'individual' && ! $contest->canPrintPhaseCodes($phase)) (verify Phase {{ $phase - 1 }} first)@endif
-                                                </option>
+                                                <option value="{{ $phase }}">Phase {{ $phase }}</option>
                                             @endforeach
                                         </select>
                                     </label>

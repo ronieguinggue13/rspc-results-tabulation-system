@@ -44,16 +44,6 @@
     @else
         <div class="batch-notice" role="status"><p>No eligible contests are available for this selection.</p></div>
     @endif
-    @if ($skipped->isNotEmpty())
-        <div class="batch-notice" role="alert">
-            <p>The following contests were skipped because Phase {{ $phase - 1 }} has not been verified:</p>
-            <ul>
-                @foreach ($skipped as $skippedContest)
-                    <li>{{ $skippedContest->category->name }} · {{ $skippedContest->level }} · {{ $skippedContest->language }}</li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
     @foreach ($sheets as $sheet)
     @php($contest = $sheet['contest'])
     @php($contestants = $sheet['contestants'])

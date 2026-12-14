@@ -134,7 +134,7 @@ class JudgeScoreSheetController extends Controller
         }
 
         if ($phase !== null && ! $contest->canScorePhase($phase)) {
-            abort(403, 'This phase is not open for scoring until the preceding phase result is verified.');
+            abort(403, 'Scoring is closed after Phase 3 results are verified or the contest is locked.');
         }
 
         return $judge;

@@ -34,11 +34,12 @@ class ContestAssignmentController extends Controller
     ): RedirectResponse {
         $validated = $request->validated();
         $judgeAssignments = collect($validated['judges'] ?? [])
-            ->filter(fn (array $assignment): bool => isset($assignment['judge_id']))
-            ->map(fn (array $assignment): array => [
-                'judge_id' => (int) $assignment['judge_id'],
-                'phase' => (int) ($assignment['phase'] ?? 0),
-            ])
+            ->flatMap(fn (array $judgeIds, int|string $phase): array => collect($judgeIds)
+                ->map(fn (int|string $judgeId): array => [
+                    'judge_id' => (int) $judgeId,
+                    'phase' => (int) $phase,
+                ])
+                ->all())
             ->values()
             ->all();
         $registrarIds = array_values(array_unique($validated['registrars'] ?? []));
