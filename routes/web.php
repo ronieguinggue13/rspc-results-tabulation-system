@@ -124,6 +124,14 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
             ->name('registrations.clear');
         Route::post('/contests/{contest}/registrations/no-entry/{division}', [ContestantRegistrationController::class, 'markNoEntry'])
             ->name('registrations.no-entry');
+        Route::post('/contests/{contest}/registrations/{contestant}/absent', [ContestantRegistrationController::class, 'markContestantAbsent'])
+            ->name('registrations.absent');
+        Route::post('/contests/{contest}/registrations/{contestant}/team-members/{teamMember}/absent', [ContestantRegistrationController::class, 'markTeamMemberAbsent'])
+            ->name('registrations.team-members.absent');
+        Route::post('/contests/{contest}/registrations/{contestant}/disqualify-no-entry', [ContestantRegistrationController::class, 'disqualifyAndMarkNoEntry'])
+            ->name('registrations.disqualify-no-entry');
+        Route::post('/contests/{contest}/registrations/{contestant}/disqualify-replacement', [ContestantRegistrationController::class, 'removeDisqualifiedForReplacement'])
+            ->name('registrations.disqualify-replacement');
     });
 
 Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])

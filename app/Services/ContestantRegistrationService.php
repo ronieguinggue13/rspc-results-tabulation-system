@@ -9,6 +9,7 @@ use App\Models\Division;
 use App\Models\LearnerContestant;
 use App\Models\LearnerEventHistory;
 use App\Models\PhaseCode;
+use App\Models\TeamMember;
 use App\Services\Tabulation\PhaseCodeGenerator;
 use App\Support\CoachList;
 use Illuminate\Support\Facades\Auth;
@@ -271,6 +272,9 @@ class ContestantRegistrationService
             $teamMembers = $isGroup
                 ? $this->prepareTeamMembers($data['team_members'] ?? [])
                 : [];
+            if ($isGroup) {
+                $teamMembers = $this->preserveExistingTeamMemberData($lockedContestant, $teamMembers);
+            }
             $teamSchool = $isGroup ? $this->teamSchool($teamMembers) : null;
             $coach = $isGroup
                 ? CoachList::format(CoachList::parse($data['coach']))
@@ -337,91 +341,256 @@ class ContestantRegistrationService
     public function markNoEntry(Contest $contest, Division $division): Contestant
     {
         return DB::transaction(function () use ($contest, $division): Contestant {
-            $lockedContest = Contest::query()
-                ->with('category')
-                ->lockForUpdate()
-                ->findOrFail($contest->id);
+            $lockedContest = $this->lockOpenContest($contest);
 
-            $this->ensureRegistrarAssigned($lockedContest);
-
-            if (in_array($lockedContest->status, ['locked', 'published'], true)) {
-                throw ValidationException::withMessages([
-                    'contest' => 'Registration is closed for locked or published contests.',
-                ]);
-            }
-
-            if ($lockedContest->contestants()->where('division_id', $division->id)->exists()) {
-                throw ValidationException::withMessages([
-                    'division_id' => 'This division already has an entry or NO ENTRY record.',
-                ]);
-            }
-
-            return $lockedContest->contestants()->create([
-                'registration_id' => $this->generateRegistrationId($lockedContest),
-                'division_id' => $division->id,
-                'full_name' => 'NO ENTRY',
-                'pen_name' => 'NO-ENTRY-'.Str::upper(Str::random(12)),
-                'gender' => null,
-                'school' => 'NO ENTRY',
-                'coach' => 'NO ENTRY',
-                'school_paper_name' => null,
-                'station_name' => null,
-            ]);
+            return $this->createNoEntryEntry($lockedContest, $division);
         });
     }
 
-    public function delete(Contest $contest, Contestant $contestant): void
+    public function markContestantAbsent(Contest $contest, Contestant $contestant, string $reason): void
     {
-        DB::transaction(function () use ($contest, $contestant): void {
-            $lockedContest = Contest::query()
-                ->with('category')
-                ->lockForUpdate()
-                ->findOrFail($contest->id);
-
-            $this->ensureRegistrarAssigned($lockedContest);
-
-            if (in_array($lockedContest->status, ['locked', 'published'], true)) {
+        DB::transaction(function () use ($contest, $contestant, $reason): void {
+            $lockedContest = $this->lockOpenContest($contest);
+            if ($lockedContest->category->type !== 'individual') {
                 throw ValidationException::withMessages([
-                    'contest' => 'Entries cannot be removed from locked or published contests.',
+                    'contestant' => 'Mark individual group members absent from their roster entries.',
                 ]);
             }
 
             $lockedContestant = $lockedContest->contestants()
                 ->lockForUpdate()
                 ->findOrFail($contestant->id);
-
-            if (
-                $lockedContestant->scores()->exists()
-                || $lockedContestant->phaseResults()->exists()
-                || $lockedContestant->finalResult()->exists()
-                || $lockedContestant->timeRecord()->exists()
-                || $lockedContestant->schoolPaperOffenses()->exists()
-            ) {
+            if ($lockedContestant->full_name === 'NO ENTRY') {
                 throw ValidationException::withMessages([
-                    'contestant' => 'This entry cannot be removed because scoring or result records already exist.',
+                    'contestant' => 'A NO ENTRY placeholder cannot be marked absent.',
                 ]);
             }
 
-            AuditLog::create([
-                'user_id' => Auth::id(),
-                'action' => 'deleted_contestant_registration',
-                'model' => Contestant::class,
-                'model_id' => (string) $lockedContestant->id,
-                'old' => [
-                    'contest_id' => $lockedContest->id,
-                    'registration_id' => $lockedContestant->registration_id,
-                    'division_id' => $lockedContestant->division_id,
-                    'full_name' => $lockedContestant->full_name,
-                    'pen_name' => $lockedContestant->pen_name,
-                    'school_paper_name' => $lockedContestant->school_paper_name,
-                    'station_name' => $lockedContestant->station_name,
-                ],
-                'new' => null,
-                'ip' => (string) request()->ip(),
-            ]);
-
-            $lockedContestant->delete();
+            $this->recordAbsence($lockedContestant, $reason);
         });
+    }
+
+    public function markTeamMemberAbsent(
+        Contest $contest,
+        Contestant $contestant,
+        TeamMember $teamMember,
+        string $reason
+    ): void {
+        DB::transaction(function () use ($contest, $contestant, $teamMember, $reason): void {
+            $lockedContest = $this->lockOpenContest($contest);
+            if ($lockedContest->category->type !== 'group') {
+                throw ValidationException::withMessages([
+                    'contestant' => 'Only group roster members can be marked absent individually.',
+                ]);
+            }
+
+            $lockedContestant = $lockedContest->contestants()
+                ->lockForUpdate()
+                ->findOrFail($contestant->id);
+            if ($lockedContestant->full_name === 'NO ENTRY') {
+                throw ValidationException::withMessages([
+                    'contestant' => 'A NO ENTRY placeholder has no roster members to mark absent.',
+                ]);
+            }
+
+            $lockedTeamMember = $lockedContestant->teamMembers()
+                ->lockForUpdate()
+                ->findOrFail($teamMember->id);
+
+            $this->recordAbsence($lockedTeamMember, $reason);
+        });
+    }
+
+    public function disqualifyAndMarkNoEntry(Contest $contest, Contestant $contestant): Contestant
+    {
+        return DB::transaction(function () use ($contest, $contestant): Contestant {
+            $lockedContest = $this->lockOpenContest($contest);
+            $this->ensureIndividualContestant($lockedContest);
+            $divisionId = $this->removeContestantEntry(
+                $lockedContest,
+                $contestant,
+                'disqualified_contestant_marked_no_entry',
+                ['outcome' => 'NO ENTRY']
+            );
+
+            return $this->createNoEntryEntry(
+                $lockedContest,
+                Division::query()->findOrFail($divisionId)
+            );
+        });
+    }
+
+    public function removeDisqualifiedForReplacement(
+        Contest $contest,
+        Contestant $contestant,
+        bool $regionalDirectorLetterSubmitted
+    ): void {
+        if (! $regionalDirectorLetterSubmitted) {
+            throw ValidationException::withMessages([
+                'regional_director_letter_submitted' => 'Confirm the Regional Director’s signed letter has been submitted before removing this entry for replacement.',
+            ]);
+        }
+
+        DB::transaction(function () use ($contest, $contestant): void {
+            $lockedContest = $this->lockOpenContest($contest);
+            $this->ensureIndividualContestant($lockedContest);
+            $this->removeContestantEntry(
+                $lockedContest,
+                $contestant,
+                'disqualified_contestant_removed_for_replacement',
+                [
+                    'regional_director_letter_submitted' => true,
+                    'regional_director_letter_confirmed_at' => now()->toIso8601String(),
+                ]
+            );
+        });
+    }
+
+    public function delete(Contest $contest, Contestant $contestant): void
+    {
+        DB::transaction(function () use ($contest, $contestant): void {
+            $lockedContest = $this->lockOpenContest(
+                $contest,
+                'Entries cannot be removed from locked or published contests.'
+            );
+            $this->removeContestantEntry(
+                $lockedContest,
+                $contestant,
+                'deleted_contestant_registration',
+                allowNoEntry: true
+            );
+        });
+    }
+
+    private function lockOpenContest(
+        Contest $contest,
+        string $closedMessage = 'Registration is closed for locked or published contests.'
+    ): Contest {
+        $lockedContest = Contest::query()
+            ->with('category')
+            ->lockForUpdate()
+            ->findOrFail($contest->id);
+
+        $this->ensureRegistrarAssigned($lockedContest);
+
+        if (in_array($lockedContest->status, ['locked', 'published'], true)) {
+            throw ValidationException::withMessages([
+                'contest' => $closedMessage,
+            ]);
+        }
+
+        return $lockedContest;
+    }
+
+    private function createNoEntryEntry(Contest $contest, Division $division): Contestant
+    {
+        if ($contest->contestants()->where('division_id', $division->id)->exists()) {
+            throw ValidationException::withMessages([
+                'division_id' => 'This division already has an entry or NO ENTRY record.',
+            ]);
+        }
+
+        return $contest->contestants()->create([
+            'registration_id' => $this->generateRegistrationId($contest),
+            'division_id' => $division->id,
+            'full_name' => 'NO ENTRY',
+            'pen_name' => 'NO-ENTRY-'.Str::upper(Str::random(12)),
+            'gender' => null,
+            'school' => 'NO ENTRY',
+            'coach' => 'NO ENTRY',
+            'school_paper_name' => null,
+            'station_name' => null,
+        ]);
+    }
+
+    private function ensureIndividualContestant(Contest $contest): void
+    {
+        if ($contest->category->type !== 'individual') {
+            throw ValidationException::withMessages([
+                'contestant' => 'These disqualification actions are available for individual learner entries only.',
+            ]);
+        }
+    }
+
+    private function removeContestantEntry(
+        Contest $contest,
+        Contestant $contestant,
+        string $action,
+        ?array $new = null,
+        bool $allowNoEntry = false
+    ): int {
+        $lockedContestant = $contest->contestants()
+            ->lockForUpdate()
+            ->findOrFail($contestant->id);
+
+        if (! $allowNoEntry && $lockedContestant->full_name === 'NO ENTRY') {
+            throw ValidationException::withMessages([
+                'contestant' => 'A NO ENTRY placeholder cannot be removed using this action.',
+            ]);
+        }
+
+        if (
+            $lockedContestant->scores()->exists()
+            || $lockedContestant->phaseResults()->exists()
+            || $lockedContestant->finalResult()->exists()
+            || $lockedContestant->timeRecord()->exists()
+            || $lockedContestant->schoolPaperOffenses()->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'contestant' => 'This entry cannot be removed because scoring or result records already exist.',
+            ]);
+        }
+
+        AuditLog::query()->create([
+            'user_id' => Auth::id(),
+            'action' => $action,
+            'model' => Contestant::class,
+            'model_id' => (string) $lockedContestant->id,
+            'old' => [
+                'contest_id' => $contest->id,
+                'registration_id' => $lockedContestant->registration_id,
+                'division_id' => $lockedContestant->division_id,
+                'full_name' => $lockedContestant->full_name,
+                'pen_name' => $lockedContestant->pen_name,
+                'school_paper_name' => $lockedContestant->school_paper_name,
+                'station_name' => $lockedContestant->station_name,
+            ],
+            'new' => $new,
+            'ip' => (string) request()->ip(),
+        ]);
+
+        $divisionId = $lockedContestant->division_id;
+        $lockedContestant->delete();
+
+        return $divisionId;
+    }
+
+    private function recordAbsence(Contestant|TeamMember $entry, string $reason): void
+    {
+        if ($entry->absent_at !== null) {
+            throw ValidationException::withMessages([
+                'reason' => 'This learner is already marked absent.',
+            ]);
+        }
+
+        $entry->forceFill([
+            'absence_reason' => $reason,
+            'absent_at' => now(),
+            'absent_by' => Auth::id(),
+        ])->saveOrFail();
+
+        AuditLog::query()->create([
+            'user_id' => Auth::id(),
+            'action' => 'marked_learner_absent',
+            'model' => $entry::class,
+            'model_id' => (string) $entry->getKey(),
+            'old' => null,
+            'new' => [
+                'absence_reason' => $reason,
+                'absent_at' => $entry->absent_at->toIso8601String(),
+            ],
+            'ip' => (string) request()->ip(),
+        ]);
     }
 
     private function registrationLetterCode(?string $registrationId): string
@@ -488,6 +657,48 @@ class ContestantRegistrationService
 
             return $member;
         }, $teamMembers);
+    }
+
+    private function preserveExistingTeamMemberData(Contestant $contestant, array $teamMembers): array
+    {
+        $existingMembers = $contestant->teamMembers()->get();
+        $matchedIds = [];
+
+        foreach ($teamMembers as &$member) {
+            $learnerId = $member['learner_contestant_id'] ?? null;
+            $existingMember = $existingMembers->first(function (TeamMember $candidate) use (
+                $member,
+                $learnerId,
+                &$matchedIds
+            ): bool {
+                if (isset($matchedIds[$candidate->id])) {
+                    return false;
+                }
+
+                if ($learnerId !== null) {
+                    return (int) $candidate->learner_contestant_id === (int) $learnerId;
+                }
+
+                return strtolower(trim($candidate->name)) === strtolower(trim($member['name']))
+                    && $candidate->gender === $member['gender']
+                    && strtolower(trim((string) $candidate->school)) === strtolower(trim($member['school']));
+            });
+
+            if ($existingMember === null) {
+                continue;
+            }
+
+            $matchedIds[$existingMember->id] = true;
+            $member['learner_contestant_id'] ??= $existingMember->learner_contestant_id;
+            if ($existingMember->absent_at !== null) {
+                $member['absence_reason'] = $existingMember->absence_reason;
+                $member['absent_at'] = $existingMember->absent_at;
+                $member['absent_by'] = $existingMember->absent_by;
+            }
+        }
+        unset($member);
+
+        return $teamMembers;
     }
 
     private function recordTeamMemberHistory(Contestant $contestant, Contest $contest): void

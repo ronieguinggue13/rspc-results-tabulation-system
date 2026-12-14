@@ -198,13 +198,51 @@
                                     <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-700">{{ $contestant->division->name }}</td>
                                     <td class="px-6 py-4 text-sm text-gray-900">
                                         <div class="font-medium uppercase">{{ $contestant->full_name }}</div>
+                                        @if ($contestant->absent_at)
+                                            <p class="mt-1 text-xs font-medium text-red-700">
+                                                Absent · {{ $contestant->absent_at->format('Y-m-d H:i') }}
+                                                @if ($contestant->absentBy)
+                                                    · {{ $contestant->absentBy->name }}
+                                                @endif
+                                            </p>
+                                            <p class="text-xs text-gray-600">Reason: {{ $contestant->absence_reason }}</p>
+                                        @endif
                                         @if ($contestant->teamMembers->isNotEmpty())
-                                            <ul class="mt-1 space-y-0.5 text-xs text-gray-500">
+                                            <ul class="mt-2 space-y-2 text-xs text-gray-500">
                                                 @foreach ($contestant->teamMembers as $member)
-                                                    <li>
-                                                        {{ $member->name }} — Role: {{ $member->role }}
-                                                        · {{ $member->gender ?? 'Gender not recorded' }}
-                                                        · {{ $member->school ?? 'School not recorded' }}
+                                                    <li class="space-y-1">
+                                                        <div>
+                                                            {{ $member->name }} — Role: {{ $member->role }}
+                                                            · {{ $member->gender ?? 'Gender not recorded' }}
+                                                            · {{ $member->school ?? 'School not recorded' }}
+                                                        </div>
+                                                        @if ($member->absent_at)
+                                                            <p class="font-medium text-red-700">
+                                                                Absent · {{ $member->absent_at->format('Y-m-d H:i') }}
+                                                                @if ($member->absentBy)
+                                                                    · {{ $member->absentBy->name }}
+                                                                @endif
+                                                            </p>
+                                                            <p class="text-gray-600">Reason: {{ $member->absence_reason }}</p>
+                                                        @elseif (! in_array($contest->status, ['locked', 'published'], true) && $contestant->full_name !== 'NO ENTRY')
+                                                            <details class="text-gray-700">
+                                                                <summary class="cursor-pointer font-medium text-red-700">Mark member absent</summary>
+                                                                <form method="POST"
+                                                                      action="{{ route('admin.registrations.team-members.absent', [$contest, $contestant, $member]) }}"
+                                                                      class="mt-2 space-y-2">
+                                                                    @csrf
+                                                                    <label class="block">
+                                                                        Reason
+                                                                        <textarea name="reason" required maxlength="2000" rows="2"
+                                                                                  class="mt-1 block w-full rounded-md border-gray-300 text-xs shadow-sm"></textarea>
+                                                                    </label>
+                                                                    <button type="submit"
+                                                                            class="rounded-md border border-red-700 px-2 py-1 font-medium text-red-700 hover:bg-red-50">
+                                                                        Confirm absence
+                                                                    </button>
+                                                                </form>
+                                                            </details>
+                                                        @endif
                                                     </li>
                                                 @endforeach
                                             </ul>
@@ -243,19 +281,71 @@
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-right text-sm">
                                         @if (! in_array($contest->status, ['locked', 'published'], true))
-                                            <div class="flex items-center justify-end gap-3">
-                                                <a href="{{ route('admin.registrations.edit', [$contest, $contestant]) }}"
-                                                   class="font-medium text-indigo-700 hover:text-indigo-900">
-                                                    Edit
-                                                </a>
-                                                <form method="POST" action="{{ route('admin.registrations.destroy', [$contest, $contestant]) }}"
-                                                      onsubmit="return confirm('Remove this entry and its roster and blind codes? Entries with scores or results cannot be removed.')">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="font-medium text-red-700 hover:text-red-900">
-                                                        Clear entry
-                                                    </button>
-                                                </form>
+                                            <div class="flex flex-col items-end gap-2">
+                                                <div class="flex items-center justify-end gap-3">
+                                                    <a href="{{ route('admin.registrations.edit', [$contest, $contestant]) }}"
+                                                       class="font-medium text-indigo-700 hover:text-indigo-900">
+                                                        Edit
+                                                    </a>
+                                                    <form method="POST" action="{{ route('admin.registrations.destroy', [$contest, $contestant]) }}"
+                                                          onsubmit="return confirm('Remove this entry and its roster and blind codes? Entries with scores or results cannot be removed.')">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit" class="font-medium text-red-700 hover:text-red-900">
+                                                            Clear entry
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                                @if ($contest->category->type === 'individual' && $contestant->full_name !== 'NO ENTRY')
+                                                    @if (! $contestant->absent_at)
+                                                        <details class="text-left">
+                                                            <summary class="cursor-pointer font-medium text-red-700">Mark absent</summary>
+                                                            <form method="POST"
+                                                                  action="{{ route('admin.registrations.absent', [$contest, $contestant]) }}"
+                                                                  class="mt-2 w-64 space-y-2">
+                                                                @csrf
+                                                                <label class="block text-xs text-gray-700">
+                                                                    Required reason
+                                                                    <textarea name="reason" required maxlength="2000" rows="2"
+                                                                              class="mt-1 block w-full rounded-md border-gray-300 text-xs shadow-sm"></textarea>
+                                                                </label>
+                                                                <button type="submit"
+                                                                        class="rounded-md border border-red-700 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50">
+                                                                    Confirm absence
+                                                                </button>
+                                                            </form>
+                                                        </details>
+                                                    @endif
+                                                    <details class="text-left">
+                                                        <summary class="cursor-pointer font-medium text-red-800">Disqualification actions</summary>
+                                                        <div class="mt-2 w-64 space-y-3">
+                                                            <form method="POST"
+                                                                  action="{{ route('admin.registrations.disqualify-no-entry', [$contest, $contestant]) }}"
+                                                                  onsubmit="return confirm('Remove this entry and mark its division as NO ENTRY? This cannot be undone.')">
+                                                                @csrf
+                                                                <button type="submit"
+                                                                        class="rounded-md border border-red-800 px-2 py-1 text-xs font-medium text-red-800 hover:bg-red-50">
+                                                                    Disqualify and mark NO ENTRY
+                                                                </button>
+                                                            </form>
+                                                            <form method="POST"
+                                                                  action="{{ route('admin.registrations.disqualify-replacement', [$contest, $contestant]) }}"
+                                                                  onsubmit="return confirm('Remove this disqualified entry to allow a replacement?')"
+                                                                  class="space-y-2">
+                                                                @csrf
+                                                                <label class="flex items-start gap-2 text-left text-xs text-gray-700">
+                                                                    <input type="checkbox" name="regional_director_letter_submitted" value="1" required
+                                                                           class="mt-0.5 rounded border-gray-300">
+                                                                    <span>I confirm the letter signed by the Regional Director has been submitted.</span>
+                                                                </label>
+                                                                <button type="submit"
+                                                                        class="rounded-md border border-red-800 px-2 py-1 text-xs font-medium text-red-800 hover:bg-red-50">
+                                                                    Remove for replacement
+                                                                </button>
+                                                            </form>
+                                                        </div>
+                                                    </details>
+                                                @endif
                                             </div>
                                         @else
                                             <span class="text-gray-500">Locked</span>

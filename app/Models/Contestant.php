@@ -16,6 +16,9 @@ class Contestant extends Model
         'registration_id',
         'learner_contestant_id',
         'conference_name',
+        'absence_reason',
+        'absent_at',
+        'absent_by',
         'division_id',
         'contest_id',
         'full_name',
@@ -26,6 +29,13 @@ class Contestant extends Model
         'school_paper_name',
         'station_name',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'absent_at' => 'datetime',
+        ];
+    }
 
     public function division(): BelongsTo
     {
@@ -40,6 +50,11 @@ class Contestant extends Model
     public function learnerContestant(): BelongsTo
     {
         return $this->belongsTo(LearnerContestant::class);
+    }
+
+    public function absentBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'absent_by');
     }
 
     public function teamMembers(): HasMany

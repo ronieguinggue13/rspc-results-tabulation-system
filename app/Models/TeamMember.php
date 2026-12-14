@@ -17,7 +17,17 @@ class TeamMember extends Model
         'gender',
         'school',
         'role',
+        'absence_reason',
+        'absent_at',
+        'absent_by',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'absent_at' => 'datetime',
+        ];
+    }
 
     public function contestant(): BelongsTo
     {
@@ -27,5 +37,10 @@ class TeamMember extends Model
     public function learnerContestant(): BelongsTo
     {
         return $this->belongsTo(LearnerContestant::class);
+    }
+
+    public function absentBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'absent_by');
     }
 }

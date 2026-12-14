@@ -7,11 +7,12 @@ use App\Http\Requests\StoreContestantRequest;
 use App\Http\Requests\StoreEnclosure1AImportRequest;
 use App\Imports\Enclosure1AContestantImport;
 use App\Models\Contest;
-use App\Models\ContestCategory;
 use App\Models\Contestant;
+use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\JudgeScoreSheet;
 use App\Models\PrintLog;
+use App\Models\TeamMember;
 use App\Services\ContestantRegistrationService;
 use App\Services\Enclosure1AContestantImportService;
 use Illuminate\Contracts\View\View;
@@ -436,6 +437,72 @@ class ContestantRegistrationController extends Controller
             ->with('status', 'Division '.$division->code.' set to NO ENTRY.');
     }
 
+    public function markContestantAbsent(
+        Request $request,
+        Contest $contest,
+        Contestant $contestant,
+        ContestantRegistrationService $registrationService
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:2000'],
+        ]);
+        $registrationService->markContestantAbsent($contest, $contestant, trim($validated['reason']));
+
+        return to_route('admin.registrations.show', $contest)
+            ->with('status', $contestant->full_name.' marked absent.');
+    }
+
+    public function markTeamMemberAbsent(
+        Request $request,
+        Contest $contest,
+        Contestant $contestant,
+        TeamMember $teamMember,
+        ContestantRegistrationService $registrationService
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:2000'],
+        ]);
+        $registrationService->markTeamMemberAbsent(
+            $contest,
+            $contestant,
+            $teamMember,
+            trim($validated['reason'])
+        );
+
+        return to_route('admin.registrations.show', $contest)
+            ->with('status', $teamMember->name.' marked absent.');
+    }
+
+    public function disqualifyAndMarkNoEntry(
+        Contest $contest,
+        Contestant $contestant,
+        ContestantRegistrationService $registrationService
+    ): RedirectResponse {
+        $registrationService->disqualifyAndMarkNoEntry($contest, $contestant);
+
+        return to_route('admin.registrations.show', $contest)
+            ->with('status', $contestant->full_name.' disqualified and division marked NO ENTRY.');
+    }
+
+    public function removeDisqualifiedForReplacement(
+        Request $request,
+        Contest $contest,
+        Contestant $contestant,
+        ContestantRegistrationService $registrationService
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'regional_director_letter_submitted' => ['required', 'accepted'],
+        ]);
+        $registrationService->removeDisqualifiedForReplacement(
+            $contest,
+            $contestant,
+            (bool) $validated['regional_director_letter_submitted']
+        );
+
+        return to_route('admin.registrations.show', $contest)
+            ->with('status', $contestant->full_name.' removed for replacement; the signed Regional Director letter was confirmed.');
+    }
+
     public function destroy(
         Contest $contest,
         Contestant $contestant,
@@ -574,7 +641,11 @@ class ContestantRegistrationController extends Controller
 
     private function registrationListQuery(Contest $contest, string $sort, string $direction)
     {
-        $query = $contest->contestants()->with(['division', 'teamMembers']);
+        $query = $contest->contestants()->with([
+            'division',
+            'absentBy',
+            'teamMembers.absentBy',
+        ]);
 
         if ($sort === 'division') {
             $query->orderBy(
