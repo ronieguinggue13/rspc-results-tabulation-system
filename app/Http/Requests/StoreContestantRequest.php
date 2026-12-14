@@ -33,8 +33,21 @@ class StoreContestantRequest extends FormRequest
             $divisionRules[] = $uniqueDivision;
         }
 
+        $hasLearnerLrn = filled($this->input('lrn'))
+            || collect($this->input('team_members', []))
+                ->contains(fn ($member): bool => filled($member['lrn'] ?? null));
+
         return [
             'registration_id' => ['nullable', 'string', 'max:50', Rule::unique('contestants', 'registration_id')->ignore($contestant instanceof Contestant ? $contestant->id : null)],
+            'lrn' => $contestType === 'individual'
+                ? ['nullable', 'string', 'digits:12']
+                : ['prohibited'],
+            'conference_name' => [
+                'nullable',
+                'string',
+                'max:255',
+                Rule::requiredIf($hasLearnerLrn),
+            ],
             'division_id' => $divisionRules,
             'full_name' => ['required', 'string', 'max:255'],
             'gender' => $contestType === 'group'
@@ -55,11 +68,12 @@ class StoreContestantRequest extends FormRequest
             'team_members' => $contestType === 'group'
                 ? ['required', 'array', 'min:1']
                 : ['prohibited'],
-            'team_members.*' => ['required', 'array:name,role,gender,school'],
+            'team_members.*' => ['required', 'array:name,role,gender,school,lrn'],
             'team_members.*.name' => ['required', 'string', 'max:255'],
             'team_members.*.role' => ['required', 'string', 'max:255'],
             'team_members.*.gender' => ['required', 'string', 'max:30'],
             'team_members.*.school' => ['required', 'string', 'max:255'],
+            'team_members.*.lrn' => ['nullable', 'string', 'digits:12', 'distinct'],
         ];
     }
 }

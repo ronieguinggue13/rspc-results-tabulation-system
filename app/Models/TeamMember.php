@@ -12,6 +12,7 @@ class TeamMember extends Model
 
     protected $fillable = [
         'contestant_id',
+        'learner_contestant_id',
         'name',
         'gender',
         'school',
@@ -21,5 +22,10 @@ class TeamMember extends Model
     public function contestant(): BelongsTo
     {
         return $this->belongsTo(Contestant::class);
+    }
+
+    public function learnerContestant(): BelongsTo
+    {
+        return $this->belongsTo(LearnerContestant::class);
     }
 }

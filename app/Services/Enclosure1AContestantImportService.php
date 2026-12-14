@@ -92,6 +92,8 @@ class Enclosure1AContestantImportService
             $role = $this->firstCell($row, ['role', 'team_role', 'assigned_task', 'task']);
             $teamEntryName = $this->firstCell($row, ['team_entry_name', 'team_name']);
             $teamMemberId = $this->firstCell($row, ['team_member_id', 'member_id']);
+            $lrn = $this->firstCell($row, ['lrn', 'learner_reference_number']);
+            $conferenceName = $this->firstCell($row, ['conference_name', 'rspc_conference', 'rspc_event']);
 
             foreach ([
                 'Level' => $this->cell($row, 'level'),
@@ -143,6 +145,14 @@ class Enclosure1AContestantImportService
                 $rowErrors[] = 'Team Member ID must be a whole number.';
             }
 
+            if ($lrn !== '' && ! preg_match('/^\d{12}$/', $lrn)) {
+                $rowErrors[] = 'LRN must contain exactly 12 digits.';
+            }
+
+            if ($conferenceName !== '' && mb_strlen($conferenceName) > 255) {
+                $rowErrors[] = 'RSPC conference/event name must not exceed 255 characters.';
+            }
+
             if ($level === null) {
                 $rowErrors[] = 'Level must be Elem/Elementary or Sec/Secondary.';
             }
@@ -156,6 +166,9 @@ class Enclosure1AContestantImportService
 
             if ($category === null && $categoryName !== '') {
                 $rowErrors[] = 'Category is unknown or ambiguous.';
+            }
+            if ($category?->type === 'school_paper' && $lrn !== '') {
+                $rowErrors[] = 'LRN is only supported for individual entries and group roster members.';
             }
 
             $divisionKey = $this->normalize($divisionLabel);
@@ -235,6 +248,7 @@ class Enclosure1AContestantImportService
                     'team_member_ids' => [],
                     'members' => [],
                     'coaches' => [],
+                    'conference_names' => [],
                     'row_numbers' => [],
                     'station_names' => [],
                     'school_paper_names' => [],
@@ -249,6 +263,9 @@ class Enclosure1AContestantImportService
                 if ($teamMemberId !== '') {
                     $groupBatches[$groupKey]['team_member_ids'][$teamMemberId] = $teamMemberId;
                 }
+                if ($conferenceName !== '') {
+                    $groupBatches[$groupKey]['conference_names'][$conferenceName] = $conferenceName;
+                }
                 foreach (CoachList::parse($coach) as $teamCoach) {
                     $groupBatches[$groupKey]['coaches'][strtolower($teamCoach)] = $teamCoach;
                 }
@@ -258,6 +275,7 @@ class Enclosure1AContestantImportService
                     'role' => $role === '' ? 'Team member' : $role,
                     'gender' => $gender,
                     'school' => $school,
+                    'lrn' => $lrn === '' ? null : $lrn,
                     'team_member_id' => $teamMemberId === '' ? null : (int) $teamMemberId,
                 ];
                 $groupBatches[$groupKey]['row_numbers'][] = $rowNumber;
@@ -280,6 +298,8 @@ class Enclosure1AContestantImportService
                     'gender' => $gender === '' ? null : $gender,
                     'school' => $school,
                     'coach' => $coach,
+                    'lrn' => $lrn === '' ? null : $lrn,
+                    'conference_name' => $conferenceName === '' ? null : $conferenceName,
                     'school_paper_name' => $schoolPaperName === '' ? null : $schoolPaperName,
                     'station_name' => $stationName === '' ? null : $stationName,
                     'team_members' => [],
@@ -318,6 +338,14 @@ class Enclosure1AContestantImportService
             if (count($batch['team_entry_names']) > 1) {
                 foreach ($batch['row_numbers'] as $rowNumber) {
                     $this->recordFailure($report, $rowNumber, 'Rows for one group team must use the same Team Entry Name.');
+                }
+
+                continue;
+            }
+
+            if (count($batch['conference_names']) > 1) {
+                foreach ($batch['row_numbers'] as $rowNumber) {
+                    $this->recordFailure($report, $rowNumber, 'Rows for one group team must use the same RSPC conference/event name.');
                 }
 
                 continue;
@@ -362,6 +390,7 @@ class Enclosure1AContestantImportService
                 'division_id' => $batch['division']->id,
                 'full_name' => $teamEntryName,
                 'team_entry_name' => $teamEntryName,
+                'conference_name' => array_values($batch['conference_names'])[0] ?? null,
                 'gender' => null,
                 'school' => $firstMember['school'],
                 'coach' => $teamCoach,

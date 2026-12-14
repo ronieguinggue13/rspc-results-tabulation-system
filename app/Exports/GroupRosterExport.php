@@ -16,7 +16,7 @@ class GroupRosterExport implements FromCollection, WithHeadings
         $this->contest->loadMissing('category');
 
         return $this->contest->contestants()
-            ->with(['division', 'teamMembers'])
+            ->with(['division', 'teamMembers.learnerContestant'])
             ->orderBy('division_id')
             ->get()
             ->flatMap(fn ($contestant): Collection => $contestant->teamMembers->map(
@@ -35,6 +35,8 @@ class GroupRosterExport implements FromCollection, WithHeadings
                     'role' => $member->role,
                     'school_paper_name' => $contestant->school_paper_name,
                     'station_name' => $contestant->station_name,
+                    'lrn' => $member->learnerContestant?->lrn,
+                    'conference_name' => $contestant->conference_name,
                 ]
             ))
             ->values();
@@ -57,6 +59,8 @@ class GroupRosterExport implements FromCollection, WithHeadings
             'Role',
             'School Paper Name',
             'Station Name',
+            'LRN',
+            'Conference Name',
         ];
     }
 }

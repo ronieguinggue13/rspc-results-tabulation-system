@@ -14,6 +14,8 @@ class Contestant extends Model
 
     protected $fillable = [
         'registration_id',
+        'learner_contestant_id',
+        'conference_name',
         'division_id',
         'contest_id',
         'full_name',
@@ -35,6 +37,11 @@ class Contestant extends Model
         return $this->belongsTo(Contest::class);
     }
 
+    public function learnerContestant(): BelongsTo
+    {
+        return $this->belongsTo(LearnerContestant::class);
+    }
+
     public function teamMembers(): HasMany
     {
         return $this->hasMany(TeamMember::class);
@@ -53,6 +60,11 @@ class Contestant extends Model
     public function phaseCodes(): HasMany
     {
         return $this->hasMany(PhaseCode::class);
+    }
+
+    public function learnerEventHistories(): HasMany
+    {
+        return $this->hasMany(LearnerEventHistory::class);
     }
 
     public function timeRecord(): HasOne

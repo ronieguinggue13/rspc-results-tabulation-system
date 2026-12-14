@@ -352,14 +352,16 @@ class ContestantRegistrationController extends Controller
         }
 
         $divisions = Division::query()->orderBy('code')->get();
+        $conferenceName = old('conference_name', '');
         $teamMembers = [[
             'name' => '',
             'role' => '',
             'gender' => '',
             'school' => '',
+            'lrn' => '',
         ]];
 
-        return view('admin.registrations.create', compact('contest', 'divisions', 'teamMembers'));
+        return view('admin.registrations.create', compact('contest', 'divisions', 'teamMembers', 'conferenceName'));
     }
 
     public function edit(Contest $contest, Contestant $contestant): View|RedirectResponse
@@ -373,15 +375,17 @@ class ContestantRegistrationController extends Controller
         }
 
         $contestant = $contest->contestants()
-            ->with('teamMembers')
+            ->with(['teamMembers.learnerContestant', 'learnerContestant'])
             ->findOrFail($contestant->id);
         $divisions = Division::query()->orderBy('code')->get();
+        $conferenceName = old('conference_name', $contestant->conference_name ?? '');
         $teamMembers = $contestant->teamMembers
             ->map(fn ($member): array => [
                 'name' => $member->name,
                 'role' => $member->role,
                 'gender' => $member->gender ?? $contestant->gender ?? '',
                 'school' => $member->school ?: $contestant->school,
+                'lrn' => $member->learnerContestant?->lrn ?? '',
             ])
             ->all();
 
@@ -391,10 +395,11 @@ class ContestantRegistrationController extends Controller
                 'role' => '',
                 'gender' => '',
                 'school' => $contestant->school,
+                'lrn' => '',
             ]];
         }
 
-        return view('admin.registrations.create', compact('contest', 'contestant', 'divisions', 'teamMembers'));
+        return view('admin.registrations.create', compact('contest', 'contestant', 'divisions', 'teamMembers', 'conferenceName'));
     }
 
     public function store(

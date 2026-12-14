@@ -6,6 +6,8 @@ use App\Models\AuditLog;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\Division;
+use App\Models\LearnerContestant;
+use App\Models\LearnerEventHistory;
 use App\Models\PhaseCode;
 use App\Services\Tabulation\PhaseCodeGenerator;
 use App\Support\CoachList;
@@ -57,7 +59,12 @@ class ContestantRegistrationService
             }
 
             $isGroup = $lockedContest->category->type === 'group';
-            $teamMembers = $data['team_members'] ?? [];
+            $teamMembers = $isGroup
+                ? $this->prepareTeamMembers($data['team_members'] ?? [])
+                : [];
+            $learner = $lockedContest->category->type !== 'individual'
+                ? null
+                : $this->resolveLearner($data['lrn'] ?? null, $data['full_name']);
             $teamSchool = $isGroup ? $this->teamSchool($teamMembers) : null;
             $coach = $isGroup
                 ? CoachList::format(CoachList::parse($data['coach']))
@@ -70,6 +77,8 @@ class ContestantRegistrationService
 
             $contestant = $lockedContest->contestants()->create([
                 'registration_id' => $data['registration_id'] ?? $this->generateRegistrationId($lockedContest),
+                'learner_contestant_id' => $learner?->id,
+                'conference_name' => $data['conference_name'] ?? null,
                 'division_id' => $data['division_id'],
                 'full_name' => Str::upper($data['full_name']),
                 'pen_name' => (string) Str::uuid(),
@@ -96,6 +105,13 @@ class ContestantRegistrationService
 
             $contestant->pen_name = $phaseOneCode->code;
             $contestant->saveOrFail();
+
+            if ($learner !== null) {
+                $this->recordEventHistory($learner, $contestant, $lockedContest);
+            }
+            if ($isGroup) {
+                $this->recordTeamMemberHistory($contestant, $lockedContest);
+            }
 
             return $contestant;
         });
@@ -134,6 +150,8 @@ class ContestantRegistrationService
 
                 return $this->register($lockedContest, $data);
             }
+
+            $data['team_members'] = $this->prepareTeamMembers($data['team_members']);
 
             if (
                 ! empty($data['registration_id'])
@@ -204,8 +222,10 @@ class ContestantRegistrationService
             );
             $existingEntry->gender = null;
             $existingEntry->school = $teamSchool;
+            $existingEntry->conference_name = $data['conference_name'] ?? $existingEntry->conference_name;
             $existingEntry->coach = $data['coach'] ?? $existingEntry->coach;
             $existingEntry->saveOrFail();
+            $this->recordTeamMemberHistory($existingEntry, $lockedContest);
 
             return $existingEntry;
         });
@@ -248,7 +268,9 @@ class ContestantRegistrationService
             }
 
             $isGroup = $lockedContest->category->type === 'group';
-            $teamMembers = $data['team_members'] ?? [];
+            $teamMembers = $isGroup
+                ? $this->prepareTeamMembers($data['team_members'] ?? [])
+                : [];
             $teamSchool = $isGroup ? $this->teamSchool($teamMembers) : null;
             $coach = $isGroup
                 ? CoachList::format(CoachList::parse($data['coach']))
@@ -259,8 +281,25 @@ class ContestantRegistrationService
                 ]);
             }
 
+            $existingLearner = $lockedContestant->learnerContestant;
+            $newLrn = trim((string) ($data['lrn'] ?? ''));
+            if (
+                ! $isGroup
+                && $existingLearner !== null
+                && $newLrn !== $existingLearner->lrn
+            ) {
+                throw ValidationException::withMessages([
+                    'lrn' => 'To replace a learner, remove the old entry first, then register the replacement as a new learner.',
+                ]);
+            }
+            $learner = $lockedContest->category->type === 'individual'
+                ? $this->resolveLearner($data['lrn'] ?? null, $data['full_name'])
+                : null;
+
             $lockedContestant->fill([
                 'registration_id' => $data['registration_id'] ?? $lockedContestant->registration_id,
+                'learner_contestant_id' => $learner?->id,
+                'conference_name' => $data['conference_name'] ?? null,
                 'division_id' => $data['division_id'],
                 'full_name' => Str::upper($data['full_name']),
                 'gender' => $isGroup ? null : ($data['gender'] ?? null),
@@ -286,6 +325,9 @@ class ContestantRegistrationService
             if ($lockedContest->category->type === 'group') {
                 $lockedContestant->teamMembers()->delete();
                 $lockedContestant->teamMembers()->createMany($teamMembers);
+                $this->recordTeamMemberHistory($lockedContestant, $lockedContest);
+            } elseif ($learner !== null) {
+                $this->recordEventHistory($learner, $lockedContestant, $lockedContest);
             }
 
             return $lockedContestant;
@@ -406,9 +448,81 @@ class ContestantRegistrationService
                 default => 'X',
             };
             $registrationId = $contest->category->eventCode().$levelCode.$mediumCode.'-'.str_pad((string) random_int(0, 99999), 5, '0', STR_PAD_LEFT);
-        } while (Contestant::query()->where('registration_id', $registrationId)->exists());
+        } while (
+            Contestant::query()->where('registration_id', $registrationId)->exists()
+            || LearnerEventHistory::query()->where('registration_id', $registrationId)->exists()
+        );
 
         return $registrationId;
+    }
+
+    private function resolveLearner(?string $lrn, string $fullName): ?LearnerContestant
+    {
+        $lrn = trim((string) $lrn);
+        if ($lrn === '') {
+            return null;
+        }
+
+        $learner = LearnerContestant::query()->firstOrCreate(
+            ['lrn' => $lrn],
+            ['full_name' => Str::upper(trim($fullName))]
+        );
+        if ($learner->full_name !== Str::upper(trim($fullName))) {
+            $learner->full_name = Str::upper(trim($fullName));
+            $learner->saveOrFail();
+        }
+
+        return $learner;
+    }
+
+    private function prepareTeamMembers(array $teamMembers): array
+    {
+        return array_map(function (array $member): array {
+            $lrn = trim((string) ($member['lrn'] ?? ''));
+            if ($lrn !== '') {
+                $learner = $this->resolveLearner($lrn, $member['name']);
+                $member['learner_contestant_id'] = $learner?->id;
+            }
+
+            unset($member['lrn']);
+
+            return $member;
+        }, $teamMembers);
+    }
+
+    private function recordTeamMemberHistory(Contestant $contestant, Contest $contest): void
+    {
+        foreach ($contestant->teamMembers()->with('learnerContestant')->get() as $member) {
+            if ($member->learnerContestant !== null) {
+                $this->recordEventHistory($member->learnerContestant, $contestant, $contest);
+            }
+        }
+    }
+
+    private function recordEventHistory(
+        LearnerContestant $learner,
+        Contestant $contestant,
+        Contest $contest
+    ): void {
+        $conferenceName = trim((string) $contestant->conference_name);
+        if ($conferenceName === '') {
+            throw ValidationException::withMessages([
+                'conference_name' => 'Enter the current RSPC conference name to record learner history.',
+            ]);
+        }
+        $contestName = $contest->category->name.' · '.$contest->level.' · '.$contest->language;
+        $history = $learner->eventHistories()
+            ->where('conference_name', $conferenceName)
+            ->where('contest_name', $contestName)
+            ->first() ?? $learner->eventHistories()->make();
+        $history->fill([
+            'conference_name' => $conferenceName,
+            'contest_name' => $contestName,
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'registration_id' => $contestant->registration_id,
+            'source' => 'registration',
+        ])->saveOrFail();
     }
 
     private function teamSchool(array $teamMembers): string

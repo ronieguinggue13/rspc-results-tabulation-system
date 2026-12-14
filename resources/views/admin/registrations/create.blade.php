@@ -73,6 +73,24 @@
                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                 </div>
 
+                @if ($contest->category->type === 'individual')
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label for="lrn" class="block text-sm font-medium text-gray-700">Learner Reference Number (LRN)</label>
+                            <input id="lrn" name="lrn" value="{{ old('lrn', $editing ? $contestant->learnerContestant?->lrn : '') }}"
+                                   inputmode="numeric" pattern="[0-9]{12}" maxlength="12"
+                                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label for="conference_name" class="block text-sm font-medium text-gray-700">Current RSPC conference/event name</label>
+                            <input id="conference_name" name="conference_name" value="{{ $conferenceName }}"
+                                   maxlength="255" placeholder="e.g. RSPC 2026"
+                                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        </div>
+                    </div>
+                    <p class="-mt-4 text-xs text-gray-500">Enter the 12-digit LRN to link this learner's current contest and prior RSPC history.</p>
+                @endif
+
                 @if (! $contest->category->usesStationName())
                     <div>
                         <label for="school_paper_name" class="block text-sm font-medium text-gray-700">
@@ -117,12 +135,18 @@
 
                 @if ($contest->category->type === 'group')
                     <section x-data="{ members: @js(old('team_members', $teamMembers)) }" class="space-y-4 border-t border-gray-200 pt-5">
+                        <div>
+                            <label for="conference_name" class="block text-sm font-medium text-gray-700">Current RSPC conference/event name</label>
+                            <input id="conference_name" name="conference_name" value="{{ $conferenceName }}"
+                                   maxlength="255" placeholder="e.g. RSPC 2026"
+                                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        </div>
                         <div class="flex items-center justify-between gap-3">
                             <div>
                                 <h3 class="text-sm font-medium text-gray-900">Team members</h3>
-                                <p class="text-xs text-gray-500">Add each learner-contestant's gender, school, and role or assigned task. Separate multiple roles or tasks with commas.</p>
+                                <p class="text-xs text-gray-500">Add each learner-contestant's LRN, gender, school, and role or assigned task. Separate multiple roles or tasks with commas.</p>
                             </div>
-                            <button type="button" @click="members.push({ name: '', role: '', gender: '', school: '' })"
+                            <button type="button" @click="members.push({ name: '', role: '', gender: '', school: '', lrn: '' })"
                                     class="text-sm font-medium text-indigo-700 hover:text-indigo-900">
                                 Add member
                             </button>
@@ -160,6 +184,12 @@
                                 <div>
                                     <label :for="`member-school-${index}`" class="block text-xs font-medium text-gray-700">School</label>
                                     <input :id="`member-school-${index}`" x-model="member.school" :name="`team_members[${index}][school]`" required maxlength="255"
+                                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                </div>
+                                <div>
+                                    <label :for="`member-lrn-${index}`" class="block text-xs font-medium text-gray-700">Learner Reference Number (LRN)</label>
+                                    <input :id="`member-lrn-${index}`" x-model="member.lrn" :name="`team_members[${index}][lrn]`"
+                                           inputmode="numeric" pattern="[0-9]{12}" maxlength="12"
                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                                 </div>
                             </div>

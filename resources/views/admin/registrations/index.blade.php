@@ -2,25 +2,31 @@
     <x-slot name="header">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">Contest registrations</h2>
-            <form method="GET"
-                  action="{{ route('admin.registrations.print-batch') }}"
-                  target="_blank"
-                  class="flex flex-wrap items-center gap-2">
-                <input type="hidden" name="contest_type" value="individual">
-                <label for="header-individual-print-phase" class="text-sm font-medium text-gray-700">Phase</label>
-                <select id="header-individual-print-phase"
-                        name="phase"
-                        required
-                        class="rounded-md border-gray-300 text-sm shadow-sm">
-                    @foreach ([1, 2, 3] as $phaseOption)
-                        <option value="{{ $phaseOption }}">Phase {{ $phaseOption }}</option>
-                    @endforeach
-                </select>
-                <button type="submit"
-                        class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
-                    Print all individual registration lists
-                </button>
-            </form>
+            <div class="flex flex-wrap items-center gap-3">
+                <a href="{{ route('admin.learners.index') }}"
+                   class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
+                    Learner history dashboard
+                </a>
+                <form method="GET"
+                      action="{{ route('admin.registrations.print-batch') }}"
+                      target="_blank"
+                      class="flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="contest_type" value="individual">
+                    <label for="header-individual-print-phase" class="text-sm font-medium text-gray-700">Phase</label>
+                    <select id="header-individual-print-phase"
+                            name="phase"
+                            required
+                            class="rounded-md border-gray-300 text-sm shadow-sm">
+                        @foreach ([1, 2, 3] as $phaseOption)
+                            <option value="{{ $phaseOption }}">Phase {{ $phaseOption }}</option>
+                        @endforeach
+                    </select>
+                    <button type="submit"
+                            class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
+                        Print all individual registration lists
+                    </button>
+                </form>
+            </div>
         </div>
     </x-slot>
 
@@ -78,10 +84,10 @@
                     <h3 class="text-lg font-semibold text-gray-900">Import Enclosure 1A</h3>
                     <p class="mt-1 text-sm text-gray-600">
                         Workbook headings: Level, Category, Medium, Name, Gender or Sex, Coach, School, Division.
-                        Optional headings: Registration ID, School Paper or School Paper Name for non-broadcast entries, and Station Name for broadcast entries.
+                        Optional headings: Registration ID, LRN and Conference Name, School Paper or School Paper Name for non-broadcast entries, and Station Name for broadcast entries.
                     </p>
                     <p class="mt-1 text-xs text-amber-700">
-                        In group categories, each row is one learner-contestant with member-level Gender, School, and Role. Coach values from group rows are combined on the team entry. Use the group roster export to round-trip existing member IDs.
+                        In group categories, each row is one learner-contestant with member-level LRN, Gender, School, and Role. Coach values from group rows are combined on the team entry. Use the group roster export to round-trip existing member IDs.
                     </p>
                     <form method="POST" action="{{ route('admin.registrations.import') }}" enctype="multipart/form-data" class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
                         @csrf

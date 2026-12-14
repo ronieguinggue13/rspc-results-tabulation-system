@@ -67,6 +67,9 @@
                         <x-nav-link :href="route('admin.registrations.index')" :active="request()->routeIs('admin.registrations.*')">
                             {{ __('Registrations') }}
                         </x-nav-link>
+                        <x-nav-link :href="route('admin.learners.index')" :active="request()->routeIs('admin.learners.*')">
+                            {{ __('Learner History') }}
+                        </x-nav-link>
                     @endif
                 </div>
             </div>
@@ -126,6 +129,9 @@
             @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin', 'registrar']))
                 <x-responsive-nav-link :href="route('admin.registrations.index')" :active="request()->routeIs('admin.registrations.*')">
                     {{ __('Registrations') }}
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('admin.learners.index')" :active="request()->routeIs('admin.learners.*')">
+                    {{ __('Learner History') }}
                 </x-responsive-nav-link>
             @endif
             @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin', 'tabulator']))

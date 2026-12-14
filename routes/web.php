@@ -10,6 +10,7 @@ use App\Http\Controllers\CriterionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EventStandingDashboardController;
 use App\Http\Controllers\JudgeScoreSheetController;
+use App\Http\Controllers\LearnerContestantController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicResultsController;
 use App\Http\Controllers\ReportController;
@@ -81,6 +82,12 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
+        Route::get('/learners', [LearnerContestantController::class, 'index'])
+            ->name('learners.index');
+        Route::post('/learners', [LearnerContestantController::class, 'store'])
+            ->name('learners.store');
+        Route::post('/learners/{learnerContestant}/history', [LearnerContestantController::class, 'addHistory'])
+            ->name('learners.history.store');
         Route::get('/registrations', [ContestantRegistrationController::class, 'index'])
             ->name('registrations.index');
         Route::get('/registrations/print-batch', [ContestantRegistrationController::class, 'printBatch'])
