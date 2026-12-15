@@ -118,6 +118,32 @@ class ContestantRegistrationTest extends TestCase
         $this->assertDatabaseCount('phase_codes', 3);
     }
 
+    public function test_school_paper_registration_replaces_entry_name_with_school_head(): void
+    {
+        $contest = $this->createContest('school_paper');
+        $division = Division::factory()->create();
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.registrations.create', $contest))
+            ->assertOk()
+            ->assertSee('School head')
+            ->assertDontSee('Entry name');
+
+        $entry = $this->validEntry($division, 'Ignored Entry Name', 'The Campus Voice');
+        $entry['school_head'] = 'Maria Santos';
+
+        $this->actingAs($this->admin())
+            ->post(route('admin.registrations.store', $contest), $entry)
+            ->assertRedirect(route('admin.registrations.show', $contest));
+
+        $this->assertDatabaseHas('contestants', [
+            'contest_id' => $contest->id,
+            'full_name' => 'THE CAMPUS VOICE',
+            'school_paper_name' => 'The Campus Voice',
+            'school_head' => 'Maria Santos',
+        ]);
+    }
+
     public function test_school_paper_registration_allows_five_entries_per_division_and_rejects_a_sixth(): void
     {
         $contest = $this->createContest('school_paper');

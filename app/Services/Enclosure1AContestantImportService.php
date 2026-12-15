@@ -88,6 +88,7 @@ class Enclosure1AContestantImportService
             );
             $stationName = $this->firstCell($row, ['station_name', 'station']);
             $schoolPaperName = $this->firstCell($row, ['school_paper_name', 'school_paper']);
+            $schoolHead = $this->firstCell($row, ['school_head', 'principal', 'school_principal']);
             $registrationId = $this->cell($row, 'registration_id');
             $role = $this->firstCell($row, ['role', 'team_role', 'assigned_task', 'task']);
             $teamEntryName = $this->firstCell($row, ['team_entry_name', 'team_name']);
@@ -131,6 +132,10 @@ class Enclosure1AContestantImportService
 
             if ($schoolPaperName !== '' && mb_strlen($schoolPaperName) > 255) {
                 $rowErrors[] = 'School paper name must not exceed 255 characters.';
+            }
+
+            if ($schoolHead !== '' && mb_strlen($schoolHead) > 255) {
+                $rowErrors[] = 'School head must not exceed 255 characters.';
             }
 
             if ($registrationId !== '' && mb_strlen($registrationId) > 50) {
@@ -301,6 +306,7 @@ class Enclosure1AContestantImportService
                     'lrn' => $lrn === '' ? null : $lrn,
                     'conference_name' => $conferenceName === '' ? null : $conferenceName,
                     'school_paper_name' => $schoolPaperName === '' ? null : $schoolPaperName,
+                    'school_head' => $schoolHead === '' ? null : $schoolHead,
                     'station_name' => $stationName === '' ? null : $stationName,
                     'team_members' => [],
                 ]);

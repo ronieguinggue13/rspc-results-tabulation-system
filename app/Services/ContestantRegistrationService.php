@@ -81,12 +81,17 @@ class ContestantRegistrationService
                 'learner_contestant_id' => $learner?->id,
                 'conference_name' => $data['conference_name'] ?? null,
                 'division_id' => $data['division_id'],
-                'full_name' => Str::upper($data['full_name']),
+                'full_name' => Str::upper(
+                    $lockedContest->category->type === 'school_paper'
+                        ? ($data['school_paper_name'] ?? '')
+                        : $data['full_name']
+                ),
                 'pen_name' => (string) Str::uuid(),
                 'gender' => $isGroup ? null : ($data['gender'] ?? null),
                 'school' => $isGroup ? $teamSchool : $data['school'],
                 'coach' => $coach,
                 'school_paper_name' => $data['school_paper_name'] ?? null,
+                'school_head' => $data['school_head'] ?? null,
                 'station_name' => $data['station_name'] ?? null,
             ]);
 
@@ -305,11 +310,16 @@ class ContestantRegistrationService
                 'learner_contestant_id' => $learner?->id,
                 'conference_name' => $data['conference_name'] ?? null,
                 'division_id' => $data['division_id'],
-                'full_name' => Str::upper($data['full_name']),
+                'full_name' => Str::upper(
+                    $lockedContest->category->type === 'school_paper'
+                        ? ($data['school_paper_name'] ?? $lockedContestant->school_paper_name)
+                        : $data['full_name']
+                ),
                 'gender' => $isGroup ? null : ($data['gender'] ?? null),
                 'school' => $isGroup ? $teamSchool : $data['school'],
                 'coach' => $coach,
                 'school_paper_name' => $data['school_paper_name'] ?? null,
+                'school_head' => $data['school_head'] ?? null,
                 'station_name' => $data['station_name'] ?? null,
             ])->saveOrFail();
 

@@ -199,6 +199,12 @@
                                         class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
                                         <a href="{{ request()->fullUrlWithQuery(['sort' => 'paper', 'direction' => $sort === 'paper' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">School paper</a>
                                     </th>
+                                    @if ($contest->category->type === 'school_paper')
+                                        <th scope="col" aria-sort="{{ $sort === 'school_head' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
+                                            class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                                            <a href="{{ request()->fullUrlWithQuery(['sort' => 'school_head', 'direction' => $sort === 'school_head' && $direction === 'asc' ? 'desc' : 'asc', 'page' => 1]) }}">School head</a>
+                                        </th>
+                                    @endif
                                 @else
                                     <th scope="col" aria-sort="{{ $sort === 'station' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' }}"
                                         class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
@@ -289,6 +295,9 @@
                                     <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->coach }}</td>
                                     @if (! $contest->category->usesStationName())
                                         <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->school_paper_name }}</td>
+                                    @endif
+                                    @if ($contest->category->type === 'school_paper')
+                                        <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->school_head }}</td>
                                     @endif
                                     @if ($contest->category->usesStationName())
                                         <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->station_name }}</td>

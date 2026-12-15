@@ -105,6 +105,7 @@ class ContestantRegistrationController extends Controller
                     ->orWhere('school', 'like', '%'.$search.'%')
                     ->orWhere('coach', 'like', '%'.$search.'%')
                     ->orWhere('school_paper_name', 'like', '%'.$search.'%')
+                    ->orWhere('school_head', 'like', '%'.$search.'%')
                     ->orWhere('station_name', 'like', '%'.$search.'%')
                     ->orWhere('pen_name', 'like', '%'.$search.'%')
                     ->orWhereHas('division', fn ($division) => $division
@@ -676,6 +677,7 @@ class ContestantRegistrationController extends Controller
                 'school' => 'school',
                 'coach' => 'coach',
                 'paper' => 'school_paper_name',
+                'school_head' => 'school_head',
                 'station' => 'station_name',
                 'code' => 'pen_name',
             };
@@ -728,7 +730,7 @@ class ContestantRegistrationController extends Controller
     {
         return $contest->category->usesStationName()
             ? ['division', 'registration', 'entry', 'school', 'coach', 'station', 'code']
-            : ['division', 'registration', 'entry', 'school', 'coach', 'paper', 'code'];
+            : ['division', 'registration', 'entry', 'school', 'coach', 'paper', 'school_head', 'code'];
     }
 
     private function ensureRegistrarAssigned(Contest $contest): void

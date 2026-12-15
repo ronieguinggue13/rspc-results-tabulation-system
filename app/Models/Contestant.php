@@ -27,6 +27,7 @@ class Contestant extends Model
         'school',
         'coach',
         'school_paper_name',
+        'school_head',
         'station_name',
     ];
 

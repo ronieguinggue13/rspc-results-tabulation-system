@@ -49,7 +49,9 @@ class StoreContestantRequest extends FormRequest
                 Rule::requiredIf($hasLearnerLrn),
             ],
             'division_id' => $divisionRules,
-            'full_name' => ['required', 'string', 'max:255'],
+            'full_name' => $contestType === 'school_paper'
+                ? ['nullable', 'string', 'max:255']
+                : ['required', 'string', 'max:255'],
             'gender' => $contestType === 'group'
                 ? ['prohibited']
                 : ['nullable', 'string', 'max:30'],
@@ -62,6 +64,9 @@ class StoreContestantRequest extends FormRequest
                 : ($contest->category->usesStationName()
                     ? ['prohibited']
                     : ['nullable', 'string', 'max:255']),
+            'school_head' => $contestType === 'school_paper'
+                ? ['nullable', 'string', 'max:255']
+                : ['prohibited'],
             'station_name' => $contest->category->usesStationName()
                 ? ['required', 'string', 'max:255']
                 : ['prohibited'],

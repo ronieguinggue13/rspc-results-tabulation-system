@@ -68,6 +68,9 @@
                 @else
                     <th>School paper</th>
                 @endif
+                @if ($contest->category->type === 'school_paper')
+                    <th>School head</th>
+                @endif
                 <th>Blind code</th>
                 @if ($contest->category->type === 'group')
                     <th>Learner-contestant / role(s) or task(s)</th>
@@ -94,6 +97,9 @@
                         <td>{{ $contestant->station_name }}</td>
                     @else
                         <td>{{ $contestant->school_paper_name }}</td>
+                    @endif
+                    @if ($contest->category->type === 'school_paper')
+                        <td>{{ $contestant->school_head }}</td>
                     @endif
                     <td>{{ $contestant->full_name === 'NO ENTRY' ? '—' : ($phase === null ? $contestant->pen_name : ($contestant->phaseCodes->first()?->code ?? 'CODE NOT AVAILABLE')) }}</td>
                     @if ($contest->category->type === 'group')

@@ -60,18 +60,19 @@
                     </select>
                 </div>
 
-                <div>
-                    <label for="full_name" class="block text-sm font-medium text-gray-700">
-                        {{ match ($contest->category->type) {
-                            'group' => 'Team entry name',
-                            'school_paper' => 'Entry name',
-                            default => 'Contestant name',
-                        } }}
-                    </label>
-                    <input id="full_name" name="full_name" value="{{ old('full_name', $contestant->full_name ?? '') }}" required maxlength="255"
-                           style="text-transform: uppercase"
-                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                </div>
+                @if ($contest->category->type !== 'school_paper')
+                    <div>
+                        <label for="full_name" class="block text-sm font-medium text-gray-700">
+                            {{ match ($contest->category->type) {
+                                'group' => 'Team entry name',
+                                default => 'Contestant name',
+                            } }}
+                        </label>
+                        <input id="full_name" name="full_name" value="{{ old('full_name', $contestant->full_name ?? '') }}" required maxlength="255"
+                               style="text-transform: uppercase"
+                               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    </div>
+                @endif
 
                 @if ($contest->category->type === 'individual')
                     <div class="grid gap-4 sm:grid-cols-2">
@@ -101,6 +102,14 @@
                         </label>
                         <input id="school_paper_name" name="school_paper_name" value="{{ old('school_paper_name', $contestant->school_paper_name ?? '') }}"
                                @required($contest->category->type === 'school_paper') maxlength="255"
+                               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    </div>
+                @endif
+
+                @if ($contest->category->type === 'school_paper')
+                    <div>
+                        <label for="school_head" class="block text-sm font-medium text-gray-700">School head</label>
+                        <input id="school_head" name="school_head" value="{{ old('school_head', $contestant->school_head ?? '') }}" maxlength="255"
                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                     </div>
                 @endif
