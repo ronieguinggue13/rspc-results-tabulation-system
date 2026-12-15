@@ -46,7 +46,7 @@ return new class extends Migration
 
                     if ($coaches !== []) {
                         DB::table('contestants')
-                            ->where('id', $contestantId)
+                            ->where('id', $contestant->id)
                             ->update(['coach' => implode('; ', $coaches)]);
                     }
                 }

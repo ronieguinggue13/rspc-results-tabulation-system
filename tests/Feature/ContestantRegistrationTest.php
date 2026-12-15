@@ -13,12 +13,35 @@ use App\Models\PhaseResult;
 use App\Models\User;
 use App\Services\Tabulation\PhaseCodeGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class ContestantRegistrationTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_team_member_coach_migration_preserves_coaches_for_each_contestant(): void
+    {
+        $migration = require database_path('migrations/2026_12_13_000002_move_team_member_coaches_to_contestants.php');
+        $migration->down();
+
+        $contest = $this->createContest('group');
+        $division = Division::factory()->create();
+        $first = Contestant::factory()->for($contest)->for($division)->create(['coach' => 'Coach One']);
+        $second = Contestant::factory()->for($contest)->for($division)->create(['coach' => 'Coach Two']);
+        DB::table('team_members')->insert([
+            ['contestant_id' => $first->id, 'name' => 'Member One', 'role' => 'Anchor', 'coach' => 'Coach One; Coach Three'],
+            ['contestant_id' => $second->id, 'name' => 'Member Two', 'role' => 'Reporter', 'coach' => 'Coach Four'],
+        ]);
+
+        $migration->up();
+
+        $this->assertSame('Coach One; Coach Three', $first->fresh()->coach);
+        $this->assertSame('Coach Two; Coach Four', $second->fresh()->coach);
+        $this->assertFalse(Schema::hasColumn('team_members', 'coach'));
+    }
 
     public function test_contest_type_filter_combines_with_search_and_paginates_filtered_contests(): void
     {
