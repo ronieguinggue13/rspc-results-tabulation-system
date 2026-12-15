@@ -14,6 +14,9 @@
                 <p class="mt-2 text-sm text-amber-800">
                     Preliminary preview only. These scores are not saved as tabulated results until you verify this phase.
                 </p>
+                @foreach ($sheetEncoders as $sheet)
+                    <p class="mt-1 text-sm text-gray-600">{{ $sheet['judge'] }} sheet encoders: {{ $sheet['encoders'] === [] ? 'Not recorded' : implode(', ', $sheet['encoders']) }}</p>
+                @endforeach
                 <label class="mt-4 block text-sm font-medium text-gray-700">
                     Filter by blind / number code
                     <input type="search" data-code-search class="mt-1 block rounded-md border-gray-300 text-sm">

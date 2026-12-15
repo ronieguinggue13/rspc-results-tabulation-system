@@ -6,9 +6,10 @@
     <div class="py-8">
         <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
             <div class="rounded-lg bg-white p-5 text-sm text-gray-600 shadow-sm">
-                Top 5 awards are ranked separately for each contest configuration. Individual awards use the matching
-                member role/task and that member's team score; overall production uses the rubric's production-group
-                group subtotal. TV Best Director follows the final team rank.
+                Top 5 awards are ranked separately for each contest configuration. Anchor, News Presenter, and Reporter awards
+                use each member's individual scores and require uniquely numbered roles and scores from every submitted, assigned judge sheet;
+                older combined scores remain team-level only. Other individual awards use the matching role and team score.
+                Overall production uses the rubric's production-group subtotal. TV Best Director follows the final team rank.
             </div>
 
             @forelse ($contestAwards as $contestAward)

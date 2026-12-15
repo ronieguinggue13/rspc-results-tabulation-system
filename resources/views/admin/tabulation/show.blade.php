@@ -196,6 +196,12 @@
                                     @if ($judgePhase !== null)
                                         · P{{ $judgePhase }}
                                     @endif
+                                    @php
+                                        $encoders = $sheetEncoders[$judge->id.'|'.($judgePhase ?? 0)]['encoders'] ?? [];
+                                    @endphp
+                                    <span class="block text-xs font-normal text-gray-600">
+                                        Encoders: {{ $encoders === [] ? 'Not recorded' : implode(', ', $encoders) }}
+                                    </span>
                                 </th>
                             @endforeach
                             @foreach ([1, 2, 3] as $phase)

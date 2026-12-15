@@ -46,23 +46,9 @@
                                     $key = $contestant->id.'-'.$criterion->id;
                                     $existing = $scoreRows->get($key);
                                 @endphp
-                                <label class="block">
-                                    <span class="flex justify-between text-sm text-gray-700">
-                                        <span>
-                                            {{ $criterion->group_name ? $criterion->group_name.' · ' : '' }}{{ $criterion->name }}
-                                        </span>
-                                        <span>Max {{ rtrim(rtrim(number_format((float) $criterion->max_points, 2, '.', ''), '0'), '.') }}</span>
-                                    </span>
-                                    <input type="number"
-                                           name="scores[{{ $contestant->id }}][{{ $criterion->id }}]"
-                                           value="{{ old("scores.{$contestant->id}.{$criterion->id}", $existing?->raw_score) }}"
-                                           min="0"
-                                           max="{{ $criterion->max_points }}"
-                                           step="0.01"
-                                           data-criterion-input
-                                           {{ $sheet?->status === 'submitted' ? 'disabled' : '' }}
-                                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:max-w-xs">
-                                </label>
+                                <x-score-criterion-input :contest="$contest" :contestant="$contestant" :criterion="$criterion"
+                                                         :score="$existing" :component-rows="$componentRows"
+                                                         :disabled="$sheet?->status === 'submitted'" />
                             @endforeach
                             <p class="text-right text-sm font-medium text-gray-700">
                                 Total score: <span data-score-total>0.00</span>

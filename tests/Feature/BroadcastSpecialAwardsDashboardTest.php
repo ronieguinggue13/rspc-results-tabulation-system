@@ -9,6 +9,7 @@ use App\Models\Criterion;
 use App\Models\Division;
 use App\Models\FinalResult;
 use App\Models\Judge;
+use App\Models\JudgeScoreComponent;
 use App\Models\JudgeScoreSheet;
 use App\Models\Score;
 use App\Models\TeamMember;
@@ -45,6 +46,8 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
         ]);
         $submittedJudge = Judge::factory()->create();
         $draftJudge = Judge::factory()->create();
+        $contest->judges()->attach($submittedJudge->id, ['phase' => null]);
+        $contest->judges()->attach($draftJudge->id, ['phase' => null]);
         JudgeScoreSheet::create([
             'contest_id' => $contest->id,
             'judge_id' => $submittedJudge->id,
@@ -61,8 +64,8 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
         $division = Division::factory()->create(['code' => 'ADN']);
         $teams = [];
         foreach ([
-            ['Team Alpha', 'Anchor, Script Writer', 90, 75],
-            ['Team Beta', 'Anchor', 80, 100],
+            ['Team Alpha', 'Anchor 1, Script Writer', 90, 75],
+            ['Team Beta', 'Anchor 1', 80, 100],
         ] as [$teamName, $role, $submittedScore, $draftScore]) {
             $team = Contestant::factory()->for($division)->for($contest)->create([
                 'full_name' => $teamName,
@@ -82,6 +85,15 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
                 'criterion_id' => $anchor->id,
                 'raw_score' => $submittedScore,
             ]);
+            foreach ([1, 2] as $position) {
+                JudgeScoreComponent::create([
+                    'judge_score_sheet_id' => JudgeScoreSheet::where('contest_id', $contest->id)->where('judge_id', $submittedJudge->id)->firstOrFail()->id,
+                    'contestant_id' => $team->id,
+                    'criterion_id' => $anchor->id,
+                    'position' => $position,
+                    'raw_score' => $submittedScore,
+                ]);
+            }
             Score::create([
                 'contest_id' => $contest->id,
                 'contestant_id' => $team->id,
@@ -171,5 +183,76 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
 
                 return true;
             });
+    }
+
+    public function test_individual_awards_require_unique_numbered_roles_and_scores_from_all_judges(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+
+        foreach ([
+            ['Radio Script Writing & Broadcasting', 'News Presenter', 'Best News Presenter'],
+            ['TV Script Writing & Broadcasting', 'Reporter', 'Best Reporter'],
+        ] as [$categoryName, $criterionName, $awardName]) {
+            $category = ContestCategory::factory()->create(['name' => $categoryName, 'type' => 'group']);
+            $contest = Contest::factory()->for($category, 'category')->create();
+            $team = Contestant::factory()->for(Division::factory())->for($contest)->create();
+            $criterion = Criterion::create([
+                'contest_id' => $contest->id, 'group_name' => 'Delivery', 'name' => $criterionName,
+                'weight_percent' => 10, 'max_points' => 10, 'sort' => 1,
+            ]);
+            foreach ([1, 2, 3] as $position) {
+                TeamMember::create([
+                    'contestant_id' => $team->id,
+                    'name' => $categoryName.' Member '.$position,
+                    'role' => $criterionName.' '.$position,
+                ]);
+            }
+            TeamMember::create(['contestant_id' => $team->id, 'name' => 'Unnumbered', 'role' => $criterionName]);
+            $sheets = [];
+            foreach ([1, 2] as $number) {
+                $judge = Judge::factory()->create();
+                $contest->judges()->attach($judge->id, ['phase' => null]);
+                $sheets[] = JudgeScoreSheet::create([
+                    'contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'submitted',
+                ]);
+                Score::create([
+                    'contest_id' => $contest->id, 'contestant_id' => $team->id, 'judge_id' => $judge->id,
+                    'criterion_id' => $criterion->id, 'raw_score' => 7,
+                ]);
+            }
+            foreach ([1 => 8, 2 => 6, 3 => 7] as $position => $score) {
+                JudgeScoreComponent::create([
+                    'judge_score_sheet_id' => $sheets[0]->id, 'contestant_id' => $team->id,
+                    'criterion_id' => $criterion->id, 'position' => $position, 'raw_score' => $score,
+                ]);
+            }
+            $response = $this->actingAs($admin)->get(route('dashboards.broadcast-special-awards'))->assertOk();
+            $configuration = collect($response->viewData('contestAwards'))->firstWhere('contest.id', $contest->id);
+            $this->assertSame([], collect($configuration['awards'])->firstWhere('title', $awardName)['entries']);
+
+            foreach ([1 => 4, 2 => 10, 3 => 6] as $position => $score) {
+                JudgeScoreComponent::create([
+                    'judge_score_sheet_id' => $sheets[1]->id, 'contestant_id' => $team->id,
+                    'criterion_id' => $criterion->id, 'position' => $position, 'raw_score' => $score,
+                ]);
+            }
+            $response = $this->get(route('dashboards.broadcast-special-awards'))->assertOk();
+            $configuration = collect($response->viewData('contestAwards'))->firstWhere('contest.id', $contest->id);
+            $entries = collect($configuration['awards'])->firstWhere('title', $awardName)['entries'];
+            $this->assertCount(3, $entries);
+            $this->assertSame($categoryName.' Member 2', $entries[0]['name']);
+            $this->assertSame(8.0, $entries[0]['metric_value']);
+            $this->assertSame(6.5, $entries[1]['metric_value']);
+            $this->assertSame(6.0, $entries[2]['metric_value']);
+
+            TeamMember::create(['contestant_id' => $team->id, 'name' => 'Duplicate', 'role' => $criterionName.' 2']);
+            $response = $this->get(route('dashboards.broadcast-special-awards'))->assertOk();
+            $configuration = collect($response->viewData('contestAwards'))->firstWhere('contest.id', $contest->id);
+            $entries = collect($configuration['awards'])->firstWhere('title', $awardName)['entries'];
+            $this->assertCount(2, $entries);
+            $this->assertNotContains($categoryName.' Member 2', array_column($entries, 'name'));
+        }
     }
 }

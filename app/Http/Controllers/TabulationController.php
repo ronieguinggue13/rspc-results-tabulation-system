@@ -10,6 +10,7 @@ use App\Models\ContestCategory;
 use App\Models\FinalResult;
 use App\Models\JudgeScoreSheet;
 use App\Services\ContestStatusService;
+use App\Services\ScoreSheetEncoderService;
 use App\Services\Tabulation\ContestTabulationService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -50,7 +51,7 @@ class TabulationController extends Controller
         return view('admin.tabulation.index', compact('contests', 'contestType', 'level', 'medium', 'code', 'levels', 'media'));
     }
 
-    public function show(Contest $contest): View
+    public function show(Contest $contest, ScoreSheetEncoderService $encoders): View
     {
         $criteria = $contest->criteria()->orderBy('sort')->get();
 
@@ -122,6 +123,7 @@ class TabulationController extends Controller
             'finalResults' => $finalResults,
             'submittedSheets' => $submittedSheets,
             'timeRecords' => $timeRecords,
+            'sheetEncoders' => $encoders->forContest($contest),
         ]);
     }
 

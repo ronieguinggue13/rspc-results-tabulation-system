@@ -23,6 +23,9 @@
     <h2>{{ $contest->category->name }} · {{ $contest->level }} · {{ $contest->language }}</h2>
     <h2>{{ $phase !== null ? "Validated Phase {$phase} Results" : 'Confirmed Final Results' }}</h2>
     <p>Validated by: {{ $validator?->name ?? 'Unknown validator' }} · {{ $validatedAt->toDayDateTimeString() }}</p>
+    @foreach ($sheetEncoders as $sheet)
+        <p>{{ $sheet['judge'] }}@if ($sheet['phase'] !== null) · Phase {{ $sheet['phase'] }}@endif sheet encoders: {{ $sheet['encoders'] === [] ? 'Not recorded' : implode(', ', $sheet['encoders']) }}</p>
+    @endforeach
     <p>Confidential: do not show to judges during blind judging.</p>
     <table>
         <thead>

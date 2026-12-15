@@ -5,12 +5,15 @@ namespace Tests\Feature;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
+use App\Models\ContestPhaseVerification;
 use App\Models\Criterion;
 use App\Models\Division;
 use App\Models\FinalResult;
 use App\Models\Judge;
+use App\Models\JudgeScoreSheet;
 use App\Models\Score;
 use App\Models\User;
+use App\Services\JudgeSheetProgressService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -18,6 +21,111 @@ use Tests\TestCase;
 class DashboardTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_progress_charts_count_only_assigned_submitted_and_previously_validated_sheets(): void
+    {
+        Role::findOrCreate('judge', 'web');
+        Role::findOrCreate('validator', 'web');
+        Role::findOrCreate('super_admin', 'web');
+        $category = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'Progress Contest']);
+        $contest = Contest::factory()->for($category, 'category')->create(['status' => 'ongoing']);
+        $judges = collect(range(1, 5))->map(function (int $number): Judge {
+            $user = User::factory()->create();
+            $user->assignRole('judge');
+
+            return Judge::create(['user_id' => $user->id, 'name' => "Judge {$number}"]);
+        });
+        foreach ($judges->take(4) as $judge) {
+            $contest->judges()->attach($judge->id, ['phase' => 1]);
+        }
+        $contest->judges()->attach($judges[0]->id, ['phase' => 2]);
+        $verifiedAt = now()->subMinutes(5);
+        ContestPhaseVerification::create([
+            'contest_id' => $contest->id,
+            'phase' => 1,
+            'verified_by' => User::factory()->create()->id,
+            'verified_at' => $verifiedAt,
+        ]);
+        foreach ([
+            [$judges[0], 1, 'submitted', now()->subMinutes(10)],
+            [$judges[1], 1, 'submitted', now()->subMinute()],
+            [$judges[2], 1, 'draft', null],
+            [$judges[0], 2, 'submitted', now()->subMinute()],
+            [$judges[4], 1, 'submitted', now()->subMinutes(10)],
+        ] as [$judge, $phase, $status, $submittedAt]) {
+            JudgeScoreSheet::create([
+                'contest_id' => $contest->id,
+                'judge_id' => $judge->id,
+                'phase' => $phase,
+                'status' => $status,
+                'submitted_at' => $submittedAt,
+            ]);
+        }
+
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Scored: 3/5 (60%)')
+            ->assertSee('Validated: 1/5 (20%)')
+            ->assertSee('conic-gradient(#16a34a 0% 20%, #2563eb 20% 60%', false)
+            ->assertSee('1 validated, 2 awaiting validation, 2 not submitted')
+            ->assertSee('Scored: 2/4 (50%)')
+            ->assertSee('Validated: 1/4 (25%)')
+            ->assertSee('No assigned sheets')
+            ->assertViewHas('contests', fn (array $contests): bool => $contests[0]['sheet_progress']['phases'][2]['scored'] === 1);
+
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $this->actingAs($validator)->get(route('validator.index'))
+            ->assertOk()
+            ->assertSee('Scored: 3/5 (60%)')
+            ->assertSee('Validated: 1/5 (20%)');
+
+        $this->actingAs($judges[0]->user)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Scored: 2/2 (100%)')
+            ->assertSee('Validated: 1/2 (50%)')
+            ->assertDontSee('Scored: 3/5 (60%)');
+
+        $contest->phaseVerifications()->where('phase', 1)->delete();
+        JudgeScoreSheet::where('contest_id', $contest->id)->where('phase', 1)->update(['status' => 'draft']);
+        $this->actingAs($validator)->get(route('validator.index'))
+            ->assertSee('Scored: 1/5 (20%)')
+            ->assertSee('Validated: 0/5 (0%)');
+    }
+
+    public function test_single_phase_validation_requires_a_confirmed_locked_contest(): void
+    {
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group']),
+            'category'
+        )->create(['status' => 'ongoing', 'validator_confirmed_at' => now()]);
+        $judge = Judge::create(['user_id' => User::factory()->create()->id, 'name' => 'Judge']);
+        $contest->judges()->attach($judge->id);
+        foreach (['Judge 2', 'Judge 3'] as $name) {
+            $other = Judge::create(['user_id' => User::factory()->create()->id, 'name' => $name]);
+            $contest->judges()->attach($other->id);
+        }
+        JudgeScoreSheet::create([
+            'contest_id' => $contest->id,
+            'judge_id' => $judge->id,
+            'phase' => null,
+            'status' => 'submitted',
+            'submitted_at' => now()->subMinute(),
+        ]);
+
+        $service = app(JudgeSheetProgressService::class);
+        $progress = $service->forContests(Contest::whereKey($contest->id)->get())[$contest->id];
+        $this->assertSame(1, $progress['overall']['scored']);
+        $this->assertSame(0, $progress['overall']['validated']);
+
+        $contest->update(['status' => 'locked']);
+        $progress = $service->forContests(Contest::whereKey($contest->id)->get())[$contest->id];
+        $this->assertSame(1, $progress['phases'][0]['validated']);
+        $this->assertSame(33.3, $progress['overall']['scored_percent']);
+        $this->assertSame(33.3, $progress['overall']['validated_percent']);
+    }
 
     public function test_judge_dashboard_only_shows_assigned_contests_and_phases(): void
     {
@@ -131,6 +239,13 @@ class DashboardTest extends TestCase
             'phase' => 1,
             'criterion_id' => $criterion->id,
             'raw_score' => 85,
+        ]);
+        JudgeScoreSheet::create([
+            'contest_id' => $contest->id,
+            'judge_id' => $judge->id,
+            'phase' => 1,
+            'status' => 'submitted',
+            'submitted_at' => now(),
         ]);
         FinalResult::create([
             'contest_id' => $contest->id,

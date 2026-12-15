@@ -50,6 +50,9 @@
                         <p class="self-end rounded-md bg-amber-50 p-3 text-sm text-amber-800">
                             This is a 1-phase group or school-paper contest.
                         </p>
+                        @if ($scoreSheet)
+                            <p class="mt-1 text-sm text-gray-600">Sheet encoders: {{ $encoders === [] ? 'Not recorded' : implode(', ', $encoders) }}</p>
+                        @endif
                     @endif
                 </div>
                 <button type="submit" class="mt-4 rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700">
@@ -105,25 +108,10 @@
                         <h3 class="font-semibold text-gray-900">{{ $blindCode }}</h3>
                         <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             @foreach ($criteria as $criterion)
-                                <label class="text-sm text-gray-700">
-                                    {{ $criterion->name }} (Max {{ rtrim(rtrim(number_format((float) $criterion->max_points, 2, '.', ''), '0'), '.') }})
-                                    @php
-                                        $scoreKey = $contestant->id.'-'.$criterion->id;
-                                        $encodedScore = $scoreRows->get($scoreKey);
-                                    @endphp
-                                    @if ($encodedScore)
-                                        <span class="block text-xs text-gray-500">
-                                            Currently encoded: {{ number_format((float) $encodedScore->raw_score, 2) }}
-                                        </span>
-                                    @endif
-                                    <input type="number"
-                                           name="scores[{{ $contestant->id }}][{{ $criterion->id }}]"
-                                           value="{{ old("scores.{$contestant->id}.{$criterion->id}", $encodedScore?->raw_score) }}"
-                                           min="0" max="{{ $criterion->max_points }}" step="0.01"
-                                           data-criterion-input
-                                           @disabled(! $canEditScores)
-                                           class="mt-1 block w-full rounded-md border-gray-300">
-                                </label>
+                                @php($encodedScore = $scoreRows->get($contestant->id.'-'.$criterion->id))
+                                <x-score-criterion-input :contest="$contest" :contestant="$contestant" :criterion="$criterion"
+                                                         :score="$encodedScore" :component-rows="$componentRows"
+                                                         :disabled="! $canEditScores" />
                             @endforeach
                         </div>
                         <p class="mt-3 text-right text-sm font-medium text-gray-700">

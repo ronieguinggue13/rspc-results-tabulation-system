@@ -72,6 +72,9 @@ class JudgeScoreSheetController extends Controller
             ->where('contest_id', $contest->id)
             ->where('phase_key', $phase ?? 0)
             ->first();
+        $componentRows = $sheet?->components()->get()
+            ->keyBy(fn ($component): string => $component->contestant_id.'-'.$component->criterion_id.'-'.$component->position)
+            ?? collect();
 
         return view('judge.score-sheets.edit', [
             'contest' => $contest,
@@ -80,6 +83,7 @@ class JudgeScoreSheetController extends Controller
             'contestants' => $contestants,
             'scoreRows' => $scoreRows,
             'sheet' => $sheet,
+            'componentRows' => $componentRows,
         ]);
     }
 

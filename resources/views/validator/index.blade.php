@@ -58,6 +58,12 @@
                                     {{ $contest->level }} / {{ $contest->language }} · {{ $contest->contestants_count }} entries
                                     · {{ ucfirst($contest->status) }}
                                 </p>
+                                <details class="mt-2">
+                                    <summary class="cursor-pointer text-sm font-medium text-indigo-700">View judge-sheet progress charts</summary>
+                                    <div class="mt-3">
+                                        <x-judge-sheet-progress :progress="$sheetProgress[$contest->id]" />
+                                    </div>
+                                </details>
                                 @if ($contest->validator_confirmed_at)
                                     <p class="mt-1 text-xs text-green-700">
                                         Confirmed by {{ $contest->validator?->name ?? 'Unknown validator' }} · {{ $contest->validator_confirmed_at->toDayDateTimeString() }}

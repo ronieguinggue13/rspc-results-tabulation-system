@@ -8,6 +8,7 @@ use App\Models\Judge;
 use App\Models\JudgeScoreSheet;
 use App\Models\Score;
 use App\Services\JudgeScoreSheetService;
+use App\Services\ScoreSheetEncoderService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 
 class AdminScoreEntryController extends Controller
 {
-    public function edit(Request $request, Contest $contest): View
+    public function edit(Request $request, Contest $contest, ScoreSheetEncoderService $encoders): View
     {
         $judges = $contest->judges()->with('user')->orderBy('name')->get();
 
@@ -42,6 +43,7 @@ class AdminScoreEntryController extends Controller
             ? $judges->firstWhere('id', (int) $selectedJudgeId)
             : null;
         $scoreRows = collect();
+        $componentRows = collect();
         $scoreSheet = null;
 
         if ($selectedJudge !== null) {
@@ -72,6 +74,9 @@ class AdminScoreEntryController extends Controller
                 ->where('judge_id', $selectedJudge->id)
                 ->where('phase_key', $phase ?? 0)
                 ->first();
+            $componentRows = $scoreSheet?->components()->get()
+                ->keyBy(fn ($component): string => $component->contestant_id.'-'.$component->criterion_id.'-'.$component->position)
+                ?? collect();
         }
 
         $canEditScores = $selectedJudge !== null
@@ -87,8 +92,10 @@ class AdminScoreEntryController extends Controller
             'selectedJudge' => $selectedJudge,
             'phase' => $phase,
             'scoreRows' => $scoreRows,
+            'componentRows' => $componentRows,
             'scoreSheet' => $scoreSheet,
             'canEditScores' => $canEditScores,
+            'encoders' => $selectedJudge === null ? [] : ($encoders->forContest($contest)[$selectedJudge->id.'|'.($phase ?? 0)]['encoders'] ?? []),
         ]);
     }
 

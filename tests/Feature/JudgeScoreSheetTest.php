@@ -8,7 +8,9 @@ use App\Models\ContestCategory;
 use App\Models\Criterion;
 use App\Models\Division;
 use App\Models\Judge;
+use App\Models\JudgeScoreSheet;
 use App\Models\PhaseCode;
+use App\Models\Score;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -210,6 +212,109 @@ class JudgeScoreSheetTest extends TestCase
                 'phase' => 1,
             ]))
             ->assertForbidden();
+    }
+
+    public function test_broadcast_components_save_drafts_validate_and_average_for_both_entry_roles(): void
+    {
+        Role::findOrCreate('judge', 'web');
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create(['name' => 'Admin Encoder']);
+        $admin->assignRole('super_admin');
+
+        foreach ([
+            ['Radio Script Writing & Broadcasting', 'News Presenter'],
+            ['TV Script Writing & Broadcasting', 'Reporter'],
+        ] as [$categoryName, $presenterName]) {
+            $category = ContestCategory::factory()->create(['name' => $categoryName, 'type' => 'group']);
+            $contest = Contest::factory()->for($category, 'category')->create(['status' => 'ongoing']);
+            $contestant = Contestant::factory()->for(Division::factory())->for($contest)->create();
+            $anchor = Criterion::create([
+                'contest_id' => $contest->id, 'group_name' => 'Delivery', 'name' => 'Anchor', 'max_points' => 15, 'weight_percent' => 15, 'sort' => 1,
+            ]);
+            $presenter = Criterion::create([
+                'contest_id' => $contest->id, 'group_name' => 'Delivery', 'name' => $presenterName, 'max_points' => 10, 'weight_percent' => 10, 'sort' => 2,
+            ]);
+            $user = User::factory()->create(['name' => 'Judge Encoder']);
+            $user->assignRole('judge');
+            $judge = Judge::factory()->create(['user_id' => $user->id]);
+            $contest->judges()->attach($judge->id, ['phase' => null]);
+            $route = route('judge.score-sheets.update', ['contest' => $contest]);
+            $partial = [$contestant->id => [$anchor->id => [1 => 14, 2 => null]]];
+
+            $this->actingAs($user)->get(route('judge.score-sheets.edit', ['contest' => $contest]))
+                ->assertOk()->assertSee('Anchor 1')->assertSee($presenterName.' 3');
+            $this->post($route, ['action' => 'draft', 'components' => $partial])
+                ->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('judge_score_components', [
+                'contestant_id' => $contestant->id, 'criterion_id' => $anchor->id, 'position' => 1, 'raw_score' => 14,
+            ]);
+            $this->assertDatabaseMissing('scores', ['contestant_id' => $contestant->id]);
+            $this->get(route('judge.score-sheets.edit', ['contest' => $contest]))
+                ->assertOk()->assertSee('value="14.00"', false);
+            $this->post($route, ['action' => 'submit', 'components' => $partial])
+                ->assertSessionHasErrors("components.{$contestant->id}.{$anchor->id}");
+
+            $full = [$contestant->id => [
+                $anchor->id => [1 => 14, 2 => 12],
+                $presenter->id => [1 => 9, 2 => 8, 3 => 7],
+            ]];
+            $tooHigh = $full;
+            $tooHigh[$contestant->id][$presenter->id][2] = 11;
+            $this->post($route, ['action' => 'submit', 'components' => $tooHigh])
+                ->assertSessionHasErrors("components.{$contestant->id}.{$presenter->id}.2");
+            $this->post($route, ['action' => 'submit', 'components' => $full, 'scores' => [
+                $contestant->id => [$anchor->id => 0, $presenter->id => 0],
+            ]])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('scores', ['contestant_id' => $contestant->id, 'criterion_id' => $anchor->id, 'raw_score' => 13]);
+            $this->assertDatabaseHas('scores', ['contestant_id' => $contestant->id, 'criterion_id' => $presenter->id, 'raw_score' => 8]);
+
+            $full[$contestant->id][$anchor->id][2] = 10;
+            $this->actingAs($admin)->post(route('admin.scores.update', $contest), [
+                'judge_id' => $judge->id, 'action' => 'submit', 'components' => $full,
+            ])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('scores', ['contestant_id' => $contestant->id, 'criterion_id' => $anchor->id, 'raw_score' => 12]);
+            $this->get(route('admin.scores.edit', ['contest' => $contest, 'judge_id' => $judge->id]))
+                ->assertOk()->assertSee('Admin Encoder')->assertSee('Judge Encoder')->assertSee('value="10.00"', false);
+            $this->get(route('admin.tabulation.show', $contest))
+                ->assertOk()->assertSee('20.00')->assertSee('Judge Encoder, Admin Encoder');
+            $full[$contestant->id][$anchor->id][2] = null;
+            $this->post(route('admin.scores.update', $contest), [
+                'judge_id' => $judge->id, 'action' => 'draft', 'components' => $full,
+            ])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('scores', ['contestant_id' => $contestant->id, 'criterion_id' => $anchor->id, 'raw_score' => 12]);
+            $this->get(route('admin.scores.edit', ['contest' => $contest, 'judge_id' => $judge->id]))
+                ->assertOk()->assertSee('Last saved combined score: 12.00');
+            $this->post(route('admin.scores.update', $contest), [
+                'judge_id' => $judge->id, 'action' => 'submit', 'components' => $full,
+            ])->assertSessionHasErrors("components.{$contestant->id}.{$anchor->id}");
+        }
+    }
+
+    public function test_legacy_combined_broadcast_scores_are_preserved_without_individual_details(): void
+    {
+        Role::findOrCreate('judge', 'web');
+        $category = ContestCategory::factory()->create(['name' => 'Radio Script Writing & Broadcasting', 'type' => 'group']);
+        $contest = Contest::factory()->for($category, 'category')->create(['status' => 'ongoing']);
+        $contestant = Contestant::factory()->for(Division::factory())->for($contest)->create();
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'group_name' => 'Delivery', 'name' => 'Anchor', 'max_points' => 15, 'weight_percent' => 15, 'sort' => 1,
+        ]);
+        $user = User::factory()->create();
+        $user->assignRole('judge');
+        $judge = Judge::factory()->create(['user_id' => $user->id]);
+        $contest->judges()->attach($judge->id, ['phase' => null]);
+        JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'draft']);
+        Score::create([
+            'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+            'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'raw_score' => 12,
+        ]);
+
+        $this->actingAs($user)->get(route('judge.score-sheets.edit', $contest))
+            ->assertOk()->assertSee('Existing combined score: 12.00');
+        $this->post(route('judge.score-sheets.update', $contest), ['action' => 'submit'])
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('scores', ['contestant_id' => $contestant->id, 'criterion_id' => $criterion->id, 'raw_score' => 12]);
+        $this->assertDatabaseCount('judge_score_components', 0);
     }
 
     private function createFixture(): array

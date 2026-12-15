@@ -15,9 +15,13 @@ class StoreJudgeScoreSheetRequest extends FormRequest
     {
         return [
             'action' => ['required', 'in:draft,submit'],
-            'scores' => ['required', 'array'],
+            'scores' => ['nullable', 'array'],
             'scores.*' => ['array'],
             'scores.*.*' => ['nullable', 'numeric', 'min:0'],
+            'components' => ['nullable', 'array'],
+            'components.*' => ['array'],
+            'components.*.*' => ['array'],
+            'components.*.*.*' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 }

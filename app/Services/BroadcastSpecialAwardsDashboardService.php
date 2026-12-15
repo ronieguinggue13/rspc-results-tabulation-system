@@ -6,6 +6,7 @@ use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\Criterion;
 use App\Models\TeamMember;
+use App\Support\BroadcastScoreComponents;
 use App\Support\RoleTaskList;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
@@ -130,12 +131,12 @@ class BroadcastSpecialAwardsDashboardService
         $criteria = $contest->criteria->isNotEmpty()
             ? $contest->criteria
             : $contest->category->criteria;
-        $scores = $this->submittedScores($contest);
+        [$scores, $individualScores] = $this->submittedScores($contest);
         $definitions = self::AWARDS[$contest->category->name] ?? [];
         $awards = [];
 
         foreach ($definitions as $definition) {
-            $awards[] = $this->award($contest, $criteria, $scores, $definition);
+            $awards[] = $this->award($contest, $criteria, $scores, $individualScores, $definition);
         }
 
         return [
@@ -144,7 +145,7 @@ class BroadcastSpecialAwardsDashboardService
         ];
     }
 
-    private function award(Contest $contest, Collection $criteria, array $scores, array $definition): array
+    private function award(Contest $contest, Collection $criteria, array $scores, array $individualScores, array $definition): array
     {
         $source = $definition['source'];
         $awardCriteria = match ($source) {
@@ -193,6 +194,23 @@ class BroadcastSpecialAwardsDashboardService
                 }
 
                 if (isset($definition['roles'])) {
+                    $componentLabels = $source === 'criterion'
+                        ? BroadcastScoreComponents::labels($contest, $awardCriteria)
+                        : [];
+                    if ($componentLabels !== []) {
+                        foreach ($componentLabels as $index => $label) {
+                            $members = $contestant->teamMembers->filter(
+                                fn (TeamMember $member): bool => RoleTaskList::contains($member->role, $label)
+                            );
+                            $individualScore = $individualScores[$contestant->id][$awardCriteria->id][$index + 1] ?? null;
+                            if ($members->count() === 1 && $individualScore !== null) {
+                                $entries[] = $this->entry($contestant, $members->first(), $individualScore, null, 'Individual average');
+                            }
+                        }
+
+                        continue;
+                    }
+
                     foreach ($contestant->teamMembers as $member) {
                         if (RoleTaskList::matchesAny($member->role, $definition['roles'])) {
                             $entries[] = $this->entry($contestant, $member, $score, null, 'Average score');
@@ -204,7 +222,7 @@ class BroadcastSpecialAwardsDashboardService
                         null,
                         $score,
                         null,
-                        $source === 'group_subtotal' ? 'Weighted subtotal' : 'Average score'
+                        $source === 'group_subtotal' ? 'Subtotal' : 'Average score'
                     );
                 }
             }
@@ -233,7 +251,7 @@ class BroadcastSpecialAwardsDashboardService
             'scope' => $definition['scope'],
             'metric_label' => $source === 'final_rank'
                 ? 'Final team rank'
-                : ($source === 'group_subtotal' ? 'Weighted subtotal' : 'Average score'),
+                : ($source === 'group_subtotal' ? 'Subtotal' : 'Average score'),
             'configured' => $configured,
             'entries' => $entries,
         ];
@@ -249,19 +267,56 @@ class BroadcastSpecialAwardsDashboardService
                     ->whereNull('sheets.phase')
                     ->where('sheets.status', 'submitted');
             })
+            ->join('contest_judge as assignments', function (JoinClause $join): void {
+                $join->on('assignments.contest_id', '=', 'sheets.contest_id')
+                    ->on('assignments.judge_id', '=', 'sheets.judge_id')
+                    ->on('assignments.phase_key', '=', 'sheets.phase_key');
+            })
             ->where('scores.contest_id', $contest->id)
             ->whereNull('scores.phase')
             ->select('scores.contestant_id', 'scores.criterion_id')
-            ->selectRaw('AVG(scores.raw_score) as average_score')
+            ->selectRaw('AVG(scores.raw_score) as average_score, COUNT(*) as judge_count')
             ->groupBy('scores.contestant_id', 'scores.criterion_id')
             ->get();
 
         $scores = [];
+        $judgeCounts = [];
         foreach ($rows as $row) {
             $scores[$row->contestant_id][$row->criterion_id] = (float) $row->average_score;
+            $judgeCounts[$row->contestant_id][$row->criterion_id] = (int) $row->judge_count;
         }
 
-        return $scores;
+        $components = DB::table('judge_score_components as components')
+            ->join('judge_score_sheets as sheets', 'sheets.id', '=', 'components.judge_score_sheet_id')
+            ->join('contest_judge as assignments', function (JoinClause $join): void {
+                $join->on('assignments.contest_id', '=', 'sheets.contest_id')
+                    ->on('assignments.judge_id', '=', 'sheets.judge_id')
+                    ->on('assignments.phase_key', '=', 'sheets.phase_key');
+            })
+            ->join('scores as scores', function (JoinClause $join): void {
+                $join->on('scores.contest_id', '=', 'sheets.contest_id')
+                    ->on('scores.judge_id', '=', 'sheets.judge_id')
+                    ->on('scores.phase_key', '=', 'sheets.phase_key')
+                    ->on('scores.contestant_id', '=', 'components.contestant_id')
+                    ->on('scores.criterion_id', '=', 'components.criterion_id');
+            })
+            ->where('sheets.contest_id', $contest->id)
+            ->whereNull('sheets.phase')
+            ->where('sheets.status', 'submitted')
+            ->whereNotNull('components.raw_score')
+            ->select('components.contestant_id', 'components.criterion_id', 'components.position')
+            ->selectRaw('AVG(components.raw_score) as average_score, COUNT(*) as judge_count')
+            ->groupBy('components.contestant_id', 'components.criterion_id', 'components.position')
+            ->get();
+
+        $individualScores = [];
+        foreach ($components as $component) {
+            if ((int) $component->judge_count === ($judgeCounts[$component->contestant_id][$component->criterion_id] ?? 0)) {
+                $individualScores[$component->contestant_id][$component->criterion_id][$component->position] = (float) $component->average_score;
+            }
+        }
+
+        return [$scores, $individualScores];
     }
 
     private function criterionByName(Collection $criteria, string $name): ?Criterion

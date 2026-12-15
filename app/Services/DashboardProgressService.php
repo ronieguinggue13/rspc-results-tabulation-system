@@ -5,10 +5,11 @@ namespace App\Services;
 use App\Models\Contest;
 use App\Models\FinalResult;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 
 class DashboardProgressService
 {
+    public function __construct(private readonly JudgeSheetProgressService $sheetProgress) {}
+
     public function forUser(User $user): array
     {
         $canViewAllContests = $user->hasAnyRole(['super_admin', 'RTWG_admin', 'tabulator']);
@@ -20,11 +21,7 @@ class DashboardProgressService
         }
 
         $contestQuery = Contest::query()
-            ->with([
-                'category.criteria' => fn ($query) => $query->whereNull('contest_id'),
-                'criteria',
-            ])
-            ->withCount('contestants');
+            ->with(['category', 'phaseVerifications']);
 
         if ($judgeOnly) {
             $contestQuery->whereHas('judges', fn ($query) => $query->where('judges.id', $judgeId));
@@ -40,57 +37,21 @@ class DashboardProgressService
             return $this->emptyDashboard();
         }
 
-        $criteriaIdsByContest = [];
-
-        foreach ($contests as $contest) {
-            $criteria = $contest->criteria->isNotEmpty()
-                ? $contest->criteria
-                : $contest->category->criteria;
-
-            $criteriaIdsByContest[$contest->id] = $criteria->modelKeys();
-        }
-
-        $assignmentQuery = DB::table('contest_judge')
-            ->whereIn('contest_id', $contests->modelKeys());
-
-        if ($judgeOnly) {
-            $assignmentQuery->where('judge_id', $judgeId);
-        }
-
-        $assignments = $assignmentQuery->get();
-        $assignmentsByContest = $assignments->groupBy('contest_id');
-        $scoreCounts = $this->scoreCountsByAssignment($criteriaIdsByContest, $judgeId);
+        $progress = $this->sheetProgress->forContests($contests, $judgeId);
         $contestRows = [];
         $completedSheetCount = 0;
+        $assignedSheetCount = 0;
 
         foreach ($contests as $contest) {
-            $contestAssignments = $assignmentsByContest->get($contest->id, collect());
-            $criteriaCount = count($criteriaIdsByContest[$contest->id]);
-            $requiredScores = $contest->contestants_count * $criteriaCount;
-            $completedForContest = 0;
-
-            foreach ($contestAssignments as $assignment) {
-                $assignmentKey = $this->assignmentKey(
-                    $assignment->contest_id,
-                    $assignment->judge_id,
-                    $assignment->phase_key
-                );
-                $scoreCount = $scoreCounts[$assignmentKey] ?? 0;
-
-                if ($requiredScores > 0 && $scoreCount === $requiredScores) {
-                    $completedForContest++;
-                }
-            }
-
-            $completedSheetCount += $completedForContest;
-            $assignedSheetCount = $contestAssignments->count();
+            $contestProgress = $progress[$contest->id];
+            $overall = $contestProgress['overall'];
+            $completedSheetCount += $overall['scored'];
+            $assignedSheetCount += $overall['assigned'];
             $assignedPhases = $judgeOnly
-                ? $contestAssignments
-                    ->pluck('phase')
-                    ->map(fn ($phase): string => $phase === null ? 'Non-phased' : 'Phase '.$phase)
-                    ->unique()
-                    ->sort()
-                    ->values()
+                ? collect($contestProgress['phases'])
+                    ->filter(fn (array $phase): bool => $phase['assigned'] > 0)
+                    ->keys()
+                    ->map(fn (int $phase): string => $phase === 0 ? 'Non-phased' : 'Phase '.$phase)
                     ->all()
                 : [];
 
@@ -101,12 +62,11 @@ class DashboardProgressService
                 'level' => $contest->level,
                 'language' => $contest->language,
                 'status' => $contest->status,
-                'completed_sheets' => $completedForContest,
-                'assigned_sheets' => $assignedSheetCount,
-                'progress_percent' => $assignedSheetCount > 0
-                    ? (int) round($completedForContest / $assignedSheetCount * 100)
-                    : 0,
+                'completed_sheets' => $overall['scored'],
+                'assigned_sheets' => $overall['assigned'],
+                'progress_percent' => $overall['scored_percent'],
                 'assigned_phases' => $assignedPhases,
+                'sheet_progress' => $contestProgress,
             ];
         }
 
@@ -116,7 +76,7 @@ class DashboardProgressService
             'summary' => [
                 'contest_count' => count($contestRows),
                 'completed_sheets' => $completedSheetCount,
-                'assigned_sheets' => $assignments->count(),
+                'assigned_sheets' => $assignedSheetCount,
                 'pending_ties' => FinalResult::query()
                     ->whereIn('contest_id', $contestIds)
                     ->where('needs_committee_decision', true)
@@ -126,45 +86,6 @@ class DashboardProgressService
             'contests' => $contestRows,
             'is_judge_view' => $judgeOnly,
         ];
-    }
-
-    private function scoreCountsByAssignment(array $criteriaIdsByContest, ?int $judgeId): array
-    {
-        if (collect($criteriaIdsByContest)->flatten()->isEmpty()) {
-            return [];
-        }
-
-        $query = DB::table('scores')
-            ->select('contest_id', 'judge_id', 'phase_key')
-            ->selectRaw('COUNT(*) AS score_count')
-            ->where(function ($query) use ($criteriaIdsByContest): void {
-                foreach ($criteriaIdsByContest as $contestId => $criterionIds) {
-                    if ($criterionIds === []) {
-                        continue;
-                    }
-
-                    $query->orWhere(function ($query) use ($contestId, $criterionIds): void {
-                        $query->where('contest_id', $contestId)
-                            ->whereIn('criterion_id', $criterionIds);
-                    });
-                }
-            })
-            ->groupBy('contest_id', 'judge_id', 'phase_key');
-
-        if ($judgeId !== null) {
-            $query->where('judge_id', $judgeId);
-        }
-
-        return $query->get()
-            ->mapWithKeys(fn ($row): array => [
-                $this->assignmentKey($row->contest_id, $row->judge_id, $row->phase_key) => (int) $row->score_count,
-            ])
-            ->all();
-    }
-
-    private function assignmentKey(int|string $contestId, int|string $judgeId, int|string $phaseKey): string
-    {
-        return $contestId.':'.$judgeId.':'.$phaseKey;
     }
 
     private function emptyDashboard(): array

@@ -144,7 +144,7 @@
                         <div class="flex items-center justify-between gap-3">
                             <div>
                                 <h3 class="text-sm font-medium text-gray-900">Team members</h3>
-                                <p class="text-xs text-gray-500">Add each learner-contestant's LRN, gender, school, and role or assigned task. Separate multiple roles or tasks with commas.</p>
+                                <p class="text-xs text-gray-500">Add each learner-contestant's LRN, gender, school, and role or assigned task. Separate multiple roles or tasks with commas. For individual broadcast awards, use numbered assignments such as Anchor 1, News Presenter 2, or Reporter 3; assign each number to one member only.</p>
                             </div>
                             <button type="button" @click="members.push({ name: '', role: '', gender: '', school: '', lrn: '' })"
                                     class="text-sm font-medium text-indigo-700 hover:text-indigo-900">

@@ -311,13 +311,25 @@ class RoleAndValidatorDashboardTest extends TestCase
 
         foreach ([1, 2, 3] as $phase) {
             $contest->judges()->attach($judge->id, ['phase' => $phase]);
-            JudgeScoreSheet::create([
+            $sheet = JudgeScoreSheet::create([
                 'contest_id' => $contest->id,
                 'judge_id' => $judge->id,
                 'phase' => $phase,
                 'status' => 'submitted',
                 'submitted_at' => now(),
             ]);
+            if ($phase === 1) {
+                foreach (['First Encoder', 'Second Encoder'] as $name) {
+                    $encoder = User::factory()->create(['name' => $name]);
+                    AuditLog::create([
+                        'user_id' => $encoder->id,
+                        'action' => 'saved_score_draft',
+                        'model' => JudgeScoreSheet::class,
+                        'model_id' => (string) $sheet->id,
+                        'ip' => '127.0.0.1',
+                    ]);
+                }
+            }
             Score::create([
                 'contest_id' => $contest->id,
                 'contestant_id' => $contestant->id,
@@ -370,6 +382,7 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('ADN-001-P1')
             ->assertSee('89.00')
+            ->assertSee('First Encoder, Second Encoder')
             ->assertSee('data-code-row="ADN-001-P1"', false)
             ->assertSee('Preliminary preview only');
 
@@ -396,6 +409,7 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('Validated Phase 1 Results')
             ->assertSee('Validator Ada')
+            ->assertSee('First Encoder, Second Encoder')
             ->assertSee('ADN-001-P1')
             ->assertSee('89.00')
             ->assertDontSee($contestant->full_name)
@@ -632,6 +646,7 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->get(route('validator.index'))
             ->assertOk()
             ->assertSee('Retract Phase 1 validation')
+            ->assertSee('Validated: 1/1 (100%)')
             ->assertSee('name="reason" required', false);
 
         $this->actingAs($validator)
@@ -648,6 +663,9 @@ class RoleAndValidatorDashboardTest extends TestCase
         ]);
         $this->get(route('validator.phase.results', [$contest, 1]))->assertNotFound();
         $this->get(route('validator.phase.results', [$contest, 2]))->assertOk();
+        $this->get(route('validator.index'))
+            ->assertSee('Scored: 0/1 (0%)')
+            ->assertSee('Validated: 0/1 (0%)');
         $this->assertDatabaseHas('contest_phase_verifications', [
             'contest_id' => $contest->id,
             'phase' => 2,

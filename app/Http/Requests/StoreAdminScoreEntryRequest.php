@@ -17,8 +17,12 @@ class StoreAdminScoreEntryRequest extends FormRequest
             'judge_id' => ['required', 'integer', 'exists:judges,id'],
             'phase' => ['nullable', 'integer', 'in:1,2,3'],
             'action' => ['required', 'in:draft,submit'],
-            'scores' => ['required', 'array'],
+            'scores' => ['nullable', 'array'],
             'scores.*.*' => ['nullable', 'numeric', 'min:0'],
+            'components' => ['nullable', 'array'],
+            'components.*' => ['array'],
+            'components.*.*' => ['array'],
+            'components.*.*.*' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 }

@@ -9,6 +9,8 @@ use App\Models\FinalResult;
 use App\Models\JudgeScoreSheet;
 use App\Models\PhaseResult;
 use App\Services\ContestStatusService;
+use App\Services\JudgeSheetProgressService;
+use App\Services\ScoreSheetEncoderService;
 use App\Services\Tabulation\ContestTabulationService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
@@ -19,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 
 class ValidatorController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, JudgeSheetProgressService $sheetProgress): View
     {
         $validated = $request->validate([
             'level' => ['nullable', 'string', 'max:255'],
@@ -56,6 +58,7 @@ class ValidatorController extends Controller
         return view('validator.index', [
             'contests' => $contests,
             'encodedCategoryIds' => $encodedCategoryIds,
+            'sheetProgress' => $sheetProgress->forContests($contests),
             'level' => $level,
             'medium' => $medium,
             'code' => $code,
@@ -264,7 +267,8 @@ class ValidatorController extends Controller
     public function previewPhase(
         Contest $contest,
         int $phase,
-        ContestTabulationService $tabulation
+        ContestTabulationService $tabulation,
+        ScoreSheetEncoderService $encoders
     ): View|RedirectResponse {
         abort_unless(
             $contest->category->type === 'individual'
@@ -304,10 +308,12 @@ class ValidatorController extends Controller
             'contest' => $contest->load('category'),
             'phase' => $phase,
             'previewRows' => $previewRows,
+            'sheetEncoders' => collect($encoders->forContest($contest))
+                ->filter(fn (array $sheet): bool => $sheet['phase'] === $phase && $sheet['status'] === 'submitted'),
         ]);
     }
 
-    public function printPhaseResults(Contest $contest, int $phase): View
+    public function printPhaseResults(Contest $contest, int $phase, ScoreSheetEncoderService $encoders): View
     {
         abort_unless($contest->category->type === 'individual' && $phase >= 1 && $phase <= 3, 404);
         abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
@@ -330,10 +336,12 @@ class ValidatorController extends Controller
             'results' => $results,
             'validator' => $verification->verifier,
             'validatedAt' => $verification->verified_at,
+            'sheetEncoders' => collect($encoders->forContest($contest))
+                ->filter(fn (array $sheet): bool => $sheet['phase'] === $phase && $sheet['status'] === 'submitted'),
         ]);
     }
 
-    public function printFinalResults(Contest $contest): View
+    public function printFinalResults(Contest $contest, ScoreSheetEncoderService $encoders): View
     {
         abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
         abort_unless(
@@ -355,6 +363,8 @@ class ValidatorController extends Controller
             'results' => $results,
             'validator' => $contest->validator,
             'validatedAt' => $contest->validator_confirmed_at,
+            'sheetEncoders' => collect($encoders->forContest($contest))
+                ->filter(fn (array $sheet): bool => $sheet['status'] === 'submitted'),
         ]);
     }
 

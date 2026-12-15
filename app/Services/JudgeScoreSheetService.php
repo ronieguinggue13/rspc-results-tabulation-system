@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Models\AuditLog;
 use App\Models\Contest;
 use App\Models\Judge;
+use App\Models\JudgeScoreComponent;
 use App\Models\JudgeScoreSheet;
 use App\Models\Score;
+use App\Support\BroadcastScoreComponents;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -48,29 +50,17 @@ class JudgeScoreSheetService
         $contestantIds = $contest->contestants()->pluck('contestants.id')->all();
         $criteria = $this->criteriaFor($contest);
         $scores = $input['scores'] ?? [];
+        $components = $input['components'] ?? [];
         $action = $input['action'];
         $oldScores = [];
         $newScores = [];
-
-        if ($action === 'submit') {
-            foreach ($contestantIds as $contestantId) {
-                foreach ($criteria as $criterion) {
-                    $value = $scores[$contestantId][$criterion->id] ?? null;
-
-                    if ($value === null || $value === '') {
-                        throw ValidationException::withMessages([
-                            "scores.{$contestantId}.{$criterion->id}" => 'This score is required when submitting.',
-                        ]);
-                    }
-                }
-            }
-        }
 
         return DB::transaction(function () use (
             $contest,
             $judge,
             $phase,
             $scores,
+            $components,
             $criteria,
             $contestantIds,
             $action,
@@ -92,11 +82,83 @@ class JudgeScoreSheetService
                 ]
             );
 
+            $existingComponents = $sheet->components()->get()
+                ->groupBy(fn (JudgeScoreComponent $component): string => $component->contestant_id.'-'.$component->criterion_id);
+
             foreach ($contestantIds as $contestantId) {
                 foreach ($criteria as $criterion) {
                     $value = $scores[$contestantId][$criterion->id] ?? null;
+                    $componentLabels = BroadcastScoreComponents::labels($contest, $criterion);
+                    $score = Score::query()->firstOrNew([
+                        'contest_id' => $contest->id,
+                        'contestant_id' => $contestantId,
+                        'judge_id' => $judge->id,
+                        'phase_key' => $phase ?? 0,
+                        'criterion_id' => $criterion->id,
+                    ]);
+
+                    if ($componentLabels !== []) {
+                        $key = $contestantId.'-'.$criterion->id;
+                        $previousComponents = $existingComponents->get($key, collect());
+                        $submittedComponents = $components[$contestantId][$criterion->id] ?? [];
+                        $validPositions = range(1, count($componentLabels));
+
+                        if (array_diff(array_map('strval', array_keys($submittedComponents)), array_map('strval', $validPositions)) !== []) {
+                            throw ValidationException::withMessages([
+                                "components.{$contestantId}.{$criterion->id}" => 'An invalid score component was supplied.',
+                            ]);
+                        }
+
+                        $values = [];
+                        foreach ($validPositions as $position) {
+                            $componentValue = $submittedComponents[$position] ?? null;
+
+                            if ($componentValue !== null && $componentValue !== '') {
+                                if (! is_numeric($componentValue) || (float) $componentValue < 0 || (float) $componentValue > (float) $criterion->max_points) {
+                                    throw ValidationException::withMessages([
+                                        "components.{$contestantId}.{$criterion->id}.{$position}" => "Score must be between 0 and {$criterion->max_points}.",
+                                    ]);
+                                }
+                                $values[$position] = (float) $componentValue;
+                            } else {
+                                $values[$position] = null;
+                            }
+                        }
+
+                        $filled = array_filter($values, fn ($componentValue): bool => $componentValue !== null);
+                        $isLegacy = $score->exists && $previousComponents->isEmpty() && $filled === [];
+
+                        if ($action === 'submit' && ! $isLegacy && count($filled) !== count($validPositions)) {
+                            throw ValidationException::withMessages([
+                                "components.{$contestantId}.{$criterion->id}" => "Enter every {$criterion->name} score before submitting.",
+                            ]);
+                        }
+
+                        if ($filled !== [] || $previousComponents->isNotEmpty()) {
+                            foreach ($values as $position => $componentValue) {
+                                JudgeScoreComponent::query()->updateOrCreate([
+                                    'judge_score_sheet_id' => $sheet->id,
+                                    'contestant_id' => $contestantId,
+                                    'criterion_id' => $criterion->id,
+                                    'position' => $position,
+                                ], ['raw_score' => $componentValue]);
+                            }
+                        }
+
+                        if (count($filled) !== count($validPositions)) {
+                            continue;
+                        }
+
+                        $value = round(array_sum($filled) / count($validPositions), 2);
+                    }
 
                     if ($value === null || $value === '') {
+                        if ($action === 'submit') {
+                            throw ValidationException::withMessages([
+                                "scores.{$contestantId}.{$criterion->id}" => 'This score is required when submitting.',
+                            ]);
+                        }
+
                         continue;
                     }
 
@@ -105,14 +167,6 @@ class JudgeScoreSheetService
                             "scores.{$contestantId}.{$criterion->id}" => "Score must be between 0 and {$criterion->max_points}.",
                         ]);
                     }
-
-                    $score = Score::query()->firstOrNew([
-                        'contest_id' => $contest->id,
-                        'contestant_id' => $contestantId,
-                        'judge_id' => $judge->id,
-                        'phase_key' => $phase ?? 0,
-                        'criterion_id' => $criterion->id,
-                    ]);
 
                     $oldScores[] = $score->exists ? $score->raw_score : null;
                     $score->phase = $phase;
@@ -128,7 +182,7 @@ class JudgeScoreSheetService
                 'model' => JudgeScoreSheet::class,
                 'model_id' => (string) $sheet->id,
                 'old' => $oldScores === [] ? null : ['scores' => $oldScores],
-                'new' => ['scores' => $newScores, 'status' => $sheet->status],
+                'new' => ['scores' => $newScores, 'components' => $components, 'status' => $sheet->status],
                 'ip' => $ipAddress,
             ]);
 
