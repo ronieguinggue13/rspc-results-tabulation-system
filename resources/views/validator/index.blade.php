@@ -31,6 +31,7 @@
                         @php
                             $resultsVerified = $contest->category->type !== 'individual'
                                 || $contest->isPhaseVerified(3);
+                            $encodedInCategory = $encodedCategoryIds->contains($contest->category_id);
                         @endphp
                         <article data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
                                  class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -56,28 +57,36 @@
                                 @endif
                                 @if ($contest->category->type === 'individual')
                                     <div class="mt-4 flex flex-wrap gap-2">
-                                        @if ($contest->isPhaseVerified(3))
-                                            <span class="rounded-md bg-green-100 px-3 py-2 text-xs font-medium text-green-800">
-                                                Results verified after Phase 3
+                                        @if ($encodedInCategory)
+                                            <span class="rounded-md bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800">
+                                                You cannot verify results in a category where you are assigned as a judge or entered scores.
                                             </span>
-                                        @elseif ($contest->canScorePhase(3))
-                                            <form method="POST" action="{{ route('validator.phase.verify', [$contest, 3]) }}">
-                                                @csrf
-                                                <button type="submit"
-                                                        onclick="return confirm('Recompute and verify contest results after Phase 3?')"
-                                                        class="rounded-md border border-indigo-700 px-3 py-2 text-xs font-medium text-indigo-700">
-                                                    Verify Results After Phase 3
-                                                </button>
-                                            </form>
                                         @else
-                                            <span class="rounded-md bg-gray-100 px-3 py-2 text-xs text-gray-600">
-                                                Results can be verified after Phase 3 is complete.
-                                            </span>
+                                            @foreach ([1, 2, 3] as $phase)
+                                                @if ($contest->isPhaseVerified($phase))
+                                                    <span class="rounded-md bg-green-100 px-3 py-2 text-xs font-medium text-green-800">
+                                                        Phase {{ $phase }} verified
+                                                    </span>
+                                                @elseif ($contest->canScorePhase($phase))
+                                                    <form method="POST" action="{{ route('validator.phase.verify', [$contest, $phase]) }}">
+                                                        @csrf
+                                                        <button type="submit"
+                                                                onclick="return confirm('Recompute and verify results after Phase {{ $phase }}?')"
+                                                                class="rounded-md border border-indigo-700 px-3 py-2 text-xs font-medium text-indigo-700">
+                                                            Verify Results After Phase {{ $phase }}
+                                                        </button>
+                                                    </form>
+                                                @else
+                                                    <span class="rounded-md bg-gray-100 px-3 py-2 text-xs text-gray-600">
+                                                        Waiting for Phase {{ $phase - 1 }} verification
+                                                    </span>
+                                                @endif
+                                            @endforeach
                                         @endif
                                     </div>
                                 @endif
                             </div>
-                            @if (! in_array($contest->status, ['locked', 'published'], true))
+                            @if (! in_array($contest->status, ['locked', 'published'], true) && ! $encodedInCategory)
                                 @if ($resultsVerified)
                                     <form method="POST" action="{{ route('validator.confirm', $contest) }}">
                                         @csrf

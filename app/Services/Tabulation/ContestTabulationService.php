@@ -10,6 +10,7 @@ use App\Models\OverallPoint;
 use App\Models\PhaseResult;
 use App\Models\Score;
 use App\Services\PlacementPointsService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -57,7 +58,7 @@ class ContestTabulationService
             ->pluck('contestant_id')
             ->all();
 
-        $zeroedCriteriaByContestant = $this->zeroedCriteriaByContestant($contest);
+        $zeroedCriteriaByContestant = $this->zeroedCriteriaByContestant($contest, $criteria);
 
         DB::transaction(function () use (
             $contest,
@@ -100,6 +101,82 @@ class ContestTabulationService
             'model_id' => (string) $contest->id,
             'old' => null,
             'new' => ['status' => 'recomputed'],
+            'ip' => null,
+        ]);
+    }
+
+    public function recomputePhase(Contest $contest, int $phase): void
+    {
+        if ($contest->category->type !== 'individual' || $phase < 1 || $phase > 3) {
+            throw ValidationException::withMessages([
+                'phase' => 'Only individual contest phases 1 through 3 can be tabulated independently.',
+            ]);
+        }
+
+        $criteria = $contest->criteria()->orderBy('sort')->get();
+
+        if ($criteria->isEmpty()) {
+            $criteria = $contest->category->criteria()->orderBy('sort')->get();
+        }
+
+        if ($criteria->isEmpty()) {
+            throw ValidationException::withMessages([
+                'criteria' => 'Configure at least one criterion before recomputing.',
+            ]);
+        }
+
+        $contestantIds = $contest->contestants()->pluck('contestants.id')->all();
+
+        if ($contestantIds === []) {
+            throw ValidationException::withMessages([
+                'contestants' => 'Register at least one contestant before recomputing.',
+            ]);
+        }
+
+        $criterionRows = $criteria->map(static fn ($criterion): array => [
+            'id' => $criterion->id,
+            'weight_percent' => (float) $criterion->weight_percent,
+            'max_points' => (float) $criterion->max_points,
+            'name' => $criterion->name,
+        ])->all();
+        $disqualifiedIds = FinalResult::query()
+            ->where('contest_id', $contest->id)
+            ->where('is_disqualified', true)
+            ->pluck('contestant_id')
+            ->all();
+        $zeroedCriteriaByContestant = $this->zeroedCriteriaByContestant($contest, $criteria);
+        $results = $this->phaseRanker->rank(
+            $phase,
+            $contestantIds,
+            $criterionRows,
+            $this->submittedJudgeScores($contest, $phase, $contestantIds),
+            $disqualifiedIds,
+            $zeroedCriteriaByContestant
+        );
+
+        DB::transaction(function () use ($contest, $phase, $results): void {
+            foreach ($results as $result) {
+                PhaseResult::query()->updateOrCreate(
+                    [
+                        'contest_id' => $contest->id,
+                        'contestant_id' => (int) $result['contestant_id'],
+                        'phase' => $phase,
+                    ],
+                    [
+                        'total_score' => $result['total_score'],
+                        'rank' => $result['rank'],
+                    ]
+                );
+            }
+        });
+
+        AuditLog::create([
+            'user_id' => null,
+            'action' => 'recomputed_phase_tabulation',
+            'model' => Contest::class,
+            'model_id' => (string) $contest->id,
+            'old' => null,
+            'new' => ['phase' => $phase, 'status' => 'recomputed'],
             'ip' => null,
         ]);
     }
@@ -403,13 +480,13 @@ class ContestTabulationService
         return round($total, 2);
     }
 
-    private function zeroedCriteriaByContestant(Contest $contest): array
+    private function zeroedCriteriaByContestant(Contest $contest, Collection $criteria): array
     {
         $zeroed = [];
 
         foreach ($contest->finalResults()->get() as $result) {
             if ($result->dq_reason === 'copyrighted_music_in_infomercial') {
-                foreach ($contest->criteria as $criterion) {
+                foreach ($criteria as $criterion) {
                     if (str_starts_with(strtolower($criterion->name), 'infomercial')) {
                         $zeroed[(string) $result->contestant_id][] = $criterion->id;
                     }

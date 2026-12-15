@@ -85,7 +85,8 @@ class Contest extends Model
             && $phase >= 1
             && $phase <= 3
             && ! in_array($this->status, ['locked', 'published'], true)
-            && ! $this->isPhaseVerified(3);
+            && ! $this->isPhaseVerified($phase)
+            && ($phase === 1 || $this->isPhaseVerified($phase - 1));
     }
 
     public function canPrintPhaseCodes(int $phase): bool

@@ -306,9 +306,9 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->get(route('validator.index'))
             ->assertOk()
             ->assertSee('Print Blind Codes by Contest')
-            ->assertSee('Verify Results After Phase 3')
-            ->assertDontSee('Verify Phase 1 Results')
-            ->assertDontSee('Verify Phase 2 Results');
+            ->assertSee('Verify Results After Phase 1')
+            ->assertDontSee('Verify Results After Phase 2')
+            ->assertDontSee('Verify Results After Phase 3');
 
         $this->actingAs($validator)
             ->get(route('validator.blind-codes', ['contest_id' => $contest->id, 'phase' => 2]))
@@ -321,14 +321,22 @@ class RoleAndValidatorDashboardTest extends TestCase
 
         $this->actingAs($judgeUser)
             ->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 2]))
+            ->assertForbidden();
+
+        $this->actingAs($validator)
+            ->post(route('validator.phase.verify', [$contest, 3]))
+            ->assertSessionHasErrors('phase');
+
+        $this->post(route('validator.phase.verify', [$contest, 1]))
+            ->assertSessionHas('status', 'Phase 1 results verified.');
+
+        $this->actingAs($judgeUser)
+            ->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 2]))
             ->assertOk();
 
         $this->actingAs($validator)
             ->post(route('validator.phase.verify', [$contest, 2]))
-            ->assertSessionHasErrors('phase');
-
-        $this->post(route('validator.phase.verify', [$contest, 1]))
-            ->assertSessionHasErrors('phase');
+            ->assertSessionHas('status', 'Phase 2 results verified.');
 
         $this->actingAs($judgeUser)
             ->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 3]))
@@ -344,15 +352,30 @@ class RoleAndValidatorDashboardTest extends TestCase
 
         $this->assertDatabaseHas('contest_phase_verifications', [
             'contest_id' => $contest->id,
-            'phase' => 3,
-        ]);
-        $this->assertDatabaseMissing('contest_phase_verifications', [
-            'contest_id' => $contest->id,
             'phase' => 1,
         ]);
-        $this->assertDatabaseMissing('contest_phase_verifications', [
+        $this->assertDatabaseHas('contest_phase_verifications', [
             'contest_id' => $contest->id,
             'phase' => 2,
+        ]);
+        $this->assertDatabaseHas('contest_phase_verifications', [
+            'contest_id' => $contest->id,
+            'phase' => 3,
+        ]);
+        $this->assertDatabaseHas('phase_results', [
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'phase' => 1,
+        ]);
+        $this->assertDatabaseHas('phase_results', [
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'phase' => 2,
+        ]);
+        $this->assertDatabaseHas('phase_results', [
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'phase' => 3,
         ]);
 
         $this->actingAs($validator)
@@ -372,6 +395,42 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->get(route('validator.phase-two-codes', $contest))
             ->assertOk()
             ->assertSee('ADN-001-P2');
+    }
+
+    public function test_validator_cannot_verify_a_category_where_they_are_assigned_to_encode(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        Role::findOrCreate('judge', 'web');
+
+        $category = ContestCategory::factory()->create(['type' => 'individual']);
+        $targetContest = Contest::factory()->for($category, 'category')->create([
+            'level' => 'Elementary',
+            'language' => 'English',
+            'status' => 'ongoing',
+        ]);
+        $assignedContest = Contest::factory()->for($category, 'category')->create([
+            'level' => 'Secondary',
+            'language' => 'Filipino',
+            'status' => 'ongoing',
+        ]);
+        $validator = User::factory()->create();
+        $validator->assignRole(['validator', 'judge']);
+        $judge = Judge::create([
+            'user_id' => $validator->id,
+            'name' => 'Validator Judge',
+        ]);
+        $assignedContest->judges()->attach($judge->id, ['phase' => 1]);
+
+        $this->actingAs($validator)
+            ->post(route('validator.phase.verify', [$targetContest, 1]))
+            ->assertSessionHasErrors([
+                'phase' => 'You cannot verify results for a category where you are assigned as a judge or entered scores.',
+            ]);
+
+        $this->assertDatabaseMissing('contest_phase_verifications', [
+            'contest_id' => $targetContest->id,
+            'phase' => 1,
+        ]);
     }
 
     public function test_separate_event_dashboards_exclude_school_paper(): void

@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Contest;
 use App\Models\ContestPhaseVerification;
 use App\Models\FinalResult;
+use App\Models\JudgeScoreSheet;
 use App\Services\ContestStatusService;
 use App\Services\Tabulation\ContestTabulationService;
 use Illuminate\Contracts\View\View;
@@ -26,8 +27,23 @@ class ValidatorController extends Controller
             ->orderBy('category_id')
             ->get();
 
+        $encodedCategoryIds = Contest::query()
+            ->whereHas('judges', fn ($query) => $query->where('judges.user_id', auth()->id()))
+            ->distinct()
+            ->pluck('category_id')
+            ->merge(
+                JudgeScoreSheet::query()
+                    ->whereHas('judge', fn ($query) => $query->where('user_id', auth()->id()))
+                    ->with('contest:id,category_id')
+                    ->get()
+                    ->pluck('contest.category_id')
+            )
+            ->unique()
+            ->values();
+
         return view('validator.index', [
             'contests' => $contests,
+            'encodedCategoryIds' => $encodedCategoryIds,
         ]);
     }
 
@@ -37,6 +53,12 @@ class ValidatorController extends Controller
         ContestStatusService $statusService
     ): RedirectResponse {
         try {
+            if ($this->hasEncodedInCategory($contest, (int) auth()->id())) {
+                throw ValidationException::withMessages([
+                    'contest' => 'You cannot confirm results for a category where you are assigned as a judge or entered scores.',
+                ]);
+            }
+
             if ($contest->category->type === 'individual') {
                 if (! $contest->isPhaseVerified(3)) {
                     throw ValidationException::withMessages([
@@ -93,14 +115,20 @@ class ValidatorController extends Controller
         int $phase,
         ContestTabulationService $tabulation
     ): RedirectResponse {
-        if ($contest->category->type !== 'individual' || $phase !== 3 || ! $contest->canScorePhase(3)) {
+        if ($contest->category->type !== 'individual' || $phase < 1 || $phase > 3 || ! $contest->canScorePhase($phase)) {
             return back()->withErrors([
-                'phase' => 'Individual contest results can only be verified after Phase 3 is complete.',
+                'phase' => 'Individual contest phases must be verified in order after each phase is complete.',
             ]);
         }
 
         try {
-            $tabulation->recompute($contest);
+            if ($this->hasEncodedInCategory($contest, (int) auth()->id())) {
+                throw ValidationException::withMessages([
+                    'phase' => 'You cannot verify results for a category where you are assigned as a judge or entered scores.',
+                ]);
+            }
+
+            $tabulation->recomputePhase($contest, $phase);
 
             DB::transaction(function () use ($contest, $phase): void {
                 $verification = ContestPhaseVerification::query()->create([
@@ -158,6 +186,15 @@ class ValidatorController extends Controller
         ]);
         $contest = Contest::query()->with('category')->findOrFail($validated['contest_id']);
         $phase = (int) $validated['phase'];
+
+        if (
+            $contest->category->type === 'individual'
+            && ! $contest->isPhaseVerified($phase)
+            && ! $contest->canScorePhase($phase)
+        ) {
+            abort(404, 'Blind-code stickers are not available before the previous phase is verified.');
+        }
+
         $codes = $this->blindCodesFor($contest, $phase);
 
         return view('validator.blind-code-stickers', [
@@ -195,5 +232,22 @@ class ValidatorController extends Controller
             ->orderBy('phase_codes.suffix')
             ->orderBy('phase_codes.id')
             ->get(['phase_codes.*']);
+    }
+
+    private function hasEncodedInCategory(Contest $contest, int $userId): bool
+    {
+        $assignedAsJudge = Contest::query()
+            ->where('category_id', $contest->category_id)
+            ->whereHas('judges', fn ($query) => $query->where('judges.user_id', $userId))
+            ->exists();
+
+        if ($assignedAsJudge) {
+            return true;
+        }
+
+        return JudgeScoreSheet::query()
+            ->whereHas('judge', fn ($query) => $query->where('user_id', $userId))
+            ->whereHas('contest', fn ($query) => $query->where('category_id', $contest->category_id))
+            ->exists();
     }
 }
