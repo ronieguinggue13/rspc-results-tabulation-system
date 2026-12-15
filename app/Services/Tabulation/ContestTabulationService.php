@@ -107,52 +107,7 @@ class ContestTabulationService
 
     public function recomputePhase(Contest $contest, int $phase): void
     {
-        if ($contest->category->type !== 'individual' || $phase < 1 || $phase > 3) {
-            throw ValidationException::withMessages([
-                'phase' => 'Only individual contest phases 1 through 3 can be tabulated independently.',
-            ]);
-        }
-
-        $criteria = $contest->criteria()->orderBy('sort')->get();
-
-        if ($criteria->isEmpty()) {
-            $criteria = $contest->category->criteria()->orderBy('sort')->get();
-        }
-
-        if ($criteria->isEmpty()) {
-            throw ValidationException::withMessages([
-                'criteria' => 'Configure at least one criterion before recomputing.',
-            ]);
-        }
-
-        $contestantIds = $contest->contestants()->pluck('contestants.id')->all();
-
-        if ($contestantIds === []) {
-            throw ValidationException::withMessages([
-                'contestants' => 'Register at least one contestant before recomputing.',
-            ]);
-        }
-
-        $criterionRows = $criteria->map(static fn ($criterion): array => [
-            'id' => $criterion->id,
-            'weight_percent' => (float) $criterion->weight_percent,
-            'max_points' => (float) $criterion->max_points,
-            'name' => $criterion->name,
-        ])->all();
-        $disqualifiedIds = FinalResult::query()
-            ->where('contest_id', $contest->id)
-            ->where('is_disqualified', true)
-            ->pluck('contestant_id')
-            ->all();
-        $zeroedCriteriaByContestant = $this->zeroedCriteriaByContestant($contest, $criteria);
-        $results = $this->phaseRanker->rank(
-            $phase,
-            $contestantIds,
-            $criterionRows,
-            $this->submittedJudgeScores($contest, $phase, $contestantIds),
-            $disqualifiedIds,
-            $zeroedCriteriaByContestant
-        );
+        $results = $this->previewPhase($contest, $phase);
 
         DB::transaction(function () use ($contest, $phase, $results): void {
             foreach ($results as $result) {
@@ -179,6 +134,56 @@ class ContestTabulationService
             'new' => ['phase' => $phase, 'status' => 'recomputed'],
             'ip' => null,
         ]);
+    }
+
+    public function previewPhase(Contest $contest, int $phase): array
+    {
+        if ($contest->category->type !== 'individual' || $phase < 1 || $phase > 3) {
+            throw ValidationException::withMessages([
+                'phase' => 'Only individual contest phases 1 through 3 can be previewed.',
+            ]);
+        }
+
+        $criteria = $contest->criteria()->orderBy('sort')->get();
+
+        if ($criteria->isEmpty()) {
+            $criteria = $contest->category->criteria()->orderBy('sort')->get();
+        }
+
+        if ($criteria->isEmpty()) {
+            throw ValidationException::withMessages([
+                'criteria' => 'Configure at least one criterion before previewing scores.',
+            ]);
+        }
+
+        $contestantIds = $contest->contestants()->pluck('contestants.id')->all();
+
+        if ($contestantIds === []) {
+            throw ValidationException::withMessages([
+                'contestants' => 'Register at least one contestant before previewing scores.',
+            ]);
+        }
+
+        $criterionRows = $criteria->map(static fn ($criterion): array => [
+            'id' => $criterion->id,
+            'weight_percent' => (float) $criterion->weight_percent,
+            'max_points' => (float) $criterion->max_points,
+            'name' => $criterion->name,
+        ])->all();
+        $disqualifiedIds = FinalResult::query()
+            ->where('contest_id', $contest->id)
+            ->where('is_disqualified', true)
+            ->pluck('contestant_id')
+            ->all();
+
+        return $this->phaseRanker->rank(
+            $phase,
+            $contestantIds,
+            $criterionRows,
+            $this->submittedJudgeScores($contest, $phase, $contestantIds),
+            $disqualifiedIds,
+            $this->zeroedCriteriaByContestant($contest, $criteria)
+        );
     }
 
     private function recomputeIndividual(

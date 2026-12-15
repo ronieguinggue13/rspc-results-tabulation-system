@@ -68,6 +68,10 @@
                                                         Phase {{ $phase }} verified
                                                     </span>
                                                 @elseif ($contest->canScorePhase($phase))
+                                                    <a href="{{ route('validator.phase.preview', [$contest, $phase]) }}"
+                                                       class="rounded-md border border-gray-400 px-3 py-2 text-xs font-medium text-gray-700">
+                                                        Preview Phase {{ $phase }} Scores
+                                                    </a>
                                                     <form method="POST" action="{{ route('validator.phase.verify', [$contest, $phase]) }}">
                                                         @csrf
                                                         <button type="submit"

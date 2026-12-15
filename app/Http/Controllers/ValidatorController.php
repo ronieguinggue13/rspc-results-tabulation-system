@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Contest;
 use App\Models\ContestPhaseVerification;
+use App\Models\Contestant;
 use App\Models\FinalResult;
 use App\Models\JudgeScoreSheet;
 use App\Services\ContestStatusService;
@@ -157,6 +158,52 @@ class ValidatorController extends Controller
         }
 
         return back()->with('status', "Phase {$phase} results verified.");
+    }
+
+    public function previewPhase(
+        Contest $contest,
+        int $phase,
+        ContestTabulationService $tabulation
+    ): View|RedirectResponse {
+        abort_unless(
+            $contest->category->type === 'individual'
+                && $phase >= 1
+                && $phase <= 3
+                && $contest->canScorePhase($phase),
+            404
+        );
+        abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
+
+        try {
+            $results = $tabulation->previewPhase($contest, $phase);
+        } catch (ValidationException $exception) {
+            return redirect()
+                ->route('validator.index')
+                ->withErrors($exception->errors());
+        }
+
+        $contestants = $contest->contestants()
+            ->with(['phaseCodes' => fn ($query) => $query->where('phase', $phase)])
+            ->get()
+            ->keyBy('id');
+        $previewRows = collect($results)->map(function (array $result) use ($contestants): array {
+            $contestant = $contestants->get($result['contestant_id']);
+
+            return [
+                'code' => $contestant?->phaseCodes->first()?->code
+                    ?? $contestant?->pen_name
+                    ?? "Entry {$result['contestant_id']}",
+                'total_score' => $result['total_score'],
+                'rank' => $result['rank'],
+                'is_disqualified' => $result['is_disqualified'],
+            ];
+        });
+
+        return view('validator.phase-preview', [
+            'contest' => $contest->load('category'),
+            'phase' => $phase,
+            'previewRows' => $previewRows,
+        ]);
     }
 
     public function printBlindCodes(Request $request): View

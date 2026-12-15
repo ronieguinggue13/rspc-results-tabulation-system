@@ -327,6 +327,22 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->post(route('validator.phase.verify', [$contest, 3]))
             ->assertSessionHasErrors('phase');
 
+        $this->get(route('validator.phase.preview', [$contest, 1]))
+            ->assertOk()
+            ->assertSee('ADN-001-P1')
+            ->assertSee('89.00')
+            ->assertSee('Preliminary preview only');
+
+        $this->assertDatabaseMissing('phase_results', [
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'phase' => 1,
+        ]);
+        $this->assertDatabaseMissing('contest_phase_verifications', [
+            'contest_id' => $contest->id,
+            'phase' => 1,
+        ]);
+
         $this->post(route('validator.phase.verify', [$contest, 1]))
             ->assertSessionHas('status', 'Phase 1 results verified.');
 
@@ -426,6 +442,8 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertSessionHasErrors([
                 'phase' => 'You cannot verify results for a category where you are assigned as a judge or entered scores.',
             ]);
+        $this->get(route('validator.phase.preview', [$targetContest, 1]))
+            ->assertForbidden();
 
         $this->assertDatabaseMissing('contest_phase_verifications', [
             'contest_id' => $targetContest->id,
