@@ -240,8 +240,7 @@
                                         if (count($criterionScores) === $criteria->count()) {
                                             $judgeTotal = 0;
                                             foreach ($criteria as $criterion) {
-                                                $judgeTotal += ($criterionScores[$criterion->id] / (float) $criterion->max_points)
-                                                    * (float) $criterion->weight_percent;
+                                                $judgeTotal += $criterionScores[$criterion->id];
                                             }
                                         }
                                     @endphp

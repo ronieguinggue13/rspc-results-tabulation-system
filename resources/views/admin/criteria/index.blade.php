@@ -31,7 +31,9 @@
                     @csrf
                     <div class="mb-4">
                         <h3 class="font-semibold text-gray-900">{{ $category->name }}</h3>
-                        <p class="text-sm text-gray-600">{{ ucfirst(str_replace('_', ' ', $category->type)) }} · Criteria must total 100%</p>
+                        <p class="text-sm text-gray-600">
+                            {{ ucfirst(str_replace('_', ' ', $category->type)) }} · Enter a maximum score for each criterion; scores are added directly.
+                        </p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="min-w-full divide-y divide-gray-200 text-sm">
@@ -39,8 +41,7 @@
                                 <tr class="text-left text-gray-700">
                                     <th class="px-2 py-2">Group</th>
                                     <th class="px-2 py-2">Criterion</th>
-                                    <th class="px-2 py-2">Weight %</th>
-                                    <th class="px-2 py-2">Max points</th>
+                                    <th class="px-2 py-2">Maximum score</th>
                                     <th class="px-2 py-2">Sort</th>
                                 </tr>
                             </thead>
@@ -55,10 +56,6 @@
                                         <td class="px-2 py-2">
                                             <input type="text" name="criteria[{{ $loop->index }}][name]" value="{{ $criterion->name }}"
                                                    required class="w-52 rounded-md border-gray-300">
-                                        </td>
-                                        <td class="px-2 py-2">
-                                            <input type="number" name="criteria[{{ $loop->index }}][weight_percent]" value="{{ $criterion->weight_percent }}"
-                                                   min="0" max="100" step="0.01" required class="w-24 rounded-md border-gray-300">
                                         </td>
                                         <td class="px-2 py-2">
                                             <input type="number" name="criteria[{{ $loop->index }}][max_points]" value="{{ $criterion->max_points }}"

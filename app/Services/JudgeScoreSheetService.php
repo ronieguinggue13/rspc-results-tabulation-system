@@ -17,7 +17,9 @@ class JudgeScoreSheetService
         Judge $judge,
         ?int $phase,
         array $input,
-        string $ipAddress
+        string $ipAddress,
+        bool $allowSubmittedEdit = false,
+        ?int $actorUserId = null
     ): JudgeScoreSheet {
         if ($contest->status === 'locked' || $contest->status === 'published') {
             throw ValidationException::withMessages([
@@ -27,7 +29,7 @@ class JudgeScoreSheetService
 
         if ($phase !== null && ! $contest->canScorePhase($phase)) {
             throw ValidationException::withMessages([
-                'phase' => 'Scoring is closed after Phase 3 results are verified or the contest is locked.',
+                'phase' => 'This phase is verified, not yet available, or the contest is locked.',
             ]);
         }
 
@@ -37,7 +39,7 @@ class JudgeScoreSheetService
             'phase_key' => $phase ?? 0,
         ])->first();
 
-        if ($sheet?->status === 'submitted') {
+        if ($sheet?->status === 'submitted' && ! $allowSubmittedEdit) {
             throw ValidationException::withMessages([
                 'sheet' => 'This judge score sheet has already been submitted.',
             ]);
@@ -73,6 +75,7 @@ class JudgeScoreSheetService
             $contestantIds,
             $action,
             $ipAddress,
+            $actorUserId,
             &$oldScores,
             &$newScores
         ): JudgeScoreSheet {
@@ -120,7 +123,7 @@ class JudgeScoreSheetService
             }
 
             AuditLog::create([
-                'user_id' => $judge->user_id,
+                'user_id' => $actorUserId ?? $judge->user_id,
                 'action' => $action === 'submit' ? 'submitted_score_sheet' : 'saved_score_draft',
                 'model' => JudgeScoreSheet::class,
                 'model_id' => (string) $sheet->id,

@@ -45,15 +45,33 @@ class ContestAssignmentAndUserManagementTest extends TestCase
             ->assertSee('name="registrars[]"', false);
 
         $this->post(route('admin.assignments.update', $contest), [
-                'judges' => [
-                    1 => [$judge->id],
-                    2 => [$judge->id],
-                ],
-                'registrars' => [$registrar->id],
-            ])
+            'judges' => [
+                1 => [$judge->id],
+                2 => [$judge->id],
+            ],
+            'registrars' => [$registrar->id],
+        ])
             ->assertSessionHas('status', 'Contest assignments updated.');
 
         $this->assertDatabaseHas('contest_judge', [
+            'contest_id' => $contest->id,
+            'judge_id' => $judge->id,
+            'phase' => 1,
+        ]);
+        $this->assertDatabaseHas('contest_judge', [
+            'contest_id' => $contest->id,
+            'judge_id' => $judge->id,
+            'phase' => 2,
+        ]);
+        $this->actingAs($admin)
+            ->get(route('admin.assignments.index'))
+            ->assertSee('Unassign Judge One · Phase 1');
+
+        $this->actingAs($admin)
+            ->delete(route('admin.assignments.judges.destroy', [$contest, $judge, 1]))
+            ->assertSessionHas('status', 'Judge One was unassigned from Phase 1.');
+
+        $this->assertDatabaseMissing('contest_judge', [
             'contest_id' => $contest->id,
             'judge_id' => $judge->id,
             'phase' => 1,
@@ -100,18 +118,22 @@ class ContestAssignmentAndUserManagementTest extends TestCase
         $admin->assignRole('super_admin');
 
         $this->actingAs($admin)
-            ->get(route('admin.scores.edit', $contest))
+            ->get(route('admin.scores.edit', [
+                'contest' => $contest,
+                'judge_id' => $judge->id,
+                'phase' => 1,
+            ]))
             ->assertOk()
             ->assertSee('data-contestant-row', false)
             ->assertSee('data-criterion-input', false)
-            ->assertSee('data-weighted-total', false)
-            ->assertSee('data-weight="100"', false);
+            ->assertSee('data-score-total', false)
+            ->assertSee('max="100"', false);
 
         $this->actingAs($admin)
             ->post(route('admin.scores.update', $contest), [
                 'judge_id' => $judge->id,
                 'phase' => 1,
-                'action' => 'draft',
+                'action' => 'submit',
                 'scores' => [
                     $contestant->id => [
                         $criterion->id => 88,
@@ -120,13 +142,40 @@ class ContestAssignmentAndUserManagementTest extends TestCase
             ])
             ->assertSessionHas('status', 'Admin score entry saved.');
 
+        $this->actingAs($admin)
+            ->get(route('admin.scores.edit', [
+                'contest' => $contest,
+                'judge_id' => $judge->id,
+                'phase' => 1,
+            ]))
+            ->assertOk()
+            ->assertSee('Currently encoded: 88.00')
+            ->assertSee('value="88.00"', false);
+
+        $this->actingAs($admin)
+            ->post(route('admin.scores.update', $contest), [
+                'judge_id' => $judge->id,
+                'phase' => 1,
+                'action' => 'draft',
+                'scores' => [
+                    $contestant->id => [
+                        $criterion->id => 91,
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('admin.scores.edit', [
+                'contest' => $contest,
+                'judge_id' => $judge->id,
+                'phase' => 1,
+            ]));
+
         $this->assertDatabaseHas('scores', [
             'contest_id' => $contest->id,
             'contestant_id' => $contestant->id,
             'judge_id' => $judge->id,
             'phase' => 1,
             'criterion_id' => $criterion->id,
-            'raw_score' => 88,
+            'raw_score' => 91,
         ]);
     }
 

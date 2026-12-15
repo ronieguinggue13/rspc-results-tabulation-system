@@ -8,7 +8,7 @@
             <div class="rounded-lg bg-white p-5 text-sm text-gray-600 shadow-sm">
                 Top 5 awards are ranked separately for each contest configuration. Individual awards use the matching
                 member role/task and that member's team score; overall production uses the rubric's production-group
-                weighted subtotal. TV Best Director follows the final team rank.
+                group subtotal. TV Best Director follows the final team rank.
             </div>
 
             @forelse ($contestAwards as $contestAward)

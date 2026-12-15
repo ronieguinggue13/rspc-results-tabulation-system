@@ -22,42 +22,29 @@ class PhaseRanker
             throw new InvalidArgumentException('At least one criterion is required.');
         }
 
-        $criterionWeights = [];
-        $weightTotal = 0.0;
+        $criterionMaxScores = [];
 
         foreach ($criteria as $criterion) {
             if (
-                ! isset($criterion['id'], $criterion['weight_percent'], $criterion['max_points'])
-                || ! is_numeric($criterion['weight_percent'])
+                ! isset($criterion['id'], $criterion['max_points'])
                 || ! is_numeric($criterion['max_points'])
             ) {
-                throw new InvalidArgumentException('Each criterion must define an id, weight_percent, and max_points.');
+                throw new InvalidArgumentException('Each criterion must define an id and max_points.');
             }
 
             $criterionId = (string) $criterion['id'];
-            $weight = (float) $criterion['weight_percent'];
-            $maxPoints = (float) $criterion['max_points'];
+            $maxScore = (float) $criterion['max_points'];
 
             if (
                 $criterionId === ''
-                || isset($criterionWeights[$criterionId])
-                || ! is_finite($weight)
-                || $weight < 0
-                || ! is_finite($maxPoints)
-                || $maxPoints <= 0
+                || isset($criterionMaxScores[$criterionId])
+                || ! is_finite($maxScore)
+                || $maxScore <= 0
             ) {
-                throw new InvalidArgumentException('Criterion identifiers, weights, or maximum points are invalid.');
+                throw new InvalidArgumentException('Criterion identifiers or maximum scores are invalid.');
             }
 
-            $criterionWeights[$criterionId] = [
-                'weight_percent' => $weight,
-                'max_points' => $maxPoints,
-            ];
-            $weightTotal += $weight;
-        }
-
-        if (round($weightTotal, 2) !== 100.0) {
-            throw new InvalidArgumentException('Criterion weights must total exactly 100%.');
+            $criterionMaxScores[$criterionId] = ['max_points' => $maxScore];
         }
 
         $uniqueContestantIds = [];
@@ -83,7 +70,7 @@ class PhaseRanker
             foreach ($criterionIds as $criterionId) {
                 $criterionKey = (string) $criterionId;
 
-                if (! isset($criterionWeights[$criterionKey])) {
+                if (! isset($criterionMaxScores[$criterionKey])) {
                     throw new InvalidArgumentException('A zeroed criterion must exist in the criterion set.');
                 }
 
@@ -124,15 +111,15 @@ class PhaseRanker
                 $submittedCriterionIds = array_map('strval', array_keys($judgeSheet));
 
                 if (
-                    count($submittedCriterionIds) !== count($criterionWeights)
-                    || array_diff(array_keys($criterionWeights), $submittedCriterionIds) !== []
+                    count($submittedCriterionIds) !== count($criterionMaxScores)
+                    || array_diff(array_keys($criterionMaxScores), $submittedCriterionIds) !== []
                 ) {
                     throw new InvalidArgumentException('Each judge must score every criterion exactly once.');
                 }
 
                 $total = 0.0;
 
-                foreach ($criterionWeights as $criterionId => $criterion) {
+                foreach ($criterionMaxScores as $criterionId => $criterion) {
                     $rawScore = $judgeSheet[$criterionId] ?? null;
 
                     if (! is_numeric($rawScore) || ! is_finite((float) $rawScore)) {
@@ -142,11 +129,11 @@ class PhaseRanker
                     $score = (float) $rawScore;
 
                     if ($score < 0 || $score > $criterion['max_points']) {
-                        throw new InvalidArgumentException('A raw score is outside the criterion point range.');
+                        throw new InvalidArgumentException('A raw score is outside the criterion maximum score range.');
                     }
 
                     if (! isset($zeroedCriteria[$contestantKey][$criterionId])) {
-                        $total += ($score / $criterion['max_points']) * $criterion['weight_percent'];
+                        $total += $score;
                     }
                 }
 

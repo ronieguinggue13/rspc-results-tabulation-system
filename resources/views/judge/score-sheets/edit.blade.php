@@ -45,7 +45,6 @@
                                     <span class="flex justify-between text-sm text-gray-700">
                                         <span>
                                             {{ $criterion->group_name ? $criterion->group_name.' · ' : '' }}{{ $criterion->name }}
-                                            <span class="text-gray-500">({{ rtrim(rtrim(number_format((float) $criterion->weight_percent, 2, '.', ''), '0'), '.') }}%)</span>
                                         </span>
                                         <span>Max {{ rtrim(rtrim(number_format((float) $criterion->max_points, 2, '.', ''), '0'), '.') }}</span>
                                     </span>
@@ -56,14 +55,12 @@
                                            max="{{ $criterion->max_points }}"
                                            step="0.01"
                                            data-criterion-input
-                                           data-max="{{ $criterion->max_points }}"
-                                           data-weight="{{ $criterion->weight_percent }}"
                                            {{ $sheet?->status === 'submitted' ? 'disabled' : '' }}
                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:max-w-xs">
                                 </label>
                             @endforeach
                             <p class="text-right text-sm font-medium text-gray-700">
-                                Weighted total: <span data-weighted-total>0.00</span>
+                                Total score: <span data-score-total>0.00</span>
                             </p>
                         </div>
                     </section>

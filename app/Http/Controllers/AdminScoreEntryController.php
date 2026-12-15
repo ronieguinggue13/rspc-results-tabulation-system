@@ -5,14 +5,17 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreAdminScoreEntryRequest;
 use App\Models\Contest;
 use App\Models\Judge;
+use App\Models\JudgeScoreSheet;
+use App\Models\Score;
 use App\Services\JudgeScoreSheetService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 class AdminScoreEntryController extends Controller
 {
-    public function edit(Contest $contest): View
+    public function edit(Request $request, Contest $contest): View
     {
         $judges = $contest->judges()->with('user')->orderBy('name')->get();
 
@@ -30,6 +33,50 @@ class AdminScoreEntryController extends Controller
         }
 
         $contestants = $contest->contestants()->with(['division', 'phaseCodes'])->orderBy('id')->get();
+        $selectedJudgeId = old('judge_id', $request->query('judge_id'));
+        $phaseInput = old('phase', $request->query('phase'));
+        $phase = $contest->category->type === 'individual' && is_numeric($phaseInput)
+            ? (int) $phaseInput
+            : null;
+        $selectedJudge = is_numeric($selectedJudgeId)
+            ? $judges->firstWhere('id', (int) $selectedJudgeId)
+            : null;
+        $scoreRows = collect();
+        $scoreSheet = null;
+
+        if ($selectedJudge !== null) {
+            if ($contest->category->type === 'individual' && ! in_array($phase, [1, 2, 3], true)) {
+                abort(404);
+            }
+
+            $assignment = $contest->judges()
+                ->where('judges.id', $selectedJudge->id);
+
+            if ($phase === null) {
+                $assignment->whereNull('contest_judge.phase');
+            } else {
+                $assignment->where('contest_judge.phase', $phase);
+            }
+
+            abort_unless($assignment->exists(), 404);
+
+            $scoreRows = Score::query()
+                ->where('contest_id', $contest->id)
+                ->where('judge_id', $selectedJudge->id)
+                ->where('phase_key', $phase ?? 0)
+                ->get()
+                ->keyBy(fn (Score $score): string => $score->contestant_id.'-'.$score->criterion_id);
+
+            $scoreSheet = JudgeScoreSheet::query()
+                ->where('contest_id', $contest->id)
+                ->where('judge_id', $selectedJudge->id)
+                ->where('phase_key', $phase ?? 0)
+                ->first();
+        }
+
+        $canEditScores = $selectedJudge !== null
+            && ! in_array($contest->status, ['locked', 'published'], true)
+            && ($phase === null || $contest->canScorePhase($phase));
 
         return view('admin.scores.edit', [
             'contest' => $contest,
@@ -37,6 +84,11 @@ class AdminScoreEntryController extends Controller
             'phases' => $phases,
             'criteria' => $criteria,
             'contestants' => $contestants,
+            'selectedJudge' => $selectedJudge,
+            'phase' => $phase,
+            'scoreRows' => $scoreRows,
+            'scoreSheet' => $scoreSheet,
+            'canEditScores' => $canEditScores,
         ]);
     }
 
@@ -55,7 +107,7 @@ class AdminScoreEntryController extends Controller
 
         if ($phase !== null && ! $contest->canScorePhase((int) $phase)) {
             return back()->withErrors([
-                'phase' => 'Scoring is closed after Phase 3 results are verified or the contest is locked.',
+                'phase' => 'This phase is verified, not yet available, or the contest is locked.',
             ])->withInput();
         }
 
@@ -80,12 +132,22 @@ class AdminScoreEntryController extends Controller
                 $judge,
                 $phase,
                 $validated,
-                (string) $request->ip()
+                (string) $request->ip(),
+                allowSubmittedEdit: true,
+                actorUserId: (int) $request->user()->id
             );
         } catch (ValidationException $exception) {
             return back()->withErrors($exception->errors())->withInput();
         }
 
-        return back()->with('status', 'Admin score entry saved.');
+        $parameters = ['contest' => $contest, 'judge_id' => $judge->id];
+
+        if ($phase !== null) {
+            $parameters['phase'] = $phase;
+        }
+
+        return redirect()
+            ->route('admin.scores.edit', $parameters)
+            ->with('status', 'Admin score entry saved.');
     }
 }

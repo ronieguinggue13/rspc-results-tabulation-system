@@ -17,7 +17,7 @@ class AdminConfigurationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_admin_can_update_category_criteria_only_when_weights_total_one_hundred(): void
+    public function test_admin_can_update_max_scores_without_a_weight_total_rule(): void
     {
         Role::findOrCreate('super_admin', 'web');
         $admin = User::factory()->create();
@@ -31,7 +31,7 @@ class AdminConfigurationTest extends TestCase
             'category_id' => $category->id,
             'group_name' => 'General',
             'name' => 'Content',
-            'weight_percent' => 100,
+            'weight_percent' => 50,
             'max_points' => 100,
             'sort' => 1,
         ]);
@@ -42,12 +42,11 @@ class AdminConfigurationTest extends TestCase
                     'id' => $criterion->id,
                     'group_name' => 'General',
                     'name' => 'Content',
-                    'weight_percent' => 90,
-                    'max_points' => 100,
+                    'max_points' => 0,
                     'sort' => 1,
                 ]],
             ])
-            ->assertSessionHasErrors('criteria');
+            ->assertSessionHasErrors('criteria.0.max_points');
 
         $this->actingAs($admin)
             ->post(route('admin.criteria.update', $category), [
@@ -55,8 +54,7 @@ class AdminConfigurationTest extends TestCase
                     'id' => $criterion->id,
                     'group_name' => 'General',
                     'name' => 'Total',
-                    'weight_percent' => 100,
-                    'max_points' => 100,
+                    'max_points' => 50,
                     'sort' => 1,
                 ]],
             ])
@@ -65,7 +63,7 @@ class AdminConfigurationTest extends TestCase
         $this->assertDatabaseHas('criteria', [
             'id' => $criterion->id,
             'name' => 'Total',
-            'weight_percent' => 100,
+            'max_points' => 50,
         ]);
         $this->assertDatabaseCount('audit_logs', 1);
     }

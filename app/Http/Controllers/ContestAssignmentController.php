@@ -9,6 +9,7 @@ use App\Models\Judge;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -94,5 +95,77 @@ class ContestAssignmentController extends Controller
         });
 
         return back()->with('status', 'Contest assignments updated.');
+    }
+
+    public function unassignJudge(Request $request, Contest $contest, Judge $judge, int $phase): RedirectResponse
+    {
+        if ($contest->category->type === 'individual' && ! in_array($phase, [1, 2, 3], true)) {
+            return back()->withErrors([
+                'judges' => 'Individual contest judge assignments require a valid phase.',
+            ]);
+        }
+
+        if ($contest->category->type !== 'individual' && $phase !== 0) {
+            return back()->withErrors([
+                'judges' => 'Group and school-paper judge assignments use the single non-phased assignment.',
+            ]);
+        }
+
+        $assignmentPhase = $phase === 0 ? null : $phase;
+
+        try {
+            DB::transaction(function () use ($request, $contest, $judge, $assignmentPhase): void {
+                $assignment = $contest->judges()
+                    ->where('judges.id', $judge->id)
+                    ->when(
+                        $assignmentPhase === null,
+                        fn ($query) => $query->whereNull('contest_judge.phase'),
+                        fn ($query) => $query->where('contest_judge.phase', $assignmentPhase)
+                    )
+                    ->first();
+
+                if (! $assignment) {
+                    throw ValidationException::withMessages([
+                        'judges' => 'This judge is not assigned to the selected contest phase.',
+                    ]);
+                }
+
+                $pivotQuery = DB::table('contest_judge')
+                    ->where('contest_id', $contest->id)
+                    ->where('judge_id', $judge->id);
+
+                if ($assignmentPhase === null) {
+                    $pivotQuery->whereNull('phase');
+                } else {
+                    $pivotQuery->where('phase', $assignmentPhase);
+                }
+
+                if ($pivotQuery->delete() === 0) {
+                    throw ValidationException::withMessages([
+                        'judges' => 'This judge is not assigned to the selected contest phase.',
+                    ]);
+                }
+
+                AuditLog::create([
+                    'user_id' => $request->user()->id,
+                    'action' => 'unassigned_judge_from_contest',
+                    'model' => Contest::class,
+                    'model_id' => (string) $contest->id,
+                    'old' => [
+                        'judge_id' => $judge->id,
+                        'judge_name' => $judge->name,
+                        'phase' => $assignmentPhase,
+                    ],
+                    'new' => null,
+                    'ip' => (string) $request->ip(),
+                ]);
+            });
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors());
+        }
+
+        $phaseLabel = $assignmentPhase === null ? 'the contest' : "Phase {$assignmentPhase}";
+
+        return back()->with('status', "{$judge->name} was unassigned from {$phaseLabel}.");
     }
 }

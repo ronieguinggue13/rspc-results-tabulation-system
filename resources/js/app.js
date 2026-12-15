@@ -9,25 +9,23 @@ Alpine.start();
 
 document.querySelectorAll('[data-contestant-row]').forEach((row) => {
     const inputs = row.querySelectorAll('[data-criterion-input]');
-    const total = row.querySelector('[data-weighted-total]');
+    const total = row.querySelector('[data-score-total]');
 
     if (!total) return;
 
     const recompute = () => {
-        let weighted = 0;
+        let totalScore = 0;
 
         inputs.forEach((input) => {
             const value = input.value.trim();
             const raw = Number(value);
-            const max = Number(input.dataset.max);
-            const weight = Number(input.dataset.weight);
 
-            if (value !== '' && Number.isFinite(raw) && Number.isFinite(max) && max > 0) {
-                weighted += (raw / max) * weight;
+            if (value !== '' && Number.isFinite(raw) && raw >= 0) {
+                totalScore += raw;
             }
         });
 
-        total.textContent = weighted.toFixed(2);
+        total.textContent = totalScore.toFixed(2);
     };
 
     inputs.forEach((input) => input.addEventListener('input', recompute));

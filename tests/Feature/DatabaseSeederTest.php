@@ -53,10 +53,11 @@ class DatabaseSeederTest extends TestCase
         ));
 
         foreach (ContestCategory::with('criteria')->get() as $category) {
-            $this->assertEquals(
-                100.0,
-                round($category->criteria->sum('weight_percent'), 2),
-                "Criteria weights for {$category->name} should total 100%."
+            $this->assertTrue(
+                $category->criteria->every(
+                    static fn ($criterion): bool => (float) $criterion->max_points === (float) $criterion->weight_percent
+                ),
+                "Each criterion in {$category->name} should use its former weight as its maximum score."
             );
         }
     }

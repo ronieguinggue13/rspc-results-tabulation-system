@@ -281,11 +281,11 @@ class BroadcastSpecialAwardsDashboardService
         $subtotal = 0.0;
         foreach ($criteria as $criterion) {
             $average = $this->scoreFor($scores, $contestantId, $criterion->id);
-            if ($average === null || (float) $criterion->max_points <= 0) {
+            if ($average === null) {
                 return null;
             }
 
-            $subtotal += ($average / (float) $criterion->max_points) * (float) $criterion->weight_percent;
+            $subtotal += $average;
         }
 
         return round($subtotal, 2);

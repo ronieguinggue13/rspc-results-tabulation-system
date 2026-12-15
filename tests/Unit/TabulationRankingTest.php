@@ -12,19 +12,19 @@ use PHPUnit\Framework\TestCase;
 
 class TabulationRankingTest extends TestCase
 {
-    public function test_phase_scores_are_weighted_averaged_and_competition_ranked(): void
+    public function test_phase_scores_sum_criterion_points_average_judges_and_competition_rank(): void
     {
         $results = (new PhaseRanker)->rank(
             1,
             ['A', 'B', 'C'],
             [
-                ['id' => 1, 'weight_percent' => 50, 'max_points' => 100],
-                ['id' => 2, 'weight_percent' => 50, 'max_points' => 100],
+                ['id' => 1, 'max_points' => 50],
+                ['id' => 2, 'max_points' => 50],
             ],
             [
-                'A' => ['judge1' => [1 => 80, 2 => 80], 'judge2' => [1 => 100, 2 => 60]],
-                'B' => ['judge1' => [1 => 90, 2 => 70]],
-                'C' => ['judge1' => [1 => 60, 2 => 80]],
+                'A' => ['judge1' => [1 => 40, 2 => 40], 'judge2' => [1 => 50, 2 => 30]],
+                'B' => ['judge1' => [1 => 45, 2 => 35]],
+                'C' => ['judge1' => [1 => 30, 2 => 40]],
             ]
         );
 
@@ -38,10 +38,45 @@ class TabulationRankingTest extends TestCase
         $this->assertSame(3, $byContestant['C']['rank']);
     }
 
+    public function test_scores_sum_to_eighty_six_for_fifty_forty_and_ten_point_maxima(): void
+    {
+        $results = (new PhaseRanker)->rank(
+            1,
+            ['A'],
+            [
+                ['id' => 1, 'max_points' => 50],
+                ['id' => 2, 'max_points' => 40],
+                ['id' => 3, 'max_points' => 10],
+            ],
+            [
+                'A' => ['judge1' => [1 => 38, 2 => 38, 3 => 10]],
+            ]
+        );
+
+        $this->assertSame(86.0, $results[0]['total_score']);
+    }
+
+    public function test_phase_ranker_rejects_scores_above_the_criterion_maximum(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new PhaseRanker)->rank(
+            1,
+            ['A'],
+            [
+                ['id' => 1, 'max_points' => 50],
+                ['id' => 2, 'max_points' => 50],
+            ],
+            [
+                'A' => ['judge1' => [1 => 51, 2 => 49]],
+            ]
+        );
+    }
+
     public function test_phase_one_and_phase_two_allow_competition_ties(): void
     {
         $phaseRanker = new PhaseRanker;
-        $criterion = [['id' => 1, 'weight_percent' => 100, 'max_points' => 100]];
+        $criterion = [['id' => 1, 'max_points' => 100]];
 
         foreach ([1, 2] as $phase) {
             $results = $phaseRanker->rank(
@@ -62,16 +97,16 @@ class TabulationRankingTest extends TestCase
         }
     }
 
-    public function test_phase_ranker_rejects_criterion_sets_that_do_not_total_one_hundred(): void
+    public function test_phase_ranker_accepts_a_maximum_score_total_other_than_one_hundred(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-
-        (new PhaseRanker)->rank(
+        $results = (new PhaseRanker)->rank(
             1,
             ['A'],
-            [['id' => 1, 'weight_percent' => 90, 'max_points' => 100]],
-            ['A' => ['judge1' => [1 => 90]]]
+            [['id' => 1, 'max_points' => 80]],
+            ['A' => ['judge1' => [1 => 75]]]
         );
+
+        $this->assertSame(75.0, $results[0]['total_score']);
     }
 
     public function test_phase_ranker_rejects_phase_numbers_outside_the_three_phases(): void
@@ -84,8 +119,8 @@ class TabulationRankingTest extends TestCase
     public function test_copyrighted_music_zeroes_only_infomercial_and_dq_entries_are_unranked(): void
     {
         $criteria = [
-            ['id' => 10, 'name' => 'Infomercial', 'weight_percent' => 20, 'max_points' => 100],
-            ['id' => 11, 'name' => 'Content', 'weight_percent' => 80, 'max_points' => 100],
+            ['id' => 10, 'name' => 'Infomercial', 'max_points' => 20],
+            ['id' => 11, 'name' => 'Content', 'max_points' => 80],
         ];
         $disqualification = (new DisqualificationResolver)->resolve(
             ['A' => 'copyrighted_music_in_infomercial', 'B' => 'plagiarism'],
@@ -96,9 +131,9 @@ class TabulationRankingTest extends TestCase
             ['A', 'B', 'C'],
             $criteria,
             [
-                'A' => ['judge1' => [10 => 100, 11 => 80]],
-                'B' => ['judge1' => [10 => 100, 11 => 100]],
-                'C' => ['judge1' => [10 => 0, 11 => 80]],
+                'A' => ['judge1' => [10 => 20, 11 => 80]],
+                'B' => ['judge1' => [10 => 20, 11 => 80]],
+                'C' => ['judge1' => [10 => 0, 11 => 70]],
             ],
             $disqualification['disqualified_ids'],
             $disqualification['zeroed_criteria_by_contestant']
@@ -106,7 +141,7 @@ class TabulationRankingTest extends TestCase
 
         $byContestant = array_column($results, null, 'contestant_id');
 
-        $this->assertSame(64.0, $byContestant['A']['total_score']);
+        $this->assertSame(80.0, $byContestant['A']['total_score']);
         $this->assertSame(1, $byContestant['A']['rank']);
         $this->assertTrue($byContestant['B']['is_disqualified']);
         $this->assertNull($byContestant['B']['rank']);

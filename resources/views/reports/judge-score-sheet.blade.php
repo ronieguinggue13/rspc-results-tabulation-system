@@ -23,7 +23,7 @@
             <tr>
                 <th>Blind Code</th>
                 @foreach ($criteria as $criterion)
-                    <th>{{ $criterion->name }}<br>{{ rtrim(rtrim(number_format((float) $criterion->weight_percent, 2, '.', ''), '0'), '.') }}%</th>
+                    <th>{{ $criterion->name }}<br>Max {{ rtrim(rtrim(number_format((float) $criterion->max_points, 2, '.', ''), '0'), '.') }}</th>
                 @endforeach
             </tr>
         </thead>

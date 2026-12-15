@@ -11,6 +11,7 @@ use App\Models\Judge;
 use App\Models\PhaseCode;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -123,6 +124,78 @@ class JudgeScoreSheetTest extends TestCase
             ->assertSessionHasErrors("scores.{$fixture['contestant']->id}.{$fixture['criterion']->id}");
 
         $this->assertDatabaseCount('scores', 0);
+    }
+
+    public function test_former_weights_become_max_scores_and_scores_are_added_directly(): void
+    {
+        $fixture = $this->createFixture();
+
+        $maxScoreMigration = require database_path('migrations/2026_12_15_000004_convert_criterion_weights_to_max_scores.php');
+        $maxScoreMigration->down();
+        $fixture['criterion']->update([
+            'weight_percent' => 50,
+            'max_points' => 100,
+        ]);
+
+        DB::table('scores')->insert([
+            'contest_id' => $fixture['contest']->id,
+            'contestant_id' => $fixture['contestant']->id,
+            'judge_id' => $fixture['judge']->id,
+            'phase' => 1,
+            'criterion_id' => $fixture['criterion']->id,
+            'raw_score' => 80,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $scoreMigration = require database_path('migrations/2026_12_15_000003_rescale_scores_to_criterion_weights.php');
+        $scoreMigration->up();
+        $maxScoreMigration->up();
+
+        $this->assertDatabaseHas('scores', [
+            'contest_id' => $fixture['contest']->id,
+            'criterion_id' => $fixture['criterion']->id,
+            'raw_score' => 40,
+        ]);
+        $this->assertDatabaseHas('criteria', [
+            'id' => $fixture['criterion']->id,
+            'max_points' => 50,
+        ]);
+
+        $this->actingAs($fixture['judge_user'])
+            ->get(route('judge.score-sheets.edit', [
+                'contest' => $fixture['contest'],
+                'phase' => 1,
+            ]))
+            ->assertOk()
+            ->assertSee('max="50"', false);
+
+        $this->actingAs($fixture['judge_user'])
+            ->post(route('judge.score-sheets.update', [
+                'contest' => $fixture['contest'],
+                'phase' => 1,
+            ]), [
+                'action' => 'draft',
+                'scores' => [
+                    $fixture['contestant']->id => [
+                        $fixture['criterion']->id => 51,
+                    ],
+                ],
+            ])
+            ->assertSessionHasErrors("scores.{$fixture['contestant']->id}.{$fixture['criterion']->id}");
+
+        $maxScoreMigration->down();
+        $scoreMigration->down();
+
+        $this->assertDatabaseHas('scores', [
+            'contest_id' => $fixture['contest']->id,
+            'criterion_id' => $fixture['criterion']->id,
+            'raw_score' => 80,
+        ]);
+        $this->assertDatabaseHas('criteria', [
+            'id' => $fixture['criterion']->id,
+            'max_points' => 100,
+        ]);
     }
 
     public function test_judge_cannot_open_an_unassigned_phase(): void

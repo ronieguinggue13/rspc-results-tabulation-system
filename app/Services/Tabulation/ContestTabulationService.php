@@ -39,7 +39,6 @@ class ContestTabulationService
 
         $criterionRows = $criteria->map(static fn ($criterion): array => [
             'id' => $criterion->id,
-            'weight_percent' => (float) $criterion->weight_percent,
             'max_points' => (float) $criterion->max_points,
             'name' => $criterion->name,
         ])->all();
@@ -166,7 +165,6 @@ class ContestTabulationService
 
         $criterionRows = $criteria->map(static fn ($criterion): array => [
             'id' => $criterion->id,
-            'weight_percent' => (float) $criterion->weight_percent,
             'max_points' => (float) $criterion->max_points,
             'name' => $criterion->name,
         ])->all();
@@ -270,7 +268,7 @@ class ContestTabulationService
                     ]);
                 }
 
-                $judgeTotals[$contestantId] = $this->weightedTotal(
+                $judgeTotals[$contestantId] = $this->scoreTotal(
                     $criterionRows,
                     $criterionScores,
                     $zeroedCriteriaByContestant[$contestantId] ?? []
@@ -338,7 +336,7 @@ class ContestTabulationService
                     ]);
                 }
 
-                $totals[] = $this->weightedTotal(
+                $totals[] = $this->scoreTotal(
                     $criterionRows,
                     $criterionScores,
                     $zeroedCriteriaByContestant[$contestantId] ?? []
@@ -463,7 +461,7 @@ class ContestTabulationService
         return $byContestant;
     }
 
-    private function weightedTotal(
+    private function scoreTotal(
         array $criteria,
         array $criterionScores,
         array $zeroedCriterionIds
@@ -474,12 +472,21 @@ class ContestTabulationService
         foreach ($criteria as $criterion) {
             $criterionId = (string) $criterion['id'];
 
-            if (! isset($criterionScores[$criterion['id']]) || isset($zeroed[$criterionId])) {
+            if (! isset($criterionScores[$criterion['id']])) {
                 continue;
             }
 
             $raw = (float) $criterionScores[$criterion['id']];
-            $total += ($raw / (float) $criterion['max_points']) * (float) $criterion['weight_percent'];
+
+            if (! is_finite($raw) || $raw < 0 || $raw > (float) $criterion['max_points']) {
+                throw ValidationException::withMessages([
+                    'scores' => "A criterion score is outside the allowed 0–{$criterion['max_points']} range.",
+                ]);
+            }
+
+            if (! isset($zeroed[$criterionId])) {
+                $total += $raw;
+            }
         }
 
         return round($total, 2);

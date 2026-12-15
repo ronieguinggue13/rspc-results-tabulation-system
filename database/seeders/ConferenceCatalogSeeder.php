@@ -8,7 +8,6 @@ use App\Models\Criterion;
 use App\Models\Division;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use LogicException;
 
 class ConferenceCatalogSeeder extends Seeder
 {
@@ -29,8 +28,6 @@ class ConferenceCatalogSeeder extends Seeder
         ['TAN', 'Tandag City'],
     ];
 
-    private const MAX_POINTS = 100;
-
     public function run(): void
     {
         DB::transaction(function (): void {
@@ -39,12 +36,6 @@ class ConferenceCatalogSeeder extends Seeder
             }
 
             foreach ($this->categories() as $definition) {
-                $weightTotal = round(array_sum(array_column($definition['criteria'], 'weight_percent')), 2);
-
-                if ($weightTotal !== 100.0) {
-                    throw new LogicException("Criteria weights for {$definition['name']} must total 100%.");
-                }
-
                 $category = ContestCategory::updateOrCreate(
                     ['name' => $definition['name'], 'type' => $definition['type']],
                     [
@@ -66,7 +57,7 @@ class ConferenceCatalogSeeder extends Seeder
                         [
                             'contest_id' => null,
                             'weight_percent' => $criterion['weight_percent'],
-                            'max_points' => self::MAX_POINTS,
+                            'max_points' => $criterion['max_points'],
                             'sort' => $index + 1,
                         ]
                     );
@@ -194,6 +185,7 @@ class ConferenceCatalogSeeder extends Seeder
             static fn (array $item): array => [
                 'name' => $item[0],
                 'weight_percent' => $item[1],
+                'max_points' => $item[1],
                 'group_name' => $item[2] ?? $defaultGroup,
             ],
             $items

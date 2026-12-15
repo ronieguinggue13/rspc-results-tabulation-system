@@ -150,6 +150,9 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('assignments.index');
         Route::post('/contests/{contest}/assignments', [ContestAssignmentController::class, 'update'])
             ->name('assignments.update');
+        Route::delete('/contests/{contest}/judges/{judge}/phases/{phase}', [ContestAssignmentController::class, 'unassignJudge'])
+            ->whereNumber(['phase', 'judge'])
+            ->name('assignments.judges.destroy');
         Route::get('/contests/{contest}/scores', [AdminScoreEntryController::class, 'edit'])
             ->name('scores.edit');
         Route::post('/contests/{contest}/scores', [AdminScoreEntryController::class, 'update'])

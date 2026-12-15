@@ -28,14 +28,6 @@ class CriterionController extends Controller
         ContestCategory $category
     ): RedirectResponse {
         $criteria = $request->validated('criteria');
-        $weightTotal = collect($criteria)->sum(fn (array $criterion): float => (float) $criterion['weight_percent']
-        );
-
-        if (round((float) $weightTotal, 2) !== 100.0) {
-            throw ValidationException::withMessages([
-                'criteria' => 'Criterion weights must total exactly 100%.',
-            ]);
-        }
 
         DB::transaction(function () use ($category, $criteria, $request): void {
             $oldCriteria = $category->criteria()->orderBy('sort')->get()->map(
@@ -43,7 +35,6 @@ class CriterionController extends Controller
                     'id' => $criterion->id,
                     'group_name' => $criterion->group_name,
                     'name' => $criterion->name,
-                    'weight_percent' => (float) $criterion->weight_percent,
                     'max_points' => (float) $criterion->max_points,
                     'sort' => $criterion->sort,
                 ]
@@ -61,7 +52,6 @@ class CriterionController extends Controller
                 $criterion->update([
                     'group_name' => $row['group_name'],
                     'name' => $row['name'],
-                    'weight_percent' => (float) $row['weight_percent'],
                     'max_points' => (float) $row['max_points'],
                     'sort' => (int) $row['sort'],
                 ]);

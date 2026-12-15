@@ -11,6 +11,7 @@ use App\Models\Judge;
 use App\Models\JudgeScoreSheet;
 use App\Models\Score;
 use App\Models\User;
+use App\Services\Tabulation\ContestTabulationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -52,6 +53,74 @@ class TabulationTest extends TestCase
             'contest_id' => $fixture['contest']->id,
             'rank' => 1,
             'points_awarded' => 10,
+        ]);
+    }
+
+    public function test_group_tabulation_sums_criterion_scores_instead_of_weighting_them_again(): void
+    {
+        $category = ContestCategory::factory()->create([
+            'name' => 'Broadcast Contest',
+            'type' => 'group',
+        ]);
+        $contest = Contest::factory()->for($category, 'category')->create();
+        $criteria = collect([
+            ['name' => 'Criterion A', 'max_points' => 50],
+            ['name' => 'Criterion B', 'max_points' => 40],
+            ['name' => 'Criterion C', 'max_points' => 10],
+        ])->map(fn (array $criterion, int $index): Criterion => Criterion::create([
+            'contest_id' => $contest->id,
+            'group_name' => 'General',
+            'name' => $criterion['name'],
+            'weight_percent' => $criterion['max_points'],
+            'max_points' => $criterion['max_points'],
+            'sort' => $index + 1,
+        ]));
+
+        $divisionA = Division::factory()->create();
+        $divisionB = Division::factory()->create();
+        $contestantA = Contestant::factory()->for($divisionA)->for($contest)->create();
+        $contestantB = Contestant::factory()->for($divisionB)->for($contest)->create();
+        $judgeUser = User::factory()->create();
+        $judge = Judge::create([
+            'user_id' => $judgeUser->id,
+            'name' => 'Test Judge',
+        ]);
+        $contest->judges()->attach($judge->id);
+        JudgeScoreSheet::create([
+            'contest_id' => $contest->id,
+            'judge_id' => $judge->id,
+            'phase' => null,
+            'status' => 'submitted',
+            'submitted_at' => now(),
+        ]);
+
+        foreach ([
+            $contestantA->id => [38, 38, 10],
+            $contestantB->id => [50, 0, 0],
+        ] as $contestantId => $scores) {
+            foreach ($criteria as $index => $criterion) {
+                Score::create([
+                    'contest_id' => $contest->id,
+                    'contestant_id' => $contestantId,
+                    'judge_id' => $judge->id,
+                    'phase' => null,
+                    'criterion_id' => $criterion->id,
+                    'raw_score' => $scores[$index],
+                ]);
+            }
+        }
+
+        app(ContestTabulationService::class)->recompute($contest);
+
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestantA->id,
+            'final_rank' => 1,
+        ]);
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestantB->id,
+            'final_rank' => 2,
         ]);
     }
 

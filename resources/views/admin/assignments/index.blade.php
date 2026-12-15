@@ -28,8 +28,9 @@
                     );
                     $assignedRegistrarIds = $contest->registrars->pluck('id')->all();
                 @endphp
+                <section data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
+                         class="space-y-4">
                 <form method="POST" action="{{ route('admin.assignments.update', $contest) }}"
-                      data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
                       class="rounded-lg bg-white p-6 shadow-sm">
                     @csrf
                     <div class="mb-4">
@@ -118,6 +119,31 @@
                         Save assignments
                     </button>
                 </form>
+
+                    @if ($contest->judges->isNotEmpty())
+                        <div class="rounded-lg bg-white p-4 shadow-sm">
+                            <h4 class="text-sm font-semibold text-gray-900">Unassign a judge</h4>
+                            <div class="mt-3 flex flex-wrap gap-2">
+                                @foreach ($contest->judges as $assignedJudge)
+                                    @php
+                                        $assignedPhase = $assignedJudge->pivot->phase;
+                                        $phaseLabel = $assignedPhase === null ? 'the contest' : 'Phase '.$assignedPhase;
+                                    @endphp
+                                    <form method="POST"
+                                          action="{{ route('admin.assignments.judges.destroy', [$contest, $assignedJudge, $assignedPhase ?? 0]) }}">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit"
+                                                onclick="return confirm('Unassign this judge from {{ $phaseLabel }}?')"
+                                                class="rounded-md border border-red-700 px-3 py-2 text-xs font-medium text-red-700">
+                                            Unassign {{ $assignedJudge->name }} · {{ $phaseLabel }}
+                                        </button>
+                                    </form>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+                </section>
             @endforeach
         </div>
     </div>

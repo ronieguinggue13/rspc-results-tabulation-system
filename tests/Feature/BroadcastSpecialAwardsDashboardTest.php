@@ -39,7 +39,7 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
             'category_id' => $category->id,
             'group_name' => 'Delivery',
             'name' => 'Anchor',
-            'weight_percent' => 15,
+            'weight_percent' => 100,
             'max_points' => 100,
             'sort' => 1,
         ]);
