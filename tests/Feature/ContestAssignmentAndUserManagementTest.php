@@ -100,6 +100,14 @@ class ContestAssignmentAndUserManagementTest extends TestCase
         $admin->assignRole('super_admin');
 
         $this->actingAs($admin)
+            ->get(route('admin.scores.edit', $contest))
+            ->assertOk()
+            ->assertSee('data-contestant-row', false)
+            ->assertSee('data-criterion-input', false)
+            ->assertSee('data-weighted-total', false)
+            ->assertSee('data-weight="100"', false);
+
+        $this->actingAs($admin)
             ->post(route('admin.scores.update', $contest), [
                 'judge_id' => $judge->id,
                 'phase' => 1,

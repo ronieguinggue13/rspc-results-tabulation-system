@@ -90,31 +90,4 @@
         </div>
     </div>
 
-    @push('scripts')
-        <script>
-            document.querySelectorAll('[data-contestant-row]').forEach((row) => {
-                const inputs = row.querySelectorAll('[data-criterion-input]');
-                const total = row.querySelector('[data-weighted-total]');
-
-                const recompute = () => {
-                    let weighted = 0;
-
-                    inputs.forEach((input) => {
-                        const raw = Number(input.value);
-                        const max = Number(input.dataset.max);
-                        const weight = Number(input.dataset.weight);
-
-                        if (Number.isFinite(raw) && Number.isFinite(max) && max > 0) {
-                            weighted += (raw / max) * weight;
-                        }
-                    });
-
-                    total.textContent = weighted.toFixed(2);
-                };
-
-                inputs.forEach((input) => input.addEventListener('input', recompute));
-                recompute();
-            });
-        </script>
-    @endpush
 </x-app-layout>

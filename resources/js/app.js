@@ -7,6 +7,33 @@ window.Alpine = Alpine;
 
 Alpine.start();
 
+document.querySelectorAll('[data-contestant-row]').forEach((row) => {
+    const inputs = row.querySelectorAll('[data-criterion-input]');
+    const total = row.querySelector('[data-weighted-total]');
+
+    if (!total) return;
+
+    const recompute = () => {
+        let weighted = 0;
+
+        inputs.forEach((input) => {
+            const value = input.value.trim();
+            const raw = Number(value);
+            const max = Number(input.dataset.max);
+            const weight = Number(input.dataset.weight);
+
+            if (value !== '' && Number.isFinite(raw) && Number.isFinite(max) && max > 0) {
+                weighted += (raw / max) * weight;
+            }
+        });
+
+        total.textContent = weighted.toFixed(2);
+    };
+
+    inputs.forEach((input) => input.addEventListener('input', recompute));
+    recompute();
+});
+
 const renderQrCards = () => {
     const renders = [...document.querySelectorAll('canvas[data-qr-payload]')].map((canvas) => {
         return QRCode.toCanvas(canvas, canvas.dataset.qrPayload, {
