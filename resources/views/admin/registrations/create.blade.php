@@ -102,7 +102,15 @@
                         </label>
                         <input id="school_paper_name" name="school_paper_name" value="{{ old('school_paper_name', $contestant->school_paper_name ?? '') }}"
                                @required($contest->category->type === 'school_paper') maxlength="255"
+                               @if ($contest->category->type === 'school_paper') list="school-paper-suggestions" @endif
                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        @if ($contest->category->type === 'school_paper')
+                            <datalist id="school-paper-suggestions">
+                                @foreach ($registrationSuggestions['papers'] as $paper)
+                                    <option value="{{ $paper }}"></option>
+                                @endforeach
+                            </datalist>
+                        @endif
                     </div>
                 @endif
 
@@ -129,16 +137,49 @@
                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                     </div>
 
-                    <div>
-                    <label for="school" class="block text-sm font-medium text-gray-700">School</label>
-                    <input id="school" name="school" value="{{ old('school', $contestant->school ?? '') }}" required maxlength="255"
-                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                    </div>
+                    @if ($contest->category->type === 'school_paper')
+                        @php($selectedSchool = old('school', $contestant->school ?? ''))
+                        @php($schoolIndex = array_search($selectedSchool, $registrationSuggestions['schools'], true))
+                        @php($schoolSelection = $schoolIndex !== false ? (string) $schoolIndex : ($selectedSchool !== '' ? 'new' : ''))
+                        <div x-data="{ selection: @js($schoolSelection), schools: @js($registrationSuggestions['schools']) }">
+                            <label for="school-select" class="block text-sm font-medium text-gray-700">School</label>
+                            <select id="school-select" x-model="selection" required
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                <option value="">Select a school</option>
+                                @foreach ($registrationSuggestions['schools'] as $school)
+                                    <option value="{{ $loop->index }}">{{ $school }}</option>
+                                @endforeach
+                                <option value="new">Add a new school</option>
+                            </select>
+                            <input type="hidden" name="school" :value="schools[Number(selection)]" :disabled="selection === '' || selection === 'new'">
+                            <div x-show="selection === 'new'">
+                                <label for="school" class="mt-3 block text-sm font-medium text-gray-700">New school name</label>
+                                <input id="school" name="school" value="{{ $schoolSelection === 'new' ? $selectedSchool : '' }}" maxlength="255"
+                                       :disabled="selection !== 'new'" :required="selection === 'new'"
+                                       class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                <p class="mt-1 text-xs text-gray-500">The school will be available for future registrations after this entry is saved.</p>
+                            </div>
+                        </div>
+                    @else
+                        <div>
+                            <label for="school" class="block text-sm font-medium text-gray-700">School</label>
+                            <input id="school" name="school" value="{{ old('school', $contestant->school ?? '') }}" required maxlength="255"
+                                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        </div>
+                    @endif
 
                     <div>
-                    <label for="coach" class="block text-sm font-medium text-gray-700">Coach</label>
+                    <label for="coach" class="block text-sm font-medium text-gray-700">{{ $contest->category->type === 'school_paper' ? 'Coach / school paper adviser' : 'Coach' }}</label>
                     <input id="coach" name="coach" value="{{ old('coach', $contestant->coach ?? '') }}" required maxlength="255"
+                           @if ($contest->category->type === 'school_paper') list="coach-suggestions" @endif
                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    @if ($contest->category->type === 'school_paper')
+                        <datalist id="coach-suggestions">
+                            @foreach ($registrationSuggestions['coaches'] as $coach)
+                                <option value="{{ $coach }}"></option>
+                            @endforeach
+                        </datalist>
+                    @endif
                     </div>
                 @endif
 

@@ -144,6 +144,81 @@ class ContestantRegistrationTest extends TestCase
         ]);
     }
 
+    public function test_school_paper_registration_suggests_existing_schools_coaches_and_papers(): void
+    {
+        $contest = $this->createContest('school_paper');
+        $individual = $this->createContest('individual');
+        $group = $this->createContest('group');
+        Contestant::factory()->for($individual)->create([
+            'school' => 'Central School',
+            'coach' => 'Adviser One',
+            'school_paper_name' => 'The Voice',
+        ]);
+        $team = Contestant::factory()->for($group)->create([
+            'school' => 'Combined schools',
+            'coach' => 'Coach Two; Adviser Three',
+            'school_paper_name' => 'the voice',
+        ]);
+        $team->teamMembers()->create([
+            'name' => 'Team Member',
+            'role' => 'Writer',
+            'school' => 'North School',
+        ]);
+        Contestant::factory()->for($individual)->create([
+            'full_name' => 'NO ENTRY',
+            'school' => 'NO ENTRY',
+            'coach' => 'NO ENTRY',
+        ]);
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.registrations.create', $contest))
+            ->assertOk()
+            ->assertViewHas('registrationSuggestions', [
+                'schools' => ['Central School', 'North School'],
+                'coaches' => ['Adviser One', 'Adviser Three', 'Coach Two'],
+                'papers' => ['The Voice'],
+            ])
+            ->assertSee('Add a new school')
+            ->assertSee('list="school-paper-suggestions"', false)
+            ->assertSee('list="coach-suggestions"', false);
+    }
+
+    public function test_new_school_is_available_after_registration_and_survives_validation_errors(): void
+    {
+        $contest = $this->createContest('school_paper');
+        $entry = $this->validEntry(Division::factory()->create(), 'Unused', 'The Beacon');
+        unset($entry['full_name']);
+        $entry['school'] = 'New School';
+        $admin = $this->admin();
+
+        $invalidEntry = $entry;
+        $invalidEntry['coach'] = '';
+        $this->actingAs($admin)
+            ->from(route('admin.registrations.create', $contest))
+            ->post(route('admin.registrations.store', $contest), $invalidEntry)
+            ->assertSessionHasErrors('coach');
+
+        $this->get(route('admin.registrations.create', $contest))
+            ->assertOk()
+            ->assertSee('value="New School"', false);
+
+        $this->post(route('admin.registrations.store', $contest), $entry)
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('admin.registrations.show', $contest));
+
+        $contestant = $contest->contestants()->sole();
+        $this->assertSame('New School', $contestant->school);
+
+        foreach ([
+            route('admin.registrations.create', $contest),
+            route('admin.registrations.edit', [$contest, $contestant]),
+        ] as $url) {
+            $this->get($url)
+                ->assertOk()
+                ->assertViewHas('registrationSuggestions', fn (array $suggestions): bool => in_array('New School', $suggestions['schools'], true));
+        }
+    }
+
     public function test_school_paper_registration_allows_five_entries_per_division_and_rejects_a_sixth(): void
     {
         $contest = $this->createContest('school_paper');
@@ -503,6 +578,7 @@ class ContestantRegistrationTest extends TestCase
         $secondContest->update(['status' => 'locked']);
 
         $this->actingAs($admin)
+            ->from(route('admin.registrations.index'))
             ->delete(route('admin.registrations.bulk-clear'), [
                 'contests' => [$firstContest->id, $secondContest->id],
             ])

@@ -16,6 +16,7 @@ use App\Models\PrintLog;
 use App\Models\TeamMember;
 use App\Services\ContestantRegistrationService;
 use App\Services\Enclosure1AContestantImportService;
+use App\Services\Reports\ReportDataService;
 use App\Services\Tabulation\PhaseCodeGenerator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -358,7 +359,7 @@ class ContestantRegistrationController extends Controller
         );
     }
 
-    public function create(Contest $contest): View|RedirectResponse
+    public function create(Contest $contest, ReportDataService $reports): View|RedirectResponse
     {
         $contest->load('category');
 
@@ -378,10 +379,14 @@ class ContestantRegistrationController extends Controller
             'lrn' => '',
         ]];
 
-        return view('admin.registrations.create', compact('contest', 'divisions', 'teamMembers', 'conferenceName'));
+        $registrationSuggestions = $contest->category->type === 'school_paper'
+            ? $this->registrationSuggestions($reports)
+            : null;
+
+        return view('admin.registrations.create', compact('contest', 'divisions', 'teamMembers', 'conferenceName', 'registrationSuggestions'));
     }
 
-    public function edit(Contest $contest, Contestant $contestant): View|RedirectResponse
+    public function edit(Contest $contest, Contestant $contestant, ReportDataService $reports): View|RedirectResponse
     {
         $contest->load('category');
 
@@ -416,7 +421,30 @@ class ContestantRegistrationController extends Controller
             ]];
         }
 
-        return view('admin.registrations.create', compact('contest', 'contestant', 'divisions', 'teamMembers', 'conferenceName'));
+        $registrationSuggestions = $contest->category->type === 'school_paper'
+            ? $this->registrationSuggestions($reports)
+            : null;
+
+        return view('admin.registrations.create', compact('contest', 'contestant', 'divisions', 'teamMembers', 'conferenceName', 'registrationSuggestions'));
+    }
+
+    private function registrationSuggestions(ReportDataService $reports): array
+    {
+        $masterlists = $reports->editableMasterlists();
+        $names = static fn (array $entries) => collect($entries)
+            ->pluck('name')
+            ->map(fn ($name) => trim((string) $name))
+            ->filter(fn ($name) => $name !== '')
+            ->unique(fn ($name) => mb_strtolower($name))
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->all();
+
+        return [
+            'schools' => $names($masterlists['schools']),
+            'coaches' => $names($masterlists['coaches']),
+            'papers' => $names($masterlists['school_papers']),
+        ];
     }
 
     public function store(

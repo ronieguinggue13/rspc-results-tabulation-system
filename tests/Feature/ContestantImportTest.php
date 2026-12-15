@@ -48,8 +48,8 @@ class ContestantImportTest extends TestCase
             ->assertSee('3 imported')
             ->assertSee('1 failed')
             ->assertSee('4 non-empty rows processed')
-            ->assertSee('row 4')
-            ->assertSee('roster members');
+            ->assertSee('Sheet 1, row 5: This division already has an entry in this contest.')
+            ->assertSee('Sheet 1, row 3: Group rows were imported as roster members');
         $this->assertDatabaseCount('contestants', 3);
         $this->assertDatabaseCount('team_members', 1);
         $this->assertSame(5, PhaseCode::query()->count());
@@ -114,7 +114,7 @@ class ContestantImportTest extends TestCase
 
         $this->assertDatabaseHas('contestants', [
             'division_id' => $division->id,
-            'full_name' => 'PAPER ENTRY',
+            'full_name' => 'THE CAMPUS VOICE',
             'school_paper_name' => 'The Campus Voice',
         ]);
         $this->assertDatabaseHas('contestants', [
