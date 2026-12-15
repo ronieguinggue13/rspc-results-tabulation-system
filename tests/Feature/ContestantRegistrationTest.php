@@ -144,6 +144,28 @@ class ContestantRegistrationTest extends TestCase
         ]);
     }
 
+    public function test_school_paper_registration_follows_redirect_to_the_registration_list(): void
+    {
+        $contest = $this->createContest('school_paper');
+        $entry = $this->validEntry(Division::factory()->create(), 'Unused', 'The Beacon');
+        unset($entry['full_name']);
+        $entry['school_head'] = 'School Head';
+
+        $this->actingAs($this->admin())
+            ->followingRedirects()
+            ->post(route('admin.registrations.store', $contest), $entry)
+            ->assertOk()
+            ->assertSee('Registration saved. Blind code:')
+            ->assertSee('The Beacon')
+            ->assertSee('School Head');
+
+        $this->assertDatabaseHas('contestants', [
+            'contest_id' => $contest->id,
+            'school_paper_name' => 'The Beacon',
+            'school_head' => 'School Head',
+        ]);
+    }
+
     public function test_school_paper_registration_suggests_existing_schools_coaches_and_papers(): void
     {
         $contest = $this->createContest('school_paper');
@@ -173,14 +195,53 @@ class ContestantRegistrationTest extends TestCase
         $this->actingAs($this->admin())
             ->get(route('admin.registrations.create', $contest))
             ->assertOk()
-            ->assertViewHas('registrationSuggestions', [
-                'schools' => ['Central School', 'North School'],
-                'coaches' => ['Adviser One', 'Adviser Three', 'Coach Two'],
-                'papers' => ['The Voice'],
-            ])
+            ->assertViewHas('registrationSuggestions', fn (array $suggestions): bool => $suggestions['schools'] === ['Central School', 'North School']
+                && $suggestions['coaches'] === ['Adviser One', 'Adviser Three', 'Coach Two']
+                && $suggestions['papers'] === ['The Voice'])
             ->assertSee('Add a new school')
             ->assertSee('list="school-paper-suggestions"', false)
             ->assertSee('list="coach-suggestions"', false);
+    }
+
+    public function test_school_paper_autofill_uses_the_most_recent_matching_registration(): void
+    {
+        $contest = $this->createContest('school_paper');
+        $latestDivision = Division::factory()->create();
+        Contestant::factory()->for($contest)->for($latestDivision)->create([
+            'school_paper_name' => 'The Beacon',
+            'school' => 'Latest School',
+            'school_head' => 'Latest Head',
+            'coach' => 'Latest Adviser',
+            'created_at' => now(),
+        ]);
+        Contestant::factory()->for($contest)->create([
+            'school_paper_name' => '  THE BEACON  ',
+            'school' => 'Older School',
+            'school_head' => 'Older Head',
+            'coach' => 'Older Adviser',
+            'created_at' => now()->subDay(),
+        ]);
+        Contestant::factory()->for($contest)->create([
+            'full_name' => 'NO ENTRY',
+            'school_paper_name' => 'The Beacon',
+            'created_at' => now()->addDay(),
+        ]);
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.registrations.create', $contest))
+            ->assertOk()
+            ->assertViewHas('registrationSuggestions', function (array $suggestions) use ($latestDivision): bool {
+                $this->assertSame([[
+                    'name' => 'The Beacon',
+                    'division_id' => $latestDivision->id,
+                    'school' => 'Latest School',
+                    'school_head' => 'Latest Head',
+                    'coach' => 'Latest Adviser',
+                ]], $suggestions['paper_details']);
+
+                return true;
+            })
+            ->assertSee('fillPaper($event.target.value)', false);
     }
 
     public function test_new_school_is_available_after_registration_and_survives_validation_errors(): void

@@ -30,8 +30,31 @@
                 </div>
             @endif
 
+            @if ($contest->category->type === 'school_paper')
+                @php($selectedSchool = old('school', $contestant->school ?? ''))
+                @php($schoolIndex = array_search($selectedSchool, $registrationSuggestions['schools'], true))
+                @php($schoolSelection = $schoolIndex !== false ? (string) $schoolIndex : ($selectedSchool !== '' ? 'new' : ''))
+            @endif
             <form method="POST"
                   action="{{ $editing ? route('admin.registrations.update', [$contest, $contestant]) : route('admin.registrations.store', $contest) }}"
+                  @if ($contest->category->type === 'school_paper')
+                      x-data="{
+                          papers: @js($registrationSuggestions['paper_details']),
+                          schools: @js($registrationSuggestions['schools']),
+                          selection: @js($schoolSelection),
+                          newSchool: @js($schoolSelection === 'new' ? $selectedSchool : ''),
+                          fillPaper(name) {
+                              const paper = this.papers.find(item => item.name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase());
+                              if (!paper) return;
+                              this.$refs.division.value = paper.division_id;
+                              this.$refs.schoolHead.value = paper.school_head;
+                              this.$refs.coach.value = paper.coach;
+                              const index = this.schools.findIndex(school => school.trim().toLocaleLowerCase() === paper.school.trim().toLocaleLowerCase());
+                              this.selection = index >= 0 ? String(index) : 'new';
+                              this.newSchool = index >= 0 ? '' : paper.school;
+                          }
+                      }"
+                  @endif
                   class="space-y-6 rounded-lg bg-white p-6 shadow-sm">
                 @csrf
                 @if ($editing)
@@ -50,7 +73,7 @@
 
                 <div>
                     <label for="division_id" class="block text-sm font-medium text-gray-700">Division</label>
-                    <select id="division_id" name="division_id" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    <select id="division_id" name="division_id" @if ($contest->category->type === 'school_paper') x-ref="division" @endif required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                         <option value="">Select a division</option>
                         @foreach ($divisions as $division)
                             <option value="{{ $division->id }}" @selected(old('division_id', $contestant->division_id ?? '') == $division->id)>
@@ -102,9 +125,10 @@
                         </label>
                         <input id="school_paper_name" name="school_paper_name" value="{{ old('school_paper_name', $contestant->school_paper_name ?? '') }}"
                                @required($contest->category->type === 'school_paper') maxlength="255"
-                               @if ($contest->category->type === 'school_paper') list="school-paper-suggestions" @endif
+                               @if ($contest->category->type === 'school_paper') list="school-paper-suggestions" @change="fillPaper($event.target.value)" @endif
                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                         @if ($contest->category->type === 'school_paper')
+                            <p class="mt-1 text-xs text-gray-500">Choose or finish typing an existing paper name to fill its latest registration details.</p>
                             <datalist id="school-paper-suggestions">
                                 @foreach ($registrationSuggestions['papers'] as $paper)
                                     <option value="{{ $paper }}"></option>
@@ -117,7 +141,7 @@
                 @if ($contest->category->type === 'school_paper')
                     <div>
                         <label for="school_head" class="block text-sm font-medium text-gray-700">School head</label>
-                        <input id="school_head" name="school_head" value="{{ old('school_head', $contestant->school_head ?? '') }}" maxlength="255"
+                        <input id="school_head" name="school_head" value="{{ old('school_head', $contestant->school_head ?? '') }}" x-ref="schoolHead" maxlength="255"
                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                     </div>
                 @endif
@@ -138,10 +162,7 @@
                     </div>
 
                     @if ($contest->category->type === 'school_paper')
-                        @php($selectedSchool = old('school', $contestant->school ?? ''))
-                        @php($schoolIndex = array_search($selectedSchool, $registrationSuggestions['schools'], true))
-                        @php($schoolSelection = $schoolIndex !== false ? (string) $schoolIndex : ($selectedSchool !== '' ? 'new' : ''))
-                        <div x-data="{ selection: @js($schoolSelection), schools: @js($registrationSuggestions['schools']) }">
+                        <div>
                             <label for="school-select" class="block text-sm font-medium text-gray-700">School</label>
                             <select id="school-select" x-model="selection" required
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
@@ -154,7 +175,7 @@
                             <input type="hidden" name="school" :value="schools[Number(selection)]" :disabled="selection === '' || selection === 'new'">
                             <div x-show="selection === 'new'">
                                 <label for="school" class="mt-3 block text-sm font-medium text-gray-700">New school name</label>
-                                <input id="school" name="school" value="{{ $schoolSelection === 'new' ? $selectedSchool : '' }}" maxlength="255"
+                                <input id="school" name="school" value="{{ $schoolSelection === 'new' ? $selectedSchool : '' }}" x-model="newSchool" maxlength="255"
                                        :disabled="selection !== 'new'" :required="selection === 'new'"
                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                                 <p class="mt-1 text-xs text-gray-500">The school will be available for future registrations after this entry is saved.</p>
@@ -171,7 +192,7 @@
                     <div>
                     <label for="coach" class="block text-sm font-medium text-gray-700">{{ $contest->category->type === 'school_paper' ? 'Coach / school paper adviser' : 'Coach' }}</label>
                     <input id="coach" name="coach" value="{{ old('coach', $contestant->coach ?? '') }}" required maxlength="255"
-                           @if ($contest->category->type === 'school_paper') list="coach-suggestions" @endif
+                           @if ($contest->category->type === 'school_paper') list="coach-suggestions" x-ref="coach" @endif
                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                     @if ($contest->category->type === 'school_paper')
                         <datalist id="coach-suggestions">

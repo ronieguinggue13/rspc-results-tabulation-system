@@ -440,10 +440,29 @@ class ContestantRegistrationController extends Controller
             ->values()
             ->all();
 
+        $paperDetails = Contestant::query()
+            ->where('full_name', '!=', 'NO ENTRY')
+            ->whereNotNull('school_paper_name')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get(['school_paper_name', 'division_id', 'school', 'school_head', 'coach'])
+            ->filter(fn (Contestant $entry): bool => trim($entry->school_paper_name) !== '')
+            ->unique(fn (Contestant $entry): string => mb_strtolower(trim($entry->school_paper_name)))
+            ->map(fn (Contestant $entry): array => [
+                'name' => trim($entry->school_paper_name),
+                'division_id' => $entry->division_id,
+                'school' => trim($entry->school),
+                'school_head' => $entry->school_head ?? '',
+                'coach' => $entry->coach,
+            ])
+            ->values()
+            ->all();
+
         return [
             'schools' => $names($masterlists['schools']),
             'coaches' => $names($masterlists['coaches']),
             'papers' => $names($masterlists['school_papers']),
+            'paper_details' => $paperDetails,
         ];
     }
 
