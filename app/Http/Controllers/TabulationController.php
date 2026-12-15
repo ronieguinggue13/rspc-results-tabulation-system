@@ -24,11 +24,20 @@ class TabulationController extends Controller
     {
         $validated = $request->validate([
             'contest_type' => ['nullable', Rule::in(array_keys(ContestCategory::majorContestGroups()))],
+            'level' => ['nullable', 'string', 'max:255'],
+            'medium' => ['nullable', 'string', 'max:255'],
+            'code' => ['nullable', 'string', 'max:255'],
         ]);
         $contestType = $validated['contest_type'] ?? '';
+        $level = $validated['level'] ?? '';
+        $medium = $validated['medium'] ?? '';
+        $code = trim($validated['code'] ?? '');
+        $levels = Contest::query()->whereNotNull('level')->distinct()->orderBy('level')->pluck('level');
+        $media = Contest::query()->whereNotNull('language')->distinct()->orderBy('language')->pluck('language');
         $contests = Contest::query()
             ->withCount('contestants')
             ->with(['category'])
+            ->filterLevelMediumCode($level, $medium, $code)
             ->when($contestType !== '', fn ($query) => $query->whereHas(
                 'category',
                 fn ($category) => $category->where('type', $contestType)
@@ -38,7 +47,7 @@ class TabulationController extends Controller
             ->paginate(20)
             ->withQueryString();
 
-        return view('admin.tabulation.index', compact('contests', 'contestType'));
+        return view('admin.tabulation.index', compact('contests', 'contestType', 'level', 'medium', 'code', 'levels', 'media'));
     }
 
     public function show(Contest $contest): View

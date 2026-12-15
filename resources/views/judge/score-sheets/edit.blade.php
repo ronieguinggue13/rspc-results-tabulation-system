@@ -20,6 +20,11 @@
                 </div>
             @endif
 
+            <div data-code-filter>
+            <label class="mb-4 block text-sm font-medium text-gray-700">
+                Filter by blind / number code
+                <input type="search" data-code-search class="mt-1 block rounded-md border-gray-300 text-sm">
+            </label>
             <form method="POST"
                   action="{{ route('judge.score-sheets.update', ['contest' => $contest, 'phase' => $phase]) }}"
                   class="space-y-6">
@@ -31,7 +36,7 @@
                             ? $contestant->pen_name
                             : ($contestant->phaseCodes->first()?->code ?? $contestant->pen_name);
                     @endphp
-                    <section class="overflow-hidden rounded-lg bg-white shadow-sm" data-contestant-row>
+                    <section class="overflow-hidden rounded-lg bg-white shadow-sm" data-contestant-row data-code-row="{{ $blindCode }}">
                         <div class="border-b border-gray-200 px-5 py-4">
                             <h3 class="font-semibold text-gray-900">{{ $blindCode }}</h3>
                         </div>
@@ -84,6 +89,7 @@
                     @endif
                 </div>
             </form>
+            </div>
         </div>
     </div>
 

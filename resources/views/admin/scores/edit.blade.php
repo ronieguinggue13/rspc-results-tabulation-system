@@ -83,6 +83,11 @@
                     @endunless
                 </section>
 
+                <div data-code-filter>
+                <label class="mb-4 block text-sm font-medium text-gray-700">
+                    Filter by blind / number code
+                    <input type="search" data-code-search class="mt-1 block rounded-md border-gray-300 text-sm">
+                </label>
                 <form method="POST" action="{{ route('admin.scores.update', $contest) }}"
                       class="space-y-6 rounded-lg bg-white p-6 shadow-sm">
                     @csrf
@@ -92,16 +97,16 @@
                     @endif
                 @foreach ($contestants as $contestant)
                     @php
-                        $blindCode = $contest->category->type === 'individual'
-                            ? $contestant->pen_name
-                            : ($contestant->pen_name);
+                        $blindCode = $phase !== null
+                            ? ($contestant->phaseCodes->firstWhere('phase', $phase)?->code ?? $contestant->pen_name)
+                            : $contestant->pen_name;
                     @endphp
-                    <section class="rounded-md border border-gray-200 p-4" data-contestant-row>
+                    <section class="rounded-md border border-gray-200 p-4" data-contestant-row data-code-row="{{ $blindCode }}">
                         <h3 class="font-semibold text-gray-900">{{ $blindCode }}</h3>
                         <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             @foreach ($criteria as $criterion)
                                 <label class="text-sm text-gray-700">
-                                    {{ $criterion->name }} (0–{{ rtrim(rtrim(number_format((float) $criterion->max_points, 2, '.', ''), '0'), '.') }})
+                                    {{ $criterion->name }} (Max {{ rtrim(rtrim(number_format((float) $criterion->max_points, 2, '.', ''), '0'), '.') }})
                                     @php
                                         $scoreKey = $contestant->id.'-'.$criterion->id;
                                         $encodedScore = $scoreRows->get($scoreKey);
@@ -140,6 +145,7 @@
                         </div>
                     @endif
                 </form>
+                </div>
             @else
                 <p class="rounded-lg bg-white p-6 text-sm text-gray-600 shadow-sm">
                     Select a judge{{ $contest->category->type === 'individual' ? ' and phase' : '' }} to view or encode scores.

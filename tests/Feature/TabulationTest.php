@@ -9,6 +9,7 @@ use App\Models\Criterion;
 use App\Models\Division;
 use App\Models\Judge;
 use App\Models\JudgeScoreSheet;
+use App\Models\PhaseCode;
 use App\Models\Score;
 use App\Models\User;
 use App\Services\Tabulation\ContestTabulationService;
@@ -19,6 +20,44 @@ use Tests\TestCase;
 class TabulationTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_contest_list_filters_by_level_medium_and_blind_code(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $matching = Contest::factory()->for(
+            ContestCategory::factory()->create(['name' => 'Matching Event']),
+            'category'
+        )->create(['level' => 'Elementary', 'language' => 'English']);
+        $other = Contest::factory()->for(
+            ContestCategory::factory()->create(['name' => 'Other Event']),
+            'category'
+        )->create(['level' => 'Secondary', 'language' => 'English']);
+        $contestant = Contestant::factory()->for($matching)->create();
+        PhaseCode::create([
+            'contest_id' => $matching->id,
+            'contestant_id' => $contestant->id,
+            'phase' => 2,
+            'suffix' => 1,
+            'code' => 'CODE-024',
+        ]);
+        Contestant::factory()->for($other)->create(['pen_name' => 'CODE-024']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.tabulation.index', ['level' => 'Elementary', 'medium' => 'English', 'code' => '024']))
+            ->assertOk()
+            ->assertSee('Matching Event')
+            ->assertDontSee('Other Event');
+        $this->get(route('admin.tabulation.index', ['level' => 'Secondary', 'medium' => 'Filipino', 'code' => '024']))
+            ->assertOk()
+            ->assertDontSee('Matching Event')
+            ->assertDontSee('Other Event');
+        $this->get(route('admin.tabulation.index', ['code' => '0']))
+            ->assertOk()
+            ->assertSee('Matching Event')
+            ->assertSee('Other Event');
+    }
 
     public function test_admin_can_view_and_recompute_an_individual_contest(): void
     {

@@ -7,6 +7,44 @@ window.Alpine = Alpine;
 
 Alpine.start();
 
+document.querySelectorAll('[data-code-filter]').forEach((container) => {
+    const search = container.querySelector('[data-code-search]');
+    const rows = container.querySelectorAll('[data-code-row]');
+
+    if (!search) return;
+
+    const filter = () => {
+        const code = search.value.trim().toLocaleLowerCase();
+        rows.forEach((row) => {
+            row.hidden = !row.dataset.codeRow.toLocaleLowerCase().includes(code);
+        });
+    };
+
+    search.addEventListener('input', filter);
+    container.addEventListener('invalid', (event) => {
+        if (event.target.closest('[data-code-row]')?.hidden) {
+            search.value = '';
+            filter();
+        }
+    }, true);
+});
+
+document.querySelectorAll('[data-criterion-input]').forEach((input) => {
+    let warned = false;
+    const warnIfAboveMaximum = () => {
+        if (input.validity.rangeOverflow && !warned) {
+            warned = true;
+            window.alert(`Score cannot exceed the maximum of ${input.max}.`);
+        }
+    };
+
+    input.addEventListener('input', () => {
+        if (!input.validity.rangeOverflow) warned = false;
+    });
+    input.addEventListener('change', warnIfAboveMaximum);
+    input.addEventListener('invalid', warnIfAboveMaximum);
+});
+
 document.querySelectorAll('[data-contestant-row]').forEach((row) => {
     const inputs = row.querySelectorAll('[data-criterion-input]');
     const total = row.querySelector('[data-score-total]');

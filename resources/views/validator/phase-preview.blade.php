@@ -7,13 +7,17 @@
 
     <div class="py-8">
         <div class="mx-auto max-w-5xl space-y-6 px-4 sm:px-6 lg:px-8">
-            <section class="rounded-lg bg-white p-6 shadow-sm">
+            <section class="rounded-lg bg-white p-6 shadow-sm" data-code-filter>
                 <p class="text-sm text-gray-600">
                     {{ $contest->level }} / {{ $contest->language }}
                 </p>
                 <p class="mt-2 text-sm text-amber-800">
                     Preliminary preview only. These scores are not saved as tabulated results until you verify this phase.
                 </p>
+                <label class="mt-4 block text-sm font-medium text-gray-700">
+                    Filter by blind / number code
+                    <input type="search" data-code-search class="mt-1 block rounded-md border-gray-300 text-sm">
+                </label>
 
                 <div class="mt-6 overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200">
@@ -26,7 +30,7 @@
                         </thead>
                         <tbody class="divide-y divide-gray-200 bg-white">
                             @foreach ($previewRows as $row)
-                                <tr>
+                                <tr data-code-row="{{ $row['code'] }}">
                                     <td class="whitespace-nowrap px-4 py-3 text-sm text-gray-900">
                                         {{ $row['is_disqualified'] ? 'DQ' : ($row['rank'] ?? '—') }}
                                     </td>

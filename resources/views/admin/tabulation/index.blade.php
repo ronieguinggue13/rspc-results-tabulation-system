@@ -8,6 +8,7 @@
             <div class="overflow-hidden rounded-lg bg-white shadow-sm">
                 <form method="GET" action="{{ route('admin.tabulation.index') }}" class="flex flex-wrap items-end gap-3 border-b border-gray-200 px-6 py-4">
                     <x-contest-type-filter :selected="$contestType" />
+                    <x-contest-filters :levels="$levels" :media="$media" :level="$level" :medium="$medium" :code="$code" />
                     <button class="rounded-md border border-gray-300 px-4 py-2 text-sm">Filter</button>
                 </form>
                 <div class="divide-y divide-gray-200">

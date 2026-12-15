@@ -24,6 +24,40 @@ class RoleAndValidatorDashboardTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_validator_filters_contests_by_level_medium_and_blind_code(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $matching = Contest::factory()->for(
+            ContestCategory::factory()->create(['name' => 'Matched Category']),
+            'category'
+        )->create(['level' => 'Elementary', 'language' => 'English']);
+        $other = Contest::factory()->for(
+            ContestCategory::factory()->create(['name' => 'Unmatched Category']),
+            'category'
+        )->create(['level' => 'Secondary', 'language' => 'English']);
+        $contestant = Contestant::factory()->for($matching)->create();
+        PhaseCode::create([
+            'contest_id' => $matching->id,
+            'contestant_id' => $contestant->id,
+            'phase' => 1,
+            'suffix' => 1,
+            'code' => 'FILTER-082',
+        ]);
+        Contestant::factory()->for($other)->create(['pen_name' => 'FILTER-082']);
+
+        $this->actingAs($validator)
+            ->get(route('validator.index', ['level' => 'Elementary', 'medium' => 'English', 'code' => '082']))
+            ->assertOk()
+            ->assertSee('Matched Category')
+            ->assertDontSee('Unmatched Category');
+        $this->get(route('validator.index', ['code' => 'not-present']))
+            ->assertOk()
+            ->assertDontSee('Matched Category')
+            ->assertDontSee('Unmatched Category');
+    }
+
     public function test_validator_can_print_two_code_only_stickers_per_entry_across_a4_sheets(): void
     {
         Role::findOrCreate('validator', 'web');
@@ -336,6 +370,7 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('ADN-001-P1')
             ->assertSee('89.00')
+            ->assertSee('data-code-row="ADN-001-P1"', false)
             ->assertSee('Preliminary preview only');
 
         $this->assertDatabaseMissing('phase_results', [

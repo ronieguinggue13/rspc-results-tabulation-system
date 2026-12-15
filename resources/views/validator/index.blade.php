@@ -18,6 +18,12 @@
                 </div>
             @endif
 
+            <form method="GET" action="{{ route('validator.index') }}" class="flex flex-wrap items-end gap-3 rounded-lg bg-white p-4 shadow-sm">
+                <x-contest-filters :levels="$levels" :media="$media" :level="$level" :medium="$medium" :code="$code" />
+                <button class="rounded-md border border-gray-300 px-4 py-2 text-sm">Filter</button>
+                <a href="{{ route('validator.index') }}" class="px-2 py-2 text-sm text-indigo-700">Clear</a>
+            </form>
+
             <section class="overflow-hidden rounded-lg bg-white shadow-sm" x-data="{ contestType: '' }">
                 <div class="border-b border-gray-200 px-6 py-4">
                     <h3 class="text-lg font-semibold text-gray-900">Confirm Results and Lock</h3>

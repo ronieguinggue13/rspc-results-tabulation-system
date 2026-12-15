@@ -30,6 +30,8 @@ class JudgeScoreSheetTest extends TestCase
             ]))
             ->assertOk()
             ->assertSee('ADN-001-E')
+            ->assertSee('data-code-search', false)
+            ->assertSee('Max 100')
             ->assertDontSee($fixture['contestant']->full_name);
 
         $this->actingAs($fixture['judge_user'])

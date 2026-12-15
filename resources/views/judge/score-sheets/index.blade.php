@@ -11,15 +11,36 @@
                 </div>
             @endif
 
-            <div class="overflow-hidden rounded-lg bg-white shadow-sm" x-data="{ contestType: '' }">
-                <div class="border-b border-gray-200 px-6 py-4"><x-contest-type-filter x-model="contestType" /></div>
+            <div class="overflow-hidden rounded-lg bg-white shadow-sm" x-data="{ contestType: '', level: '', medium: '' }">
+                <div class="flex flex-wrap gap-3 border-b border-gray-200 px-6 py-4">
+                    <x-contest-type-filter x-model="contestType" />
+                    <label class="block text-sm font-medium text-gray-700">
+                        Level
+                        <select x-model="level" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
+                            <option value="">All levels</option>
+                            @foreach ($assignments->pluck('contest.level')->filter()->unique()->sort() as $option)
+                                <option value="{{ $option }}">{{ $option }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="block text-sm font-medium text-gray-700">
+                        Medium
+                        <select x-model="medium" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm">
+                            <option value="">All media</option>
+                            @foreach ($assignments->pluck('contest.language')->filter()->unique()->sort() as $option)
+                                <option value="{{ $option }}">{{ $option }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                </div>
                 <div class="divide-y divide-gray-200">
                     @forelse ($assignments as $assignment)
                         @php
                             $contest = $assignment['contest'];
                             $phase = $assignment['phase'];
                         @endphp
-                        <article data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
+                        <article data-contest-type="{{ $contest->category->type }}" data-level="{{ $contest->level }}" data-medium="{{ $contest->language }}"
+                                 x-show="(!contestType || contestType === $el.dataset.contestType) && (!level || level === $el.dataset.level) && (!medium || medium === $el.dataset.medium)"
                                  class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                                 <h3 class="font-medium text-gray-900">{{ $contest->category->name }}</h3>

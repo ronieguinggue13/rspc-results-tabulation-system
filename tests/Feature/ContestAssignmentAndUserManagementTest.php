@@ -127,6 +127,8 @@ class ContestAssignmentAndUserManagementTest extends TestCase
             ->assertSee('data-contestant-row', false)
             ->assertSee('data-criterion-input', false)
             ->assertSee('data-score-total', false)
+            ->assertSee('data-code-search', false)
+            ->assertSee('Max 100')
             ->assertSee('max="100"', false);
 
         $this->actingAs($admin)

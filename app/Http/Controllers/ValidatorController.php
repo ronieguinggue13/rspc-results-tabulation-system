@@ -19,11 +19,22 @@ use Illuminate\Validation\ValidationException;
 
 class ValidatorController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $validated = $request->validate([
+            'level' => ['nullable', 'string', 'max:255'],
+            'medium' => ['nullable', 'string', 'max:255'],
+            'code' => ['nullable', 'string', 'max:255'],
+        ]);
+        $level = $validated['level'] ?? '';
+        $medium = $validated['medium'] ?? '';
+        $code = trim($validated['code'] ?? '');
+        $levels = Contest::query()->whereNotNull('level')->distinct()->orderBy('level')->pluck('level');
+        $media = Contest::query()->whereNotNull('language')->distinct()->orderBy('language')->pluck('language');
         $contests = Contest::query()
             ->with(['category', 'validator', 'phaseVerifications.verifier'])
             ->withCount('contestants')
+            ->filterLevelMediumCode($level, $medium, $code)
             ->orderBy('status')
             ->orderBy('category_id')
             ->get();
@@ -45,6 +56,11 @@ class ValidatorController extends Controller
         return view('validator.index', [
             'contests' => $contests,
             'encodedCategoryIds' => $encodedCategoryIds,
+            'level' => $level,
+            'medium' => $medium,
+            'code' => $code,
+            'levels' => $levels,
+            'media' => $media,
         ]);
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,6 +27,19 @@ class Contest extends Model
         return [
             'validator_confirmed_at' => 'datetime',
         ];
+    }
+
+    public function scopeFilterLevelMediumCode(Builder $query, ?string $level, ?string $medium, ?string $code): void
+    {
+        $query
+            ->when($level !== null && $level !== '', fn (Builder $query) => $query->where('level', $level))
+            ->when($medium !== null && $medium !== '', fn (Builder $query) => $query->where('language', $medium))
+            ->when($code !== null && $code !== '', fn (Builder $query) => $query->whereHas('contestants', function (Builder $contestants) use ($code): void {
+                $contestants->where(function (Builder $query) use ($code): void {
+                    $query->where('pen_name', 'like', '%'.$code.'%')
+                        ->orWhereHas('phaseCodes', fn (Builder $codes) => $codes->where('code', 'like', '%'.$code.'%'));
+                });
+            }));
     }
 
     public function validator(): BelongsTo
