@@ -7,6 +7,7 @@ use App\Models\Contest;
 use App\Models\ContestPhaseVerification;
 use App\Models\FinalResult;
 use App\Models\JudgeScoreSheet;
+use App\Models\PhaseResult;
 use App\Services\ContestStatusService;
 use App\Services\Tabulation\ContestTabulationService;
 use Illuminate\Contracts\View\View;
@@ -60,9 +61,11 @@ class ValidatorController extends Controller
             }
 
             if ($contest->category->type === 'individual') {
-                if (! $contest->isPhaseVerified(3)) {
+                if (! $contest->isPhaseVerified(1)
+                    || ! $contest->isPhaseVerified(2)
+                    || ! $contest->isPhaseVerified(3)) {
                     throw ValidationException::withMessages([
-                        'contest' => 'Verify results after Phase 3 before confirming and locking this contest.',
+                        'contest' => 'Verify all three phases before confirming and locking this contest.',
                     ]);
                 }
             }
@@ -157,6 +160,89 @@ class ValidatorController extends Controller
         }
 
         return back()->with('status', "Phase {$phase} results verified.");
+    }
+
+    public function retractPhase(Request $request, Contest $contest, int $phase): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:1000'],
+        ]);
+
+        if ($contest->category->type !== 'individual' || $phase < 1 || $phase > 3) {
+            return back()->withErrors([
+                'phase' => 'Only verified individual contest phases can be retracted.',
+            ]);
+        }
+
+        if (in_array($contest->status, ['locked', 'published'], true)) {
+            return back()->withErrors([
+                'phase' => 'A locked or published contest cannot have its phase validation retracted.',
+            ]);
+        }
+
+        try {
+            if ($this->hasEncodedInCategory($contest, (int) auth()->id())) {
+                throw ValidationException::withMessages([
+                    'phase' => 'You cannot retract validation for a category where you are assigned as a judge or entered scores.',
+                ]);
+            }
+
+            DB::transaction(function () use ($contest, $phase, $validated): void {
+                $verification = ContestPhaseVerification::query()
+                    ->where('contest_id', $contest->id)
+                    ->where('phase', $phase)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $verification) {
+                    throw ValidationException::withMessages([
+                        'phase' => 'This phase has not been verified.',
+                    ]);
+                }
+
+                $reopenedSheets = JudgeScoreSheet::query()
+                    ->where('contest_id', $contest->id)
+                    ->where('phase', $phase)
+                    ->where('status', 'submitted')
+                    ->update([
+                        'status' => 'draft',
+                        'submitted_at' => null,
+                        'updated_at' => now(),
+                    ]);
+
+                $clearedResults = PhaseResult::query()
+                    ->where('contest_id', $contest->id)
+                    ->where('phase', $phase)
+                    ->delete();
+
+                AuditLog::create([
+                    'user_id' => auth()->id(),
+                    'action' => 'retracted_contest_phase',
+                    'model' => ContestPhaseVerification::class,
+                    'model_id' => (string) $verification->id,
+                    'old' => [
+                        'contest_id' => $contest->id,
+                        'phase' => $phase,
+                        'verified_by' => $verification->verified_by,
+                        'verified_at' => $verification->verified_at->toIso8601String(),
+                    ],
+                    'new' => [
+                        'retracted_at' => now()->toIso8601String(),
+                        'retracted_by' => auth()->id(),
+                        'reason' => $validated['reason'],
+                        'reopened_score_sheets' => $reopenedSheets,
+                        'cleared_phase_results' => $clearedResults,
+                    ],
+                    'ip' => (string) request()->ip(),
+                ]);
+
+                $verification->delete();
+            });
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors())->withInput();
+        }
+
+        return back()->with('status', "Phase {$phase} validation retracted. Score entry is reopened for this phase.");
     }
 
     public function previewPhase(

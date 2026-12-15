@@ -57,6 +57,9 @@ Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
         Route::post('/contests/{contest}/phases/{phase}/verify', [ValidatorController::class, 'verifyPhase'])
             ->whereNumber('phase')
             ->name('phase.verify');
+        Route::post('/contests/{contest}/phases/{phase}/retract', [ValidatorController::class, 'retractPhase'])
+            ->whereNumber('phase')
+            ->name('phase.retract');
         Route::get('/contests/{contest}/phases/{phase}/preview', [ValidatorController::class, 'previewPhase'])
             ->whereNumber('phase')
             ->name('phase.preview');

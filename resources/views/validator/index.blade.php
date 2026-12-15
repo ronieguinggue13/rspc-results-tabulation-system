@@ -30,7 +30,9 @@
                     @forelse ($contests as $contest)
                         @php
                             $resultsVerified = $contest->category->type !== 'individual'
-                                || $contest->isPhaseVerified(3);
+                                || ($contest->isPhaseVerified(1)
+                                    && $contest->isPhaseVerified(2)
+                                    && $contest->isPhaseVerified(3));
                             $encodedInCategory = $encodedCategoryIds->contains($contest->category_id);
                         @endphp
                         <article data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
@@ -67,6 +69,28 @@
                                                     <span class="rounded-md bg-green-100 px-3 py-2 text-xs font-medium text-green-800">
                                                         Phase {{ $phase }} verified
                                                     </span>
+                                                    @if (! in_array($contest->status, ['locked', 'published'], true))
+                                                        <details class="basis-full">
+                                                            <summary class="w-fit cursor-pointer text-xs font-medium text-red-700">
+                                                                Retract Phase {{ $phase }} validation
+                                                            </summary>
+                                                            <form method="POST"
+                                                                  action="{{ route('validator.phase.retract', [$contest, $phase]) }}"
+                                                                  class="mt-2 flex flex-col gap-2 sm:max-w-lg">
+                                                                @csrf
+                                                                <label class="text-xs text-gray-700">
+                                                                    Reason (required)
+                                                                    <textarea name="reason" required maxlength="1000" rows="2"
+                                                                              class="mt-1 block w-full rounded-md border-gray-300 text-sm"></textarea>
+                                                                </label>
+                                                                <button type="submit"
+                                                                        onclick="return confirm('Retract validation for Phase {{ $phase }}? Later phase validations will remain in place.')"
+                                                                        class="w-fit rounded-md border border-red-700 px-3 py-2 text-xs font-medium text-red-700">
+                                                                    Retract validation
+                                                                </button>
+                                                            </form>
+                                                        </details>
+                                                    @endif
                                                 @elseif ($contest->canScorePhase($phase))
                                                     <a href="{{ route('validator.phase.preview', [$contest, $phase]) }}"
                                                        class="rounded-md border border-gray-400 px-3 py-2 text-xs font-medium text-gray-700">
@@ -101,7 +125,7 @@
                                         </button>
                                     </form>
                                 @else
-                                    <span class="text-sm text-amber-700">Verify results after Phase 3 before locking.</span>
+                                    <span class="text-sm text-amber-700">Verify all phases before locking.</span>
                                 @endif
                             @endif
                         </article>

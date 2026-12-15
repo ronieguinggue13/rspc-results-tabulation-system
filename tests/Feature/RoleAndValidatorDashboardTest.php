@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
@@ -12,6 +13,7 @@ use App\Models\FinalResult;
 use App\Models\Judge;
 use App\Models\JudgeScoreSheet;
 use App\Models\PhaseCode;
+use App\Models\PhaseResult;
 use App\Models\Score;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -448,6 +450,139 @@ class RoleAndValidatorDashboardTest extends TestCase
         $this->assertDatabaseMissing('contest_phase_verifications', [
             'contest_id' => $targetContest->id,
             'phase' => 1,
+        ]);
+    }
+
+    public function test_retracting_phase_validation_requires_reason_and_reopens_only_that_phases_scores(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        Role::findOrCreate('judge', 'web');
+        Role::findOrCreate('super_admin', 'web');
+
+        $category = ContestCategory::factory()->create(['type' => 'individual']);
+        $contest = Contest::factory()->for($category, 'category')->create([
+            'status' => 'ongoing',
+        ]);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id,
+            'group_name' => 'General',
+            'name' => 'Content',
+            'weight_percent' => 100,
+            'max_points' => 100,
+            'sort' => 1,
+        ]);
+        $contestant = Contestant::factory()->for($contest)->create();
+        $judgeUser = User::factory()->create();
+        $judgeUser->assignRole('judge');
+        $judge = Judge::create([
+            'user_id' => $judgeUser->id,
+            'name' => 'Test Judge',
+        ]);
+        $contest->judges()->attach($judge->id, ['phase' => 1]);
+        $sheet = JudgeScoreSheet::create([
+            'contest_id' => $contest->id,
+            'judge_id' => $judge->id,
+            'phase' => 1,
+            'status' => 'submitted',
+            'submitted_at' => now(),
+        ]);
+        Score::create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'judge_id' => $judge->id,
+            'phase' => 1,
+            'criterion_id' => $criterion->id,
+            'raw_score' => 50,
+        ]);
+
+        foreach ([1, 2, 3] as $phase) {
+            ContestPhaseVerification::create([
+                'contest_id' => $contest->id,
+                'phase' => $phase,
+                'verified_by' => User::factory()->create()->id,
+                'verified_at' => now(),
+            ]);
+            PhaseResult::create([
+                'contest_id' => $contest->id,
+                'contestant_id' => $contestant->id,
+                'phase' => $phase,
+                'total_score' => 50,
+                'rank' => 1,
+            ]);
+        }
+
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+
+        $this->actingAs($validator)
+            ->get(route('validator.index'))
+            ->assertOk()
+            ->assertSee('Retract Phase 1 validation')
+            ->assertSee('name="reason" required', false);
+
+        $this->actingAs($validator)
+            ->post(route('validator.phase.retract', [$contest, 1]))
+            ->assertSessionHasErrors('reason');
+
+        $this->post(route('validator.phase.retract', [$contest, 1]), [
+            'reason' => 'Score was entered incorrectly.',
+        ])->assertSessionHas('status', 'Phase 1 validation retracted. Score entry is reopened for this phase.');
+
+        $this->assertDatabaseMissing('contest_phase_verifications', [
+            'contest_id' => $contest->id,
+            'phase' => 1,
+        ]);
+        $this->assertDatabaseHas('contest_phase_verifications', [
+            'contest_id' => $contest->id,
+            'phase' => 2,
+        ]);
+        $this->assertDatabaseHas('contest_phase_verifications', [
+            'contest_id' => $contest->id,
+            'phase' => 3,
+        ]);
+        $this->assertDatabaseMissing('phase_results', [
+            'contest_id' => $contest->id,
+            'phase' => 1,
+        ]);
+        $this->assertDatabaseHas('phase_results', [
+            'contest_id' => $contest->id,
+            'phase' => 2,
+        ]);
+        $this->assertDatabaseHas('judge_score_sheets', [
+            'id' => $sheet->id,
+            'status' => 'draft',
+            'submitted_at' => null,
+        ]);
+        $audit = AuditLog::query()->where('action', 'retracted_contest_phase')->firstOrFail();
+        $this->assertSame('Score was entered incorrectly.', $audit->new['reason']);
+        $this->assertSame(1, $audit->new['reopened_score_sheets']);
+        $this->assertSame(1, $audit->new['cleared_phase_results']);
+
+        $this->actingAs($validator)
+            ->post(route('validator.confirm', $contest))
+            ->assertSessionHasErrors('contest');
+
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+
+        $this->actingAs($admin)
+            ->post(route('admin.scores.update', $contest), [
+                'judge_id' => $judge->id,
+                'phase' => 1,
+                'action' => 'draft',
+                'scores' => [
+                    $contestant->id => [$criterion->id => 75],
+                ],
+            ])
+            ->assertSessionHas('status', 'Admin score entry saved.');
+
+        $this->assertDatabaseHas('scores', [
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'judge_id' => $judge->id,
+            'phase' => 1,
+            'criterion_id' => $criterion->id,
+            'raw_score' => 75,
         ]);
     }
 
