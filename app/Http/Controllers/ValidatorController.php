@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Contest;
 use App\Models\ContestPhaseVerification;
-use App\Models\Contestant;
 use App\Models\FinalResult;
 use App\Models\JudgeScoreSheet;
 use App\Services\ContestStatusService;
