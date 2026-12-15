@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\Contest;
+use App\Models\ContestCategory;
 use App\Models\Judge;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class EventWideJudgeAssignmentService
 {
@@ -48,6 +50,30 @@ class EventWideJudgeAssignmentService
         });
     }
 
+    public function assignToCategory(ContestCategory $category, array $judgeIds, int $userId, string $ip): array
+    {
+        return DB::transaction(function () use ($category, $judgeIds, $userId, $ip): array {
+            $contests = Contest::query()->where('category_id', $category->id)
+                ->with('category')->orderBy('id')->lockForUpdate()->get();
+
+            if ($contests->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'category' => 'This event has no contest configurations to assign.',
+                ]);
+            }
+
+            $added = 0;
+            $skipped = 0;
+            foreach ($contests as $contest) {
+                $result = $this->assignToContest($contest, $judgeIds, $userId, $ip, 'assigned_event_judges');
+                $added += $result['added'];
+                $skipped += $result['skipped'];
+            }
+
+            return ['added' => $added, 'skipped' => $skipped];
+        });
+    }
+
     public function stopFutureAssignments(Judge $judge, int $userId, string $ip): bool
     {
         return DB::transaction(function () use ($judge, $userId, $ip): bool {
@@ -69,13 +95,13 @@ class EventWideJudgeAssignmentService
         DB::table('event_wide_assignment_settings')->where('id', 1)->lockForUpdate()->firstOrFail();
     }
 
-    private function assignToContest(Contest $contest, array $judgeIds, ?int $userId, ?string $ip): array
+    private function assignToContest(Contest $contest, array $judgeIds, ?int $userId, ?string $ip, string $action = 'assigned_event_wide_judges'): array
     {
         $contest->loadMissing('category');
         // A locking read avoids a stale verification snapshot after waiting for the contest lock.
         $contest->setRelation('phaseVerifications', $contest->phaseVerifications()->lockForUpdate()->get());
         $phases = $contest->category->type === 'individual' ? [1, 2, 3] : [null];
-        $assignments = DB::table('contest_judge')->where('contest_id', $contest->id)->get(['judge_id', 'phase']);
+        $assignments = DB::table('contest_judge')->where('contest_id', $contest->id)->lockForUpdate()->get(['judge_id', 'phase']);
         $existing = $assignments->mapWithKeys(fn ($row): array => [$row->judge_id.'|'.($row->phase ?? 0) => true]);
         $added = [];
         $skipped = 0;
@@ -102,7 +128,7 @@ class EventWideJudgeAssignmentService
         if ($added !== []) {
             AuditLog::create([
                 'user_id' => $userId,
-                'action' => 'assigned_event_wide_judges',
+                'action' => $action,
                 'model' => Contest::class,
                 'model_id' => (string) $contest->id,
                 'new' => ['judges' => $added],

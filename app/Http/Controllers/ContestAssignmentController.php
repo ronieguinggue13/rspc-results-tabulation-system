@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreContestAssignmentsRequest;
 use App\Models\AuditLog;
 use App\Models\Contest;
+use App\Models\ContestCategory;
 use App\Models\Judge;
 use App\Models\User;
 use App\Services\EventWideJudgeAssignmentService;
@@ -40,6 +41,38 @@ class ContestAssignmentController extends Controller
         $result = $service->assign($validated['judges'], (int) $request->user()->id, (string) $request->ip());
 
         return back()->with('status', "Event-wide assignment saved: {$result['added']} phase assignment(s) added; {$result['skipped']} validated or locked phase assignment(s) skipped. Future contests will also be assigned.");
+    }
+
+    public function byEvent(Request $request): View
+    {
+        $validated = $request->validate([
+            'category_id' => ['nullable', 'integer', 'exists:contest_categories,id'],
+        ]);
+        $category = isset($validated['category_id'])
+            ? ContestCategory::query()->with([
+                'contests' => fn ($query) => $query->orderBy('level')->orderBy('language'),
+                'contests.judges',
+                'contests.phaseVerifications',
+            ])->findOrFail($validated['category_id'])
+            : null;
+
+        return view('admin.assignments.by-event', [
+            'categories' => ContestCategory::query()->orderBy('type')->orderBy('name')->get(),
+            'category' => $category,
+            'judges' => Judge::query()->orderBy('name')->get(),
+        ]);
+    }
+
+    public function assignByEvent(Request $request, ContestCategory $category, EventWideJudgeAssignmentService $service): RedirectResponse
+    {
+        $validated = $request->validate([
+            'judges' => ['required', 'array', 'min:1'],
+            'judges.*' => ['required', 'integer', 'distinct', 'exists:judges,id'],
+        ]);
+        $result = $service->assignToCategory($category, $validated['judges'], (int) $request->user()->id, (string) $request->ip());
+
+        return redirect()->route('admin.assignments.by-event', ['category_id' => $category->id])
+            ->with('status', "Event assignments saved: {$result['added']} phase assignment(s) added; {$result['skipped']} validated or locked phase assignment(s) skipped.");
     }
 
     public function stopEventWide(Request $request, Judge $judge, EventWideJudgeAssignmentService $service): RedirectResponse

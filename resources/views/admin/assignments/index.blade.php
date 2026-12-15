@@ -18,6 +18,11 @@
                 </div>
             @endif
 
+            <a href="{{ route('admin.assignments.by-event') }}"
+               class="inline-block rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">
+                Assign judges by event
+            </a>
+
             <section class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">Assign judges across the whole event</h3>
                 <p class="mt-2 text-sm text-gray-600">

@@ -167,6 +167,86 @@ class ContestAssignmentAndUserManagementTest extends TestCase
         $this->assertDatabaseCount('event_wide_judges', 0);
     }
 
+    public function test_judges_can_be_assigned_to_all_existing_configurations_of_one_event(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        Role::findOrCreate('registrar', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $judge = Judge::factory()->create(['name' => 'Event Judge']);
+        $otherJudge = Judge::factory()->create(['name' => 'Existing Judge']);
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $category = ContestCategory::factory()->create(['name' => 'News Writing', 'type' => 'individual']);
+        $otherCategory = ContestCategory::factory()->create(['name' => 'Radio', 'type' => 'group']);
+        $first = Contest::factory()->for($category, 'category')->create([
+            'level' => 'Elementary', 'language' => 'English', 'status' => 'ongoing',
+        ]);
+        $second = Contest::factory()->for($category, 'category')->create([
+            'level' => 'Secondary', 'language' => 'Filipino', 'status' => 'draft',
+        ]);
+        $locked = Contest::factory()->for($category, 'category')->create([
+            'level' => 'Elementary', 'language' => 'Filipino', 'status' => 'locked',
+        ]);
+        $other = Contest::factory()->for($otherCategory, 'category')->create(['status' => 'draft']);
+        $first->judges()->attach($judge->id, ['phase' => 2]);
+        $first->judges()->attach($otherJudge->id, ['phase' => 1]);
+        $first->registrars()->attach($registrar->id);
+        ContestPhaseVerification::create([
+            'contest_id' => $first->id, 'phase' => 1, 'verified_by' => $admin->id, 'verified_at' => now(),
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.assignments.by-event', ['category_id' => $category->id]))
+            ->assertOk()->assertSee('News Writing')->assertSee('Existing Judge')
+            ->assertSee('Skipped: validated or locked')->assertSee('whole-event settings still apply');
+        $payload = ['judges' => [$judge->id]];
+        $this->post(route('admin.assignments.by-event.store', $category), $payload)
+            ->assertRedirect(route('admin.assignments.by-event', ['category_id' => $category->id]))
+            ->assertSessionHas('status');
+        $this->assertDatabaseMissing('contest_judge', ['contest_id' => $first->id, 'judge_id' => $judge->id, 'phase' => 1]);
+        foreach ([2, 3] as $phase) {
+            $this->assertDatabaseHas('contest_judge', ['contest_id' => $first->id, 'judge_id' => $judge->id, 'phase' => $phase]);
+        }
+        foreach ([1, 2, 3] as $phase) {
+            $this->assertDatabaseHas('contest_judge', ['contest_id' => $second->id, 'judge_id' => $judge->id, 'phase' => $phase]);
+        }
+        $this->assertDatabaseMissing('contest_judge', ['contest_id' => $locked->id, 'judge_id' => $judge->id]);
+        $this->assertDatabaseMissing('contest_judge', ['contest_id' => $other->id, 'judge_id' => $judge->id]);
+        $this->assertDatabaseHas('contest_judge', ['contest_id' => $first->id, 'judge_id' => $otherJudge->id, 'phase' => 1]);
+        $this->assertDatabaseHas('contest_registrar', ['contest_id' => $first->id, 'user_id' => $registrar->id]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'assigned_event_judges', 'user_id' => $admin->id]);
+        $this->post(route('admin.assignments.by-event.store', $category), $payload)->assertSessionHasNoErrors();
+        $this->assertSame(1, $first->judges()->where('judges.id', $judge->id)->wherePivot('phase', 2)->count());
+        $future = Contest::factory()->for($category, 'category')->create([
+            'level' => 'Secondary', 'language' => 'English', 'status' => 'draft',
+        ]);
+        $this->assertDatabaseMissing('contest_judge', ['contest_id' => $future->id, 'judge_id' => $judge->id]);
+        $this->assertDatabaseMissing('event_wide_judges', ['judge_id' => $judge->id]);
+
+        $this->post(route('admin.assignments.by-event.store', $otherCategory), $payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('contest_judge', ['contest_id' => $other->id, 'judge_id' => $judge->id, 'phase' => null]);
+    }
+
+    public function test_event_specific_assignment_requires_admin_and_valid_input(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        Role::findOrCreate('judge', 'web');
+        $category = ContestCategory::factory()->create(['type' => 'individual']);
+        $judgeUser = User::factory()->create();
+        $judgeUser->assignRole('judge');
+        $judge = Judge::factory()->create(['user_id' => $judgeUser->id]);
+        $this->actingAs($judgeUser)->get(route('admin.assignments.by-event'))->assertForbidden();
+        $this->post(route('admin.assignments.by-event.store', $category), ['judges' => [$judge->id]])->assertForbidden();
+
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->post(route('admin.assignments.by-event.store', $category), ['judges' => [999]])
+            ->assertSessionHasErrors('judges.0');
+        $this->post(route('admin.assignments.by-event.store', $category), ['judges' => [$judge->id]])
+            ->assertSessionHasErrors('category');
+        $this->assertDatabaseCount('contest_judge', 0);
+    }
+
     public function test_admin_can_enter_scores_for_assigned_judge_and_phase(): void
     {
         foreach (['super_admin', 'judge'] as $role) {

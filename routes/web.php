@@ -153,6 +153,10 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
     ->group(function () {
         Route::get('/assignments', [ContestAssignmentController::class, 'index'])
             ->name('assignments.index');
+        Route::get('/assignments/by-event', [ContestAssignmentController::class, 'byEvent'])
+            ->name('assignments.by-event');
+        Route::post('/assignments/by-event/{category}', [ContestAssignmentController::class, 'assignByEvent'])
+            ->name('assignments.by-event.store');
         Route::post('/assignments/event-wide', [ContestAssignmentController::class, 'assignEventWide'])
             ->name('assignments.event-wide');
         Route::delete('/assignments/event-wide/{judge}', [ContestAssignmentController::class, 'stopEventWide'])

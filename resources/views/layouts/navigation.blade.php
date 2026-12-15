@@ -43,8 +43,11 @@
                         <x-nav-link :href="route('admin.tabulation.index')" :active="request()->routeIs('admin.tabulation.*')">
                             {{ __('Tabulation') }}
                         </x-nav-link>
-                        <x-nav-link :href="route('admin.assignments.index')" :active="request()->routeIs('admin.assignments.*')">
+                        <x-nav-link :href="route('admin.assignments.index')" :active="request()->routeIs('admin.assignments.*') && !request()->routeIs('admin.assignments.by-event*')">
                             {{ __('Assignments') }}
+                        </x-nav-link>
+                        <x-nav-link :href="route('admin.assignments.by-event')" :active="request()->routeIs('admin.assignments.by-event*')">
+                            {{ __('Judges by Event') }}
                         </x-nav-link>
                     @endhasanyrole
                     @hasanyrole('super_admin|RTWG_admin|tabulator')
@@ -126,6 +129,11 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
+            @hasanyrole('super_admin|RTWG_admin')
+                <x-responsive-nav-link :href="route('admin.assignments.by-event')" :active="request()->routeIs('admin.assignments.by-event*')">
+                    {{ __('Judges by Event') }}
+                </x-responsive-nav-link>
+            @endhasanyrole
             @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin', 'registrar']))
                 <x-responsive-nav-link :href="route('admin.registrations.index')" :active="request()->routeIs('admin.registrations.*')">
                     {{ __('Registrations') }}
