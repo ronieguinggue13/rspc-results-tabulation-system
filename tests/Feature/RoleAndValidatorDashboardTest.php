@@ -507,6 +507,46 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertSee('ADN-001-P2');
     }
 
+    public function test_confirmation_keeps_recomputed_results_when_committee_tie_break_is_required(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $category = ContestCategory::factory()->create(['type' => 'individual']);
+        $contest = Contest::factory()->for($category, 'category')->create(['status' => 'ongoing']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'group_name' => 'General', 'name' => 'Content',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $judge = Judge::factory()->create();
+        $division = Division::factory()->create();
+        $contestants = Contestant::factory()->count(2)->for($division)->for($contest)->create();
+        foreach ([1, 2, 3] as $phase) {
+            $contest->judges()->attach($judge->id, ['phase' => $phase]);
+            JudgeScoreSheet::create([
+                'contest_id' => $contest->id, 'judge_id' => $judge->id, 'phase' => $phase, 'status' => 'submitted',
+            ]);
+            ContestPhaseVerification::create([
+                'contest_id' => $contest->id, 'phase' => $phase,
+                'verified_by' => $validator->id, 'verified_at' => now(),
+            ]);
+            foreach ($contestants as $contestant) {
+                Score::create([
+                    'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+                    'judge_id' => $judge->id, 'phase' => $phase, 'criterion_id' => $criterion->id, 'raw_score' => 90,
+                ]);
+            }
+        }
+
+        $this->actingAs($validator)->post(route('validator.confirm', $contest))->assertSessionHasErrors('contest');
+        foreach ($contestants as $contestant) {
+            $this->assertDatabaseHas('final_results', [
+                'contest_id' => $contest->id, 'contestant_id' => $contestant->id, 'needs_committee_decision' => true,
+            ]);
+        }
+        $this->assertSame('ongoing', $contest->fresh()->status);
+    }
+
     public function test_validator_cannot_verify_a_category_where_they_are_assigned_to_encode(): void
     {
         Role::findOrCreate('validator', 'web');

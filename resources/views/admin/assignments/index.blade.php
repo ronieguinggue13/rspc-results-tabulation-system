@@ -18,6 +18,55 @@
                 </div>
             @endif
 
+            <section class="rounded-lg bg-white p-6 shadow-sm">
+                <h3 class="font-semibold text-gray-900">Assign judges across the whole event</h3>
+                <p class="mt-2 text-sm text-gray-600">
+                    Adds judges to every category, level and medium, including all three individual phases.
+                    Validated phases and locked or published contests are skipped; existing assignments are retained.
+                    New contests are assigned automatically. Skipped phases are not automatically assigned if later reopened.
+                    Assigned judges cannot validate results in their assigned categories.
+                </p>
+                @if ($judges->isEmpty())
+                    <p class="mt-3 text-sm text-gray-500">No judge accounts exist.</p>
+                @else
+                    <form method="POST" action="{{ route('admin.assignments.event-wide') }}" class="mt-4">
+                        @csrf
+                        <label class="block text-sm font-medium text-gray-700">
+                            Judges
+                            <select name="judges[]" multiple size="5" required
+                                    class="mt-1 block w-full max-w-md rounded-md border-gray-300 text-sm shadow-sm">
+                                @foreach ($judges as $judge)
+                                    <option value="{{ $judge->id }}">{{ $judge->name }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <p class="mt-1 text-xs text-gray-500">Use Ctrl or Command to select multiple judges.</p>
+                        <button type="submit" class="mt-4 rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">
+                            Assign across event
+                        </button>
+                    </form>
+                @endif
+                @if ($eventWideJudgeIds !== [])
+                    <div class="mt-5 border-t border-gray-200 pt-4">
+                        <h4 class="text-sm font-semibold text-gray-900">Automatic assignment to new contests</h4>
+                        <p class="mt-1 text-xs text-gray-500">Stopping automatic assignment does not remove existing contest assignments.</p>
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            @foreach ($judges as $judge)
+                                @if (in_array($judge->id, $eventWideJudgeIds))
+                                    <form method="POST" action="{{ route('admin.assignments.event-wide.destroy', $judge) }}">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="rounded-md border border-red-700 px-3 py-2 text-xs font-medium text-red-700">
+                                            Stop automatic assignment · {{ $judge->name }}
+                                        </button>
+                                    </form>
+                                @endif
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+            </section>
+
             <div class="rounded-lg bg-white p-4 shadow-sm">
                 <x-contest-type-filter x-model="contestType" />
             </div>

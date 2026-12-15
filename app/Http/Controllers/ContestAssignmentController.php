@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Contest;
 use App\Models\Judge;
 use App\Models\User;
+use App\Services\EventWideJudgeAssignmentService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,8 +26,29 @@ class ContestAssignmentController extends Controller
                 ->orderBy('language')
                 ->get(),
             'judges' => Judge::query()->with('user')->orderBy('name')->get(),
+            'eventWideJudgeIds' => DB::table('event_wide_judges')->pluck('judge_id')->all(),
             'registrars' => User::role('registrar')->orderBy('name')->get(),
         ]);
+    }
+
+    public function assignEventWide(Request $request, EventWideJudgeAssignmentService $service): RedirectResponse
+    {
+        $validated = $request->validate([
+            'judges' => ['required', 'array', 'min:1'],
+            'judges.*' => ['required', 'integer', 'distinct', 'exists:judges,id'],
+        ]);
+        $result = $service->assign($validated['judges'], (int) $request->user()->id, (string) $request->ip());
+
+        return back()->with('status', "Event-wide assignment saved: {$result['added']} phase assignment(s) added; {$result['skipped']} validated or locked phase assignment(s) skipped. Future contests will also be assigned.");
+    }
+
+    public function stopEventWide(Request $request, Judge $judge, EventWideJudgeAssignmentService $service): RedirectResponse
+    {
+        if (! $service->stopFutureAssignments($judge, (int) $request->user()->id, (string) $request->ip())) {
+            return back()->withErrors(['judges' => 'This judge does not have event-wide automatic assignment enabled.']);
+        }
+
+        return back()->with('status', "Automatic assignment for {$judge->name} stopped. Existing contest assignments were retained.");
     }
 
     public function update(

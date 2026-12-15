@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\EventWideJudgeAssignmentService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Contest extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::created(fn (Contest $contest) => app(EventWideJudgeAssignmentService::class)->assignToNewContest($contest));
+    }
 
     protected $fillable = [
         'category_id',
