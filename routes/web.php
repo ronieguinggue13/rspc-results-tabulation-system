@@ -63,6 +63,11 @@ Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
         Route::get('/contests/{contest}/phases/{phase}/preview', [ValidatorController::class, 'previewPhase'])
             ->whereNumber('phase')
             ->name('phase.preview');
+        Route::get('/contests/{contest}/phases/{phase}/results', [ValidatorController::class, 'printPhaseResults'])
+            ->whereNumber('phase')
+            ->name('phase.results');
+        Route::get('/contests/{contest}/results', [ValidatorController::class, 'printFinalResults'])
+            ->name('results');
         Route::get('/blind-codes', [ValidatorController::class, 'printBlindCodes'])
             ->name('blind-codes');
         Route::get('/blind-code-stickers', [ValidatorController::class, 'printBlindCodeStickers'])

@@ -54,8 +54,12 @@
                                 </p>
                                 @if ($contest->validator_confirmed_at)
                                     <p class="mt-1 text-xs text-green-700">
-                                        Confirmed {{ $contest->validator_confirmed_at->toDayDateTimeString() }}
+                                        Confirmed by {{ $contest->validator?->name ?? 'Unknown validator' }} · {{ $contest->validator_confirmed_at->toDayDateTimeString() }}
                                     </p>
+                                    @if (in_array($contest->status, ['locked', 'published'], true) && ! $encodedInCategory)
+                                        <a href="{{ route('validator.results', $contest) }}" target="_blank" rel="noopener"
+                                           class="mt-1 inline-block text-xs font-medium text-indigo-700 underline">Print confirmed results</a>
+                                    @endif
                                 @endif
                                 @if ($contest->category->type === 'individual')
                                     <div class="mt-4 flex flex-wrap gap-2">
@@ -63,54 +67,61 @@
                                             <span class="rounded-md bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800">
                                                 You cannot verify results in a category where you are assigned as a judge or entered scores.
                                             </span>
-                                        @else
-                                            @foreach ([1, 2, 3] as $phase)
-                                                @if ($contest->isPhaseVerified($phase))
-                                                    <span class="rounded-md bg-green-100 px-3 py-2 text-xs font-medium text-green-800">
-                                                        Phase {{ $phase }} verified
-                                                    </span>
-                                                    @if (! in_array($contest->status, ['locked', 'published'], true))
-                                                        <details class="basis-full">
-                                                            <summary class="w-fit cursor-pointer text-xs font-medium text-red-700">
-                                                                Retract Phase {{ $phase }} validation
-                                                            </summary>
-                                                            <form method="POST"
-                                                                  action="{{ route('validator.phase.retract', [$contest, $phase]) }}"
-                                                                  class="mt-2 flex flex-col gap-2 sm:max-w-lg">
-                                                                @csrf
-                                                                <label class="text-xs text-gray-700">
-                                                                    Reason (required)
-                                                                    <textarea name="reason" required maxlength="1000" rows="2"
-                                                                              class="mt-1 block w-full rounded-md border-gray-300 text-sm"></textarea>
-                                                                </label>
-                                                                <button type="submit"
-                                                                        onclick="return confirm('Retract validation for Phase {{ $phase }}? Later phase validations will remain in place.')"
-                                                                        class="w-fit rounded-md border border-red-700 px-3 py-2 text-xs font-medium text-red-700">
-                                                                    Retract validation
-                                                                </button>
-                                                            </form>
-                                                        </details>
-                                                    @endif
-                                                @elseif ($contest->canScorePhase($phase))
-                                                    <a href="{{ route('validator.phase.preview', [$contest, $phase]) }}"
-                                                       class="rounded-md border border-gray-400 px-3 py-2 text-xs font-medium text-gray-700">
-                                                        Preview Phase {{ $phase }} Scores
-                                                    </a>
-                                                    <form method="POST" action="{{ route('validator.phase.verify', [$contest, $phase]) }}">
-                                                        @csrf
-                                                        <button type="submit"
-                                                                onclick="return confirm('Recompute and verify results after Phase {{ $phase }}?')"
-                                                                class="rounded-md border border-indigo-700 px-3 py-2 text-xs font-medium text-indigo-700">
-                                                            Verify Results After Phase {{ $phase }}
-                                                        </button>
-                                                    </form>
-                                                @else
-                                                    <span class="rounded-md bg-gray-100 px-3 py-2 text-xs text-gray-600">
-                                                        Waiting for Phase {{ $phase - 1 }} verification
-                                                    </span>
-                                                @endif
-                                            @endforeach
                                         @endif
+                                        @foreach ([1, 2, 3] as $phase)
+                                            @php($verification = $contest->phaseVerifications->firstWhere('phase', $phase))
+                                            @if ($verification)
+                                                <span class="rounded-md bg-green-100 px-3 py-2 text-xs font-medium text-green-800">
+                                                    Phase {{ $phase }} verified by {{ $verification->verifier?->name ?? 'Unknown validator' }}
+                                                    · {{ $verification->verified_at->toDayDateTimeString() }}
+                                                </span>
+                                                @if (! $encodedInCategory)
+                                                    <a href="{{ route('validator.phase.results', [$contest, $phase]) }}" target="_blank" rel="noopener"
+                                                       class="rounded-md border border-indigo-700 px-3 py-2 text-xs font-medium text-indigo-700">
+                                                        Print Phase {{ $phase }} results
+                                                    </a>
+                                                @endif
+                                                @if (! $encodedInCategory && ! in_array($contest->status, ['locked', 'published'], true))
+                                                    <details class="basis-full">
+                                                        <summary class="w-fit cursor-pointer text-xs font-medium text-red-700">
+                                                            Retract Phase {{ $phase }} validation
+                                                        </summary>
+                                                        <form method="POST"
+                                                              action="{{ route('validator.phase.retract', [$contest, $phase]) }}"
+                                                              class="mt-2 flex flex-col gap-2 sm:max-w-lg">
+                                                            @csrf
+                                                            <label class="text-xs text-gray-700">
+                                                                Reason (required)
+                                                                <textarea name="reason" required maxlength="1000" rows="2"
+                                                                          class="mt-1 block w-full rounded-md border-gray-300 text-sm"></textarea>
+                                                            </label>
+                                                            <button type="submit"
+                                                                    onclick="return confirm('Retract validation for Phase {{ $phase }}? Later phase validations will remain in place.')"
+                                                                    class="w-fit rounded-md border border-red-700 px-3 py-2 text-xs font-medium text-red-700">
+                                                                Retract validation
+                                                            </button>
+                                                        </form>
+                                                    </details>
+                                                @endif
+                                            @elseif (! $encodedInCategory && $contest->canScorePhase($phase))
+                                                <a href="{{ route('validator.phase.preview', [$contest, $phase]) }}"
+                                                   class="rounded-md border border-gray-400 px-3 py-2 text-xs font-medium text-gray-700">
+                                                    Preview Phase {{ $phase }} Scores
+                                                </a>
+                                                <form method="POST" action="{{ route('validator.phase.verify', [$contest, $phase]) }}">
+                                                    @csrf
+                                                    <button type="submit"
+                                                            onclick="return confirm('Recompute and verify results after Phase {{ $phase }}?')"
+                                                            class="rounded-md border border-indigo-700 px-3 py-2 text-xs font-medium text-indigo-700">
+                                                        Verify Results After Phase {{ $phase }}
+                                                    </button>
+                                                </form>
+                                            @elseif (! $encodedInCategory)
+                                                <span class="rounded-md bg-gray-100 px-3 py-2 text-xs text-gray-600">
+                                                    Waiting for Phase {{ $phase - 1 }} verification
+                                                </span>
+                                            @endif
+                                        @endforeach
                                     </div>
                                 @endif
                             </div>

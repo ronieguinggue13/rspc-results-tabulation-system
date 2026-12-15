@@ -301,7 +301,7 @@ class RoleAndValidatorDashboardTest extends TestCase
             ]);
         }
 
-        $validator = User::factory()->create();
+        $validator = User::factory()->create(['name' => 'Validator Ada']);
         $validator->assignRole('validator');
 
         $this->actingAs($validator)
@@ -311,6 +311,9 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertSee('Verify Results After Phase 1')
             ->assertDontSee('Verify Results After Phase 2')
             ->assertDontSee('Verify Results After Phase 3');
+
+        $this->get(route('validator.phase.results', [$contest, 1]))->assertNotFound();
+        $this->get(route('validator.results', $contest))->assertNotFound();
 
         $this->actingAs($validator)
             ->get(route('validator.blind-codes', ['contest_id' => $contest->id, 'phase' => 2]))
@@ -348,13 +351,40 @@ class RoleAndValidatorDashboardTest extends TestCase
         $this->post(route('validator.phase.verify', [$contest, 1]))
             ->assertSessionHas('status', 'Phase 1 results verified.');
 
+        $this->get(route('validator.index'))
+            ->assertOk()
+            ->assertSee('Phase 1 verified by Validator Ada')
+            ->assertSee('Print Phase 1 results');
+
+        Score::query()->where('contest_id', $contest->id)->where('phase', 1)->update(['raw_score' => 80]);
+        $this->get(route('validator.phase.results', [$contest, 1]))
+            ->assertOk()
+            ->assertSee('Validated Phase 1 Results')
+            ->assertSee('Validator Ada')
+            ->assertSee('ADN-001-P1')
+            ->assertSee('89.00')
+            ->assertDontSee($contestant->full_name)
+            ->assertDontSee('80.00');
+        Score::query()->where('contest_id', $contest->id)->where('phase', 1)->update(['raw_score' => 89]);
+
         $this->actingAs($judgeUser)
             ->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 2]))
             ->assertOk();
 
-        $this->actingAs($validator)
+        $secondValidator = User::factory()->create(['name' => 'Validator Bea']);
+        $secondValidator->assignRole('validator');
+        $this->actingAs($secondValidator)
             ->post(route('validator.phase.verify', [$contest, 2]))
             ->assertSessionHas('status', 'Phase 2 results verified.');
+
+        $this->get(route('validator.index'))
+            ->assertSee('Phase 1 verified by Validator Ada')
+            ->assertSee('Phase 2 verified by Validator Bea');
+        $this->get(route('validator.phase.results', [$contest, 2]))
+            ->assertOk()
+            ->assertSee('Validator Bea')
+            ->assertSee('ADN-001-P2')
+            ->assertSee('88.00');
 
         $this->actingAs($judgeUser)
             ->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 3]))
@@ -409,6 +439,19 @@ class RoleAndValidatorDashboardTest extends TestCase
         $this->assertNotNull($contest->validator_confirmed_at);
         $this->assertSame($validator->id, $contest->validator_confirmed_by);
 
+        $this->get(route('validator.index'))
+            ->assertOk()
+            ->assertSee('Confirmed by Validator Ada')
+            ->assertSee('Print confirmed results');
+        $this->get(route('validator.results', $contest))
+            ->assertOk()
+            ->assertSee('Confirmed Final Results')
+            ->assertSee('Validator Ada')
+            ->assertSee($contestant->full_name)
+            ->assertSee('ADN-001-E');
+        $contest->update(['status' => 'ongoing']);
+        $this->get(route('validator.results', $contest))->assertNotFound();
+
         $this->actingAs($validator)
             ->get(route('validator.phase-two-codes', $contest))
             ->assertOk()
@@ -446,11 +489,47 @@ class RoleAndValidatorDashboardTest extends TestCase
             ]);
         $this->get(route('validator.phase.preview', [$targetContest, 1]))
             ->assertForbidden();
+        $this->get(route('validator.phase.results', [$targetContest, 1]))
+            ->assertForbidden();
+        $this->get(route('validator.results', $targetContest))
+            ->assertForbidden();
 
         $this->assertDatabaseMissing('contest_phase_verifications', [
             'contest_id' => $targetContest->id,
             'phase' => 1,
         ]);
+    }
+
+    public function test_confirmed_group_results_can_be_printed_only_by_authorized_roles(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        Role::findOrCreate('registrar', 'web');
+        $validator = User::factory()->create(['name' => 'Group Validator']);
+        $validator->assignRole('validator');
+        $contest = Contest::factory()
+            ->for(ContestCategory::factory()->create(['type' => 'group']), 'category')
+            ->create([
+                'status' => 'locked',
+                'validator_confirmed_at' => now(),
+                'validator_confirmed_by' => $validator->id,
+            ]);
+        $contestant = Contestant::factory()->for($contest)->create(['full_name' => 'Broadcast Team']);
+        FinalResult::create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'rank_sum' => 3,
+            'final_rank' => 1,
+        ]);
+
+        $this->actingAs($validator)->get(route('validator.results', $contest))
+            ->assertOk()
+            ->assertSee('Group Validator')
+            ->assertSee('Broadcast Team');
+        $this->get(route('validator.phase.results', [$contest, 1]))->assertNotFound();
+
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $this->actingAs($registrar)->get(route('validator.results', $contest))->assertForbidden();
     }
 
     public function test_retracting_phase_validation_requires_reason_and_reopens_only_that_phases_scores(): void
@@ -532,6 +611,8 @@ class RoleAndValidatorDashboardTest extends TestCase
             'contest_id' => $contest->id,
             'phase' => 1,
         ]);
+        $this->get(route('validator.phase.results', [$contest, 1]))->assertNotFound();
+        $this->get(route('validator.phase.results', [$contest, 2]))->assertOk();
         $this->assertDatabaseHas('contest_phase_verifications', [
             'contest_id' => $contest->id,
             'phase' => 2,

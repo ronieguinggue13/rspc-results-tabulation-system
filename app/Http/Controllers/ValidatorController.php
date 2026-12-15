@@ -22,7 +22,7 @@ class ValidatorController extends Controller
     public function index(): View
     {
         $contests = Contest::query()
-            ->with(['category', 'phaseVerifications'])
+            ->with(['category', 'validator', 'phaseVerifications.verifier'])
             ->withCount('contestants')
             ->orderBy('status')
             ->orderBy('category_id')
@@ -288,6 +288,57 @@ class ValidatorController extends Controller
             'contest' => $contest->load('category'),
             'phase' => $phase,
             'previewRows' => $previewRows,
+        ]);
+    }
+
+    public function printPhaseResults(Contest $contest, int $phase): View
+    {
+        abort_unless($contest->category->type === 'individual' && $phase >= 1 && $phase <= 3, 404);
+        abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
+
+        $verification = $contest->phaseVerifications()
+            ->with('verifier')
+            ->where('phase', $phase)
+            ->firstOrFail();
+        $results = $contest->phaseResults()
+            ->where('phase', $phase)
+            ->with(['contestant.phaseCodes' => fn ($query) => $query->where('phase', $phase)])
+            ->orderByRaw('CASE WHEN rank IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('rank')
+            ->orderBy('contestant_id')
+            ->get();
+
+        return view('validator.validated-results', [
+            'contest' => $contest,
+            'phase' => $phase,
+            'results' => $results,
+            'validator' => $verification->verifier,
+            'validatedAt' => $verification->verified_at,
+        ]);
+    }
+
+    public function printFinalResults(Contest $contest): View
+    {
+        abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
+        abort_unless(
+            $contest->validator_confirmed_at && in_array($contest->status, ['locked', 'published'], true),
+            404
+        );
+
+        $contest->load('validator');
+        $results = $contest->finalResults()
+            ->with('contestant.division')
+            ->orderByRaw('CASE WHEN final_rank IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('final_rank')
+            ->orderBy('contestant_id')
+            ->get();
+
+        return view('validator.validated-results', [
+            'contest' => $contest,
+            'phase' => null,
+            'results' => $results,
+            'validator' => $contest->validator,
+            'validatedAt' => $contest->validator_confirmed_at,
         ]);
     }
 
