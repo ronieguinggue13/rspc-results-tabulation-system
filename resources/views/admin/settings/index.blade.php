@@ -139,6 +139,44 @@
                                                     Save
                                                 </button>
                                             </form>
+                                            @if ($user->hasRole('judge'))
+                                                <div class="mt-4 border-t border-gray-200 pt-3 text-left">
+                                                    <h4 class="text-sm font-semibold text-gray-900">Judge event assignments</h4>
+                                                    @if (! $user->judge)
+                                                        <p class="mt-2 text-sm text-amber-800">Save this account to create its judge profile before assigning events.</p>
+                                                    @else
+                                                        @php
+                                                            $assignedEvents = $user->judge->contests->pluck('category.name')->unique()->sort()->values();
+                                                        @endphp
+                                                        <p class="mt-1 text-xs text-gray-600">
+                                                            Assigned in: {{ $assignedEvents->isEmpty() ? 'No events' : $assignedEvents->implode(', ') }}.
+                                                            Some configurations or phases may be unassigned.
+                                                        </p>
+                                                        @if ($events->isEmpty())
+                                                            <p class="mt-2 text-sm text-gray-500">No events with contest configurations are available.</p>
+                                                        @else
+                                                            <form method="POST" action="{{ route('admin.settings.users.events', $user) }}" class="mt-3">
+                                                                @csrf
+                                                                <label class="block text-sm text-gray-700">
+                                                                    Add events
+                                                                    <select name="events[]" multiple size="5" required class="mt-1 block w-full rounded-md border-gray-300 text-sm">
+                                                                        @foreach ($events as $event)
+                                                                            <option value="{{ $event->id }}">{{ $event->name }} · {{ \App\Models\ContestCategory::majorContestGroups()[$event->type] ?? $event->type }}</option>
+                                                                        @endforeach
+                                                                    </select>
+                                                                </label>
+                                                                <p class="mt-1 text-xs text-gray-500">
+                                                                    Adds existing levels, media and phases; validated or locked phases are skipped.
+                                                                    New contests are not automatically assigned by this action. Existing assignments remain.
+                                                                </p>
+                                                                <button type="submit" class="mt-2 rounded-md border border-indigo-700 px-3 py-2 text-sm font-medium text-indigo-700">
+                                                                    Assign events
+                                                                </button>
+                                                            </form>
+                                                        @endif
+                                                    @endif
+                                                </div>
+                                            @endif
                                             @if ($user->id !== auth()->id())
                                                 <form method="POST" action="{{ route('admin.settings.users.destroy', $user) }}"
                                                       class="mt-3 text-left"

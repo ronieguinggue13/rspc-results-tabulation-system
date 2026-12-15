@@ -52,13 +52,18 @@ class EventWideJudgeAssignmentService
 
     public function assignToCategory(ContestCategory $category, array $judgeIds, int $userId, string $ip): array
     {
-        return DB::transaction(function () use ($category, $judgeIds, $userId, $ip): array {
-            $contests = Contest::query()->where('category_id', $category->id)
+        return $this->assignToCategories([$category->id], $judgeIds, $userId, $ip);
+    }
+
+    public function assignToCategories(array $categoryIds, array $judgeIds, int $userId, string $ip): array
+    {
+        return DB::transaction(function () use ($categoryIds, $judgeIds, $userId, $ip): array {
+            $contests = Contest::query()->whereIn('category_id', $categoryIds)
                 ->with('category')->orderBy('id')->lockForUpdate()->get();
 
-            if ($contests->isEmpty()) {
+            if (array_diff($categoryIds, $contests->pluck('category_id')->unique()->all()) !== []) {
                 throw ValidationException::withMessages([
-                    'category' => 'This event has no contest configurations to assign.',
+                    'category' => 'An event has no contest configurations to assign.',
                 ]);
             }
 

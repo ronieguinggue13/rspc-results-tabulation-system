@@ -194,6 +194,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('settings.users.store');
         Route::put('/settings/users/{user}', [AdminSettingController::class, 'updateUser'])
             ->name('settings.users.update');
+        Route::post('/settings/users/{user}/events', [AdminSettingController::class, 'assignJudgeEvents'])
+            ->name('settings.users.events');
         Route::delete('/settings/users/{user}', [AdminSettingController::class, 'destroyUser'])
             ->name('settings.users.destroy');
         Route::post('/contests/{contest}/contestants/{contestant}/penalty', [ContestantPenaltyController::class, 'update'])

@@ -5,11 +5,14 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreUserAccountRequest;
 use App\Http\Requests\UpdatePlacementPointsRequest;
 use App\Models\AuditLog;
+use App\Models\ContestCategory;
 use App\Models\Judge;
 use App\Models\User;
+use App\Services\EventWideJudgeAssignmentService;
 use App\Services\PlacementPointsService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Role;
@@ -24,7 +27,7 @@ class AdminSettingController extends Controller
             ->latest()
             ->paginate(30);
         $users = User::query()
-            ->with('roles')
+            ->with(['roles', 'judge.contests.category'])
             ->orderBy('name')
             ->paginate(20, ['*'], 'users_page');
         $roles = Role::query()->orderBy('name')->get();
@@ -34,7 +37,23 @@ class AdminSettingController extends Controller
             'logs' => $logs,
             'users' => $users,
             'roles' => $roles,
+            'events' => ContestCategory::query()->whereHas('contests')->orderBy('type')->orderBy('name')->get(),
         ]);
+    }
+
+    public function assignJudgeEvents(Request $request, User $user, EventWideJudgeAssignmentService $service): RedirectResponse
+    {
+        if (! $user->hasRole('judge') || ! $user->judge) {
+            return back()->withErrors(['judge' => 'This account does not have an active judge profile.']);
+        }
+
+        $validated = $request->validate([
+            'events' => ['required', 'array', 'min:1'],
+            'events.*' => ['required', 'integer', 'distinct', 'exists:contest_categories,id'],
+        ]);
+        $result = $service->assignToCategories($validated['events'], [$user->judge->id], (int) $request->user()->id, (string) $request->ip());
+
+        return back()->with('status', "Judge event assignments saved: {$result['added']} phase assignment(s) added; {$result['skipped']} validated or locked phase assignment(s) skipped.");
     }
 
     public function updatePlacementPoints(
