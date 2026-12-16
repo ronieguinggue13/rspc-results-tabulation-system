@@ -102,6 +102,7 @@ class JudgeScoreSheetService
                         $previousComponents = $existingComponents->get($key, collect());
                         $submittedComponents = $components[$contestantId][$criterion->id] ?? [];
                         $validPositions = range(1, count($componentLabels));
+                        $requiredPositions = array_diff($validPositions, BroadcastScoreComponents::optionalPositions($contest, $criterion));
 
                         if (array_diff(array_map('strval', array_keys($submittedComponents)), array_map('strval', $validPositions)) !== []) {
                             throw ValidationException::withMessages([
@@ -128,9 +129,11 @@ class JudgeScoreSheetService
                         $filled = array_filter($values, fn ($componentValue): bool => $componentValue !== null);
                         $isLegacy = $score->exists && $previousComponents->isEmpty() && $filled === [];
 
-                        if ($action === 'submit' && ! $isLegacy && count($filled) !== count($validPositions)) {
+                        $missingRequired = array_diff($requiredPositions, array_keys($filled));
+
+                        if ($action === 'submit' && ! $isLegacy && $missingRequired !== []) {
                             throw ValidationException::withMessages([
-                                "components.{$contestantId}.{$criterion->id}" => "Enter every {$criterion->name} score before submitting.",
+                                "components.{$contestantId}.{$criterion->id}" => "Enter all required {$criterion->name} scores before submitting.",
                             ]);
                         }
 
@@ -145,11 +148,11 @@ class JudgeScoreSheetService
                             }
                         }
 
-                        if (count($filled) !== count($validPositions)) {
+                        if ($missingRequired !== []) {
                             continue;
                         }
 
-                        $value = round(array_sum($filled) / count($validPositions), 2);
+                        $value = round(array_sum($filled) / count($filled), 2);
                     }
 
                     if ($value === null || $value === '') {

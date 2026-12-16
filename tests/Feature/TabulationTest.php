@@ -229,6 +229,52 @@ class TabulationTest extends TestCase
         $this->assertDatabaseHas('final_results', ['contest_id' => $contest->id, 'contestant_id' => $first->id, 'final_rank' => 1]);
     }
 
+    public function test_validator_locks_school_paper_contest_with_fractional_scores(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $category = ContestCategory::factory()->create(['name' => 'News', 'type' => 'school_paper']);
+        $contest = Contest::factory()->for($category, 'category')->create(['status' => 'ongoing']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'group_name' => 'General', 'name' => 'Content',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $judges = Judge::factory()->count(2)->create();
+        foreach ($judges as $judge) {
+            $contest->judges()->attach($judge);
+            JudgeScoreSheet::create([
+                'contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'submitted', 'submitted_at' => now(),
+            ]);
+        }
+
+        foreach ([[83.38, 83.40], [66.66, 66.68]] as $index => $scores) {
+            $contestant = Contestant::factory()->for($contest)->create();
+            foreach ($judges as $judgeIndex => $judge) {
+                Score::create([
+                    'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+                    'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'raw_score' => $scores[$judgeIndex],
+                ]);
+            }
+            $contestants[$index] = $contestant;
+        }
+
+        $this->actingAs($validator)->get(route('validator.index'))
+            ->assertOk()->assertSee('Verify Results and Lock')->assertSee(route('validator.confirm', $contest));
+        $this->post(route('validator.confirm', $contest))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Validator confirmed the results and locked the contest.');
+        $this->assertSame('locked', $contest->fresh()->status);
+        $this->assertNotNull($contest->fresh()->validator_confirmed_at);
+        $this->get(route('validator.index'))->assertOk()->assertDontSee('Verify Results and Lock');
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id, 'contestant_id' => $contestants[0]->id, 'rank_sum' => 83.39, 'final_rank' => 1,
+        ]);
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id, 'contestant_id' => $contestants[1]->id, 'rank_sum' => 66.67, 'final_rank' => 2,
+        ]);
+    }
+
     private function createIndividualFixture(): array
     {
         Role::findOrCreate('super_admin', 'web');

@@ -242,13 +242,9 @@ class JudgeScoreSheetTest extends TestCase
             $route = route('judge.score-sheets.update', ['contest' => $contest]);
             $partial = [$contestant->id => [$anchor->id => [1 => 14, 2 => null]]];
 
-            $edit = $this->actingAs($user)->get(route('judge.score-sheets.edit', ['contest' => $contest]))
-                ->assertOk()->assertSee('Anchor 1')->assertSee($presenterName.' 3');
-            if ($presenterName === 'Reporter') {
-                $edit->assertSee('Reporter 4');
-            } else {
-                $edit->assertDontSee('News Presenter 4');
-            }
+            $this->actingAs($user)->get(route('judge.score-sheets.edit', ['contest' => $contest]))
+                ->assertOk()->assertSee('Anchor 1')->assertSee($presenterName.' 3')
+                ->assertSee($presenterName.' 4 (Max 10; optional)');
             $this->post($route, ['action' => 'draft', 'components' => $partial])
                 ->assertSessionHasNoErrors();
             $this->assertDatabaseHas('judge_score_components', [
@@ -264,31 +260,48 @@ class JudgeScoreSheetTest extends TestCase
                 $anchor->id => [1 => 14, 2 => 12],
                 $presenter->id => [1 => 9, 2 => 8, 3 => 7],
             ]];
-            if ($presenterName === 'Reporter') {
-                $this->post($route, ['action' => 'submit', 'components' => $full])
-                    ->assertSessionHasErrors("components.{$contestant->id}.{$presenter->id}");
-                $full[$contestant->id][$presenter->id][4] = 4;
-            }
+            $missingRequired = $full;
+            $missingRequired[$contestant->id][$presenter->id][2] = null;
+            $missingRequired[$contestant->id][$presenter->id][4] = 4;
+            $this->post($route, ['action' => 'submit', 'components' => $missingRequired])
+                ->assertSessionHasErrors("components.{$contestant->id}.{$presenter->id}");
             $tooHigh = $full;
             $tooHigh[$contestant->id][$presenter->id][2] = 11;
             $this->post($route, ['action' => 'submit', 'components' => $tooHigh])
                 ->assertSessionHasErrors("components.{$contestant->id}.{$presenter->id}.2");
+            $tooHigh[$contestant->id][$presenter->id][2] = 8;
+            $tooHigh[$contestant->id][$presenter->id][4] = 11;
+            $this->post($route, ['action' => 'submit', 'components' => $tooHigh])
+                ->assertSessionHasErrors("components.{$contestant->id}.{$presenter->id}.4");
             $this->post($route, ['action' => 'submit', 'components' => $full, 'scores' => [
                 $contestant->id => [$anchor->id => 0, $presenter->id => 0],
             ]])->assertSessionHasNoErrors();
             $this->assertDatabaseHas('scores', ['contestant_id' => $contestant->id, 'criterion_id' => $anchor->id, 'raw_score' => 13]);
-            $presenterAverage = $presenterName === 'Reporter' ? 7 : 8;
+            $presenterAverage = 8;
             $this->assertDatabaseHas('scores', ['contestant_id' => $contestant->id, 'criterion_id' => $presenter->id, 'raw_score' => $presenterAverage]);
 
             $full[$contestant->id][$anchor->id][2] = 10;
+            $full[$contestant->id][$presenter->id][4] = 0;
             $this->actingAs($admin)->post(route('admin.scores.update', $contest), [
                 'judge_id' => $judge->id, 'action' => 'submit', 'components' => $full,
             ])->assertSessionHasNoErrors();
             $this->assertDatabaseHas('scores', ['contestant_id' => $contestant->id, 'criterion_id' => $anchor->id, 'raw_score' => 12]);
+            $this->assertDatabaseHas('scores', ['contestant_id' => $contestant->id, 'criterion_id' => $presenter->id, 'raw_score' => 6]);
+            $this->assertDatabaseHas('judge_score_components', [
+                'contestant_id' => $contestant->id, 'criterion_id' => $presenter->id, 'position' => 4, 'raw_score' => 0,
+            ]);
             $this->get(route('admin.scores.edit', ['contest' => $contest, 'judge_id' => $judge->id]))
                 ->assertOk()->assertSee('Admin Encoder')->assertSee('Judge Encoder')->assertSee('value="10.00"', false);
             $this->get(route('admin.tabulation.show', $contest))
-                ->assertOk()->assertSee(number_format(12 + $presenterAverage, 2))->assertSee('Judge Encoder, Admin Encoder');
+                ->assertOk()->assertSee('18.00')->assertSee('Judge Encoder, Admin Encoder');
+            $full[$contestant->id][$presenter->id][4] = null;
+            $this->post(route('admin.scores.update', $contest), [
+                'judge_id' => $judge->id, 'action' => 'submit', 'components' => $full,
+            ])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('scores', ['contestant_id' => $contestant->id, 'criterion_id' => $presenter->id, 'raw_score' => 8]);
+            $this->assertDatabaseHas('judge_score_components', [
+                'contestant_id' => $contestant->id, 'criterion_id' => $presenter->id, 'position' => 4, 'raw_score' => null,
+            ]);
             $full[$contestant->id][$anchor->id][2] = null;
             $this->post(route('admin.scores.update', $contest), [
                 'judge_id' => $judge->id, 'action' => 'draft', 'components' => $full,
@@ -329,7 +342,7 @@ class JudgeScoreSheetTest extends TestCase
         $this->assertDatabaseCount('judge_score_components', 0);
     }
 
-    public function test_existing_tv_reporter_scores_are_preserved_until_reporter_four_is_submitted(): void
+    public function test_existing_tv_reporter_scores_can_be_resubmitted_without_reporter_four(): void
     {
         Role::findOrCreate('super_admin', 'web');
         $admin = User::factory()->create();
@@ -359,10 +372,10 @@ class JudgeScoreSheetTest extends TestCase
         $components = [$contestant->id => [$criterion->id => [1 => 9, 2 => 8, 3 => 7]]];
 
         $this->actingAs($admin)->get(route('admin.scores.edit', ['contest' => $contest, 'judge_id' => $judge->id]))
-            ->assertOk()->assertSee('Reporter 4')->assertSee('Last saved combined score: 8.00');
+            ->assertOk()->assertSee('Reporter 4 (Max 10; optional)')->assertDontSee('Last saved combined score: 8.00');
         $this->post(route('admin.scores.update', $contest), [
             'judge_id' => $judge->id, 'action' => 'submit', 'components' => $components,
-        ])->assertSessionHasErrors("components.{$contestant->id}.{$criterion->id}");
+        ])->assertSessionHasNoErrors();
         $this->assertSame('submitted', $sheet->fresh()->status);
         $this->assertDatabaseHas('scores', ['contestant_id' => $contestant->id, 'criterion_id' => $criterion->id, 'raw_score' => 8]);
 

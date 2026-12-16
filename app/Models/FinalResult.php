@@ -26,6 +26,7 @@ class FinalResult extends Model
         return [
             'is_disqualified' => 'boolean',
             'needs_committee_decision' => 'boolean',
+            'rank_sum' => 'float',
         ];
     }
 

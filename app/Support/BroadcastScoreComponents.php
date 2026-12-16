@@ -18,7 +18,7 @@ class BroadcastScoreComponents
         }
 
         if ($category === 'Radio Script Writing & Broadcasting' && strcasecmp($name, 'News Presenter') === 0) {
-            return ['News Presenter 1', 'News Presenter 2', 'News Presenter 3'];
+            return ['News Presenter 1', 'News Presenter 2', 'News Presenter 3', 'News Presenter 4'];
         }
 
         if ($category === 'TV Script Writing & Broadcasting' && strcasecmp($name, 'Reporter') === 0) {
@@ -26,5 +26,12 @@ class BroadcastScoreComponents
         }
 
         return [];
+    }
+
+    public static function optionalPositions(Contest $contest, Criterion $criterion): array
+    {
+        $labels = self::labels($contest, $criterion);
+
+        return in_array($labels[3] ?? null, ['News Presenter 4', 'Reporter 4'], true) ? [4] : [];
     }
 }

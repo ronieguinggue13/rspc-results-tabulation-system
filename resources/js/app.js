@@ -69,10 +69,11 @@ document.querySelectorAll('[data-contestant-row]').forEach((row) => {
         groups.forEach((group) => {
             const components = [...group.querySelectorAll('[data-score-component]')];
             const filled = components.filter((input) => input.value.trim() !== '' && Number.isFinite(Number(input.value)));
+            const required = components.filter((input) => !input.hasAttribute('data-optional-component'));
             let average = null;
-            if (filled.length === components.length) {
+            if (required.every((input) => filled.includes(input))) {
                 const cents = filled.reduce((sum, input) => sum + Math.round(Number(input.value) * 100), 0);
-                average = Math.round(cents / components.length) / 100;
+                average = Math.round(cents / filled.length) / 100;
             } else if (filled.length === 0 && group.hasAttribute('data-legacy-score')) {
                 average = Number(group.dataset.legacyScore);
             } else {

@@ -144,7 +144,7 @@
                                         <button type="submit"
                                                 onclick="return confirm('Confirm these results, compute standings, and lock the contest?')"
                                                 class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">
-                                            Confirm & Lock
+                                            {{ $contest->category->type === 'school_paper' ? 'Verify Results and Lock' : 'Confirm & Lock' }}
                                         </button>
                                     </form>
                                 @else

@@ -202,7 +202,7 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
                 'contest_id' => $contest->id, 'group_name' => 'Delivery', 'name' => $criterionName,
                 'weight_percent' => 10, 'max_points' => 10, 'sort' => 1,
             ]);
-            $positions = $criterionName === 'Reporter' ? [1, 2, 3, 4] : [1, 2, 3];
+            $positions = [1, 2, 3, 4];
             foreach ($positions as $position) {
                 TeamMember::create([
                     'contestant_id' => $team->id,
@@ -225,9 +225,7 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
             }
             $firstScores = [1 => 8, 2 => 6, 3 => 7];
             $secondScores = [1 => 4, 2 => 10, 3 => 6];
-            if ($criterionName === 'Reporter') {
-                $firstScores[4] = 10;
-            }
+            $firstScores[4] = 10;
             foreach ($firstScores as $position => $score) {
                 JudgeScoreComponent::create([
                     'judge_score_sheet_id' => $sheets[0]->id, 'contestant_id' => $team->id,
@@ -244,27 +242,23 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
                     'criterion_id' => $criterion->id, 'position' => $position, 'raw_score' => $score,
                 ]);
             }
-            if ($criterionName === 'Reporter') {
-                $response = $this->get(route('dashboards.broadcast-special-awards'))->assertOk();
-                $configuration = collect($response->viewData('contestAwards'))->firstWhere('contest.id', $contest->id);
-                $entries = collect($configuration['awards'])->firstWhere('title', $awardName)['entries'];
-                $this->assertCount(3, $entries);
-                $this->assertNotContains($categoryName.' Member 4', array_column($entries, 'name'));
+            $response = $this->get(route('dashboards.broadcast-special-awards'))->assertOk();
+            $configuration = collect($response->viewData('contestAwards'))->firstWhere('contest.id', $contest->id);
+            $entries = collect($configuration['awards'])->firstWhere('title', $awardName)['entries'];
+            $this->assertCount(3, $entries);
+            $this->assertNotContains($categoryName.' Member 4', array_column($entries, 'name'));
 
-                JudgeScoreComponent::create([
-                    'judge_score_sheet_id' => $sheets[1]->id, 'contestant_id' => $team->id,
-                    'criterion_id' => $criterion->id, 'position' => 4, 'raw_score' => 8,
-                ]);
-            }
+            JudgeScoreComponent::create([
+                'judge_score_sheet_id' => $sheets[1]->id, 'contestant_id' => $team->id,
+                'criterion_id' => $criterion->id, 'position' => 4, 'raw_score' => 8,
+            ]);
             $response = $this->get(route('dashboards.broadcast-special-awards'))->assertOk();
             $configuration = collect($response->viewData('contestAwards'))->firstWhere('contest.id', $contest->id);
             $entries = collect($configuration['awards'])->firstWhere('title', $awardName)['entries'];
             $this->assertCount(count($positions), $entries);
-            if ($criterionName === 'Reporter') {
-                $this->assertSame($categoryName.' Member 4', $entries[0]['name']);
-                $this->assertSame(9.0, $entries[0]['metric_value']);
-            }
-            $offset = $criterionName === 'Reporter' ? 1 : 0;
+            $this->assertSame($categoryName.' Member 4', $entries[0]['name']);
+            $this->assertSame(9.0, $entries[0]['metric_value']);
+            $offset = 1;
             $this->assertSame($categoryName.' Member 2', $entries[$offset]['name']);
             $this->assertSame(8.0, $entries[$offset]['metric_value']);
             $this->assertSame(6.5, $entries[$offset + 1]['metric_value']);
