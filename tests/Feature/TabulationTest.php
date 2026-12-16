@@ -163,6 +163,72 @@ class TabulationTest extends TestCase
         ]);
     }
 
+    public function test_validator_sees_which_group_score_sheet_or_team_is_missing(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $category = ContestCategory::factory()->create([
+            'name' => 'Radio Broadcasting',
+            'type' => 'group',
+        ]);
+        $contest = Contest::factory()->for($category, 'category')->create([
+            'level' => 'Secondary',
+            'language' => 'English',
+            'status' => 'ongoing',
+        ]);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id,
+            'group_name' => 'General',
+            'name' => 'Content',
+            'weight_percent' => 100,
+            'max_points' => 100,
+            'sort' => 1,
+        ]);
+        $first = Contestant::factory()->for($contest)->create(['pen_name' => 'TEAM-001']);
+        $second = Contestant::factory()->for($contest)->create(['pen_name' => 'TEAM-002']);
+        $judge = Judge::factory()->create(['name' => 'Judge One']);
+        $contest->judges()->attach($judge);
+        $url = route('validator.confirm', $contest);
+        $missingSheet = 'Judge Judge One has not submitted a score sheet for Radio Broadcasting (Secondary / English).';
+
+        $this->actingAs($validator)->post($url)->assertSessionHasErrors(['scores' => $missingSheet]);
+        $sheet = JudgeScoreSheet::create([
+            'contest_id' => $contest->id,
+            'judge_id' => $judge->id,
+            'phase' => null,
+            'status' => 'draft',
+        ]);
+        $this->post($url)->assertSessionHasErrors(['scores' => $missingSheet]);
+
+        $sheet->update(['status' => 'submitted', 'submitted_at' => now()]);
+        Score::create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $first->id,
+            'judge_id' => $judge->id,
+            'phase' => null,
+            'criterion_id' => $criterion->id,
+            'raw_score' => 90,
+        ]);
+        $this->post($url)->assertSessionHasErrors([
+            'scores' => "Judge Judge One's submitted score sheet for Radio Broadcasting (Secondary / English) is missing team TEAM-002. Ask an administrator to complete and resubmit the sheet.",
+        ]);
+        $this->assertDatabaseCount('final_results', 0);
+        $this->assertSame('ongoing', $contest->fresh()->status);
+
+        Score::create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $second->id,
+            'judge_id' => $judge->id,
+            'phase' => null,
+            'criterion_id' => $criterion->id,
+            'raw_score' => 80,
+        ]);
+        $this->post($url)->assertSessionHasNoErrors();
+        $this->assertSame('locked', $contest->fresh()->status);
+        $this->assertDatabaseHas('final_results', ['contest_id' => $contest->id, 'contestant_id' => $first->id, 'final_rank' => 1]);
+    }
+
     private function createIndividualFixture(): array
     {
         Role::findOrCreate('super_admin', 'web');

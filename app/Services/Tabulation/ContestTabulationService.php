@@ -243,16 +243,16 @@ class ContestTabulationService
         array $zeroedCriteriaByContestant
     ): void {
         $judgeRankings = [];
-        $judgeIdAssignments = $contest->judges()->whereNull('contest_judge.phase')->pluck('judges.id')->all();
+        $judges = $contest->judges()->whereNull('contest_judge.phase')->get();
 
-        if ($judgeIdAssignments === []) {
+        if ($judges->isEmpty()) {
             throw ValidationException::withMessages([
                 'judges' => 'Assign at least one judge before recomputing.',
             ]);
         }
 
-        foreach ($judgeIdAssignments as $judgeId) {
-            $judgeScores = $this->submittedJudgeScoresForJudge($contest, null, $judgeId, $contestantIds);
+        foreach ($judges as $judge) {
+            $judgeScores = $this->submittedJudgeScoresForJudge($contest, null, $judge->id, $contestantIds);
             $judgeTotals = [];
 
             foreach ($contestantIds as $contestantId) {
@@ -263,8 +263,20 @@ class ContestTabulationService
                 $criterionScores = $judgeScores[(string) $contestantId] ?? null;
 
                 if ($criterionScores === null) {
+                    $sheetStatus = JudgeScoreSheet::query()
+                        ->where('contest_id', $contest->id)
+                        ->where('judge_id', $judge->id)
+                        ->where('phase_key', 0)
+                        ->value('status');
+                    $contestLabel = $contest->category->name.' ('.$contest->level.' / '.$contest->language.')';
+                    $message = $sheetStatus !== 'submitted'
+                        ? "Judge {$judge->name} has not submitted a score sheet for {$contestLabel}."
+                        : "Judge {$judge->name}'s submitted score sheet for {$contestLabel} is missing team "
+                            .$contest->contestants()->findOrFail($contestantId)->pen_name
+                            .'. Ask an administrator to complete and resubmit the sheet.';
+
                     throw ValidationException::withMessages([
-                        'scores' => 'Every judge must submit every team score before recomputing.',
+                        'scores' => $message,
                     ]);
                 }
 
@@ -281,10 +293,10 @@ class ContestTabulationService
 
             foreach ($judgeTotals as $contestantId => $total) {
                 if ($previousScore === null || $total !== $previousScore) {
-                    $rank = count($judgeRankings[$judgeId] ?? []) + 1;
+                    $rank = count($judgeRankings[$judge->id] ?? []) + 1;
                 }
 
-                $judgeRankings[$judgeId][$contestantId] = $rank;
+                $judgeRankings[$judge->id][$contestantId] = $rank;
                 $previousScore = $total;
             }
         }
