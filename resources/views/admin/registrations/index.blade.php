@@ -173,6 +173,16 @@
                 </div>
 
                 <div class="border-b border-gray-200 px-6 py-4">
+                    <h3 class="text-lg font-semibold text-gray-900">Print school-paper registration lists</h3>
+                    <p class="mt-1 text-sm text-gray-600">Print all school-paper contest registration lists. Registrars can print their assigned contests.</p>
+                    <a href="{{ route('admin.registrations.print-batch', ['contest_type' => 'school_paper', 'phase' => 1]) }}"
+                       target="_blank"
+                       class="mt-4 inline-block rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
+                        Print all school-paper registration lists
+                    </a>
+                </div>
+
+                <div class="border-b border-gray-200 px-6 py-4">
                     <h3 class="text-lg font-semibold text-gray-900">Select a contest</h3>
                     <form method="GET" action="{{ route('admin.registrations.index') }}" class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
                         <div class="flex-1">

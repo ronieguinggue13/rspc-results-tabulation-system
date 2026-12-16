@@ -1348,6 +1348,51 @@ class ContestantRegistrationTest extends TestCase
         $this->assertDatabaseHas('print_logs', ['contest_id' => $individual->id]);
     }
 
+    public function test_school_paper_print_all_links_print_only_accessible_school_paper_contests(): void
+    {
+        $assigned = $this->createContest('school_paper', 'News Paper');
+        $unassigned = $this->createContest('school_paper', 'Sports Paper');
+        $individual = $this->createContest('individual', 'Individual Event');
+        $registrar = User::factory()->create();
+        $registrar->assignRole(Role::findOrCreate('registrar', 'web'));
+        $assigned->registrars()->attach($registrar);
+        $assignedEntry = Contestant::factory()->for($assigned)->create(['full_name' => 'Assigned Paper']);
+        Contestant::factory()->for($unassigned)->create(['full_name' => 'Other Paper']);
+        Contestant::factory()->for($individual)->create(['full_name' => 'Individual Entry']);
+        PhaseCode::factory()->create([
+            'contest_id' => $assigned->id,
+            'contestant_id' => $assignedEntry->id,
+            'phase' => 1,
+            'code' => 'ASSIGNED-PAPER-CODE',
+        ]);
+        $url = route('admin.registrations.print-batch', ['contest_type' => 'school_paper', 'phase' => 1]);
+
+        $this->actingAs($registrar);
+        foreach ([route('admin.registrations.index'), route('admin.registrations.show', $assigned)] as $page) {
+            $this->get($page)
+                ->assertOk()
+                ->assertSee('Print all school-paper registration lists')
+                ->assertSee('href="'.e($url).'"', false);
+        }
+
+        $this->get($url)
+            ->assertOk()
+            ->assertSee('Assigned Paper')
+            ->assertSee('ASSIGNED-PAPER-CODE')
+            ->assertDontSee('Other Paper')
+            ->assertDontSee('Individual Entry')
+            ->assertViewHas('sheets', fn (array $sheets): bool => count($sheets) === 1);
+        $this->assertDatabaseHas('print_logs', ['contest_id' => $assigned->id, 'user_id' => $registrar->id]);
+        $this->assertDatabaseMissing('print_logs', ['contest_id' => $unassigned->id, 'user_id' => $registrar->id]);
+
+        $this->actingAs($this->admin())->get($url)
+            ->assertOk()
+            ->assertSee('Assigned Paper')
+            ->assertSee('Other Paper')
+            ->assertDontSee('Individual Entry')
+            ->assertViewHas('sheets', fn (array $sheets): bool => count($sheets) === 2);
+    }
+
     private function createContest(string $type, string $name = 'Test Contest'): Contest
     {
         $category = ContestCategory::factory()->create([

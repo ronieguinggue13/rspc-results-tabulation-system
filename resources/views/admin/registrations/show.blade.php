@@ -20,6 +20,13 @@
                    class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
                     Printable list
                 </a>
+                @if ($contest->category->type === 'school_paper')
+                    <a href="{{ route('admin.registrations.print-batch', ['contest_type' => 'school_paper', 'phase' => 1]) }}"
+                       target="_blank"
+                       class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
+                        Print all school-paper registration lists
+                    </a>
+                @endif
                 <form method="GET"
                       action="{{ route('admin.registrations.print-phase-codes', $contest) }}"
                       target="_blank"
