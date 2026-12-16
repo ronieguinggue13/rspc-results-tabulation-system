@@ -280,30 +280,24 @@ class ContestantRegistrationTest extends TestCase
         }
     }
 
-    public function test_school_paper_registration_allows_five_entries_per_division_and_rejects_a_sixth(): void
+    public function test_school_paper_registration_allows_more_than_five_entries_per_division(): void
     {
         $contest = $this->createContest('school_paper');
         $division = Division::factory()->create();
         $admin = $this->admin();
 
-        for ($entryNumber = 1; $entryNumber <= 5; $entryNumber++) {
+        for ($entryNumber = 1; $entryNumber <= 6; $entryNumber++) {
             $this->actingAs($admin)
                 ->post(
                     route('admin.registrations.store', $contest),
                     $this->validEntry($division, 'Paper Entry '.$entryNumber, 'School Paper '.$entryNumber)
                 )
-                ->assertRedirect(route('admin.registrations.show', $contest));
+                ->assertRedirect(route('admin.registrations.show', $contest))
+                ->assertSessionHasNoErrors();
         }
 
-        $this->from(route('admin.registrations.create', $contest))
-            ->post(
-                route('admin.registrations.store', $contest),
-                $this->validEntry($division, 'Paper Entry 6', 'School Paper 6')
-            )
-            ->assertSessionHasErrors('contest');
-
-        $this->assertDatabaseCount('contestants', 5);
-        $this->assertDatabaseCount('phase_codes', 5);
+        $this->assertDatabaseCount('contestants', 6);
+        $this->assertDatabaseCount('phase_codes', 6);
     }
 
     public function test_school_paper_registers_across_eligible_events_with_one_blind_code(): void
@@ -315,7 +309,7 @@ class ContestantRegistrationTest extends TestCase
         $closed->update(['status' => 'locked']);
         $full = $this->createContest('school_paper', 'Sports');
         $division = Division::factory()->create();
-        Contestant::factory()->count(5)->for($full)->for($division)->create();
+        Contestant::factory()->count(60)->for($full)->for($division)->create();
         $entry = $this->validEntry($division, 'Unused', 'The Beacon');
         unset($entry['full_name']);
 
@@ -325,7 +319,7 @@ class ContestantRegistrationTest extends TestCase
             ->assertSessionHas('status', fn (string $status): bool => str_contains($status, '2 school-paper event(s) registered.'))
             ->assertSessionHas('school_paper_skipped', fn (array $skipped): bool => count($skipped) === 2
                 && str_contains(implode(' ', $skipped), 'registration closed')
-                && str_contains(implode(' ', $skipped), 'entry limit reached'));
+                && str_contains(implode(' ', $skipped), '60-entry blind-code limit reached'));
 
         $entries = Contestant::query()->where('school_paper_name', 'The Beacon')->with('phaseCodes')->get();
         $this->assertCount(2, $entries);
@@ -338,6 +332,28 @@ class ContestantRegistrationTest extends TestCase
         $this->post(route('admin.registrations.store', $origin), $entry)
             ->assertSessionHasNoErrors();
         $this->assertSame(2, Contestant::query()->whereNotNull('school_paper_id')->count());
+    }
+
+    public function test_retry_registers_an_existing_school_paper_in_an_event_with_five_division_entries(): void
+    {
+        $origin = $this->createContest('school_paper', 'News');
+        $division = Division::factory()->create();
+        $entry = $this->validEntry($division, 'Unused', 'The Beacon');
+        $this->actingAs($this->admin())->post(route('admin.registrations.store', $origin), $entry)
+            ->assertSessionHasNoErrors();
+        $existing = $origin->contestants()->sole();
+
+        $other = $this->createContest('school_paper', 'Features');
+        Contestant::factory()->count(5)->for($other)->for($division)->create();
+
+        $this->post(route('admin.registrations.store', $origin), $entry)
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', '1 school-paper event(s) registered. Blind code: '.$existing->pen_name);
+
+        $new = $other->contestants()->where('school_paper_id', $existing->school_paper_id)->sole();
+        $this->assertSame($existing->pen_name, $new->pen_name);
+        $this->assertSame($existing->pen_name, $new->phaseCodes()->sole()->code);
+        $this->assertSame(6, $other->contestants()->where('division_id', $division->id)->count());
     }
 
     public function test_editing_school_paper_updates_all_linked_events_without_changing_codes(): void
@@ -368,6 +384,48 @@ class ContestantRegistrationTest extends TestCase
             && $item->school_head === 'Updated Head'
             && $item->pen_name === $originalCode
             && $item->phaseCodes->sole()->code === $originalCode));
+    }
+
+    public function test_school_paper_can_move_to_a_division_with_five_entries(): void
+    {
+        $origin = $this->createContest('school_paper', 'News');
+        $other = $this->createContest('school_paper', 'Features');
+        $division = Division::factory()->create();
+        $otherDivision = Division::factory()->create();
+        $admin = $this->admin();
+
+        foreach ([$origin, $other] as $contest) {
+            Contestant::factory()->count(5)->for($contest)->for($division)->create();
+        }
+
+        $entry = $this->validEntry($otherDivision, 'Unused', 'The Beacon');
+        $this->actingAs($admin)->post(route('admin.registrations.store', $origin), $entry)
+            ->assertSessionHasNoErrors();
+        $contestant = $origin->contestants()->where('school_paper_name', 'The Beacon')->sole();
+        $entry['division_id'] = $division->id;
+
+        $this->put(route('admin.registrations.update', [$origin, $contestant]), $entry)
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(2, Contestant::query()
+            ->where('school_paper_id', $contestant->school_paper_id)
+            ->where('division_id', $division->id)
+            ->count());
+    }
+
+    public function test_legacy_school_paper_entry_can_move_to_a_division_with_five_entries(): void
+    {
+        $contest = $this->createContest('school_paper');
+        $division = Division::factory()->create();
+        Contestant::factory()->count(5)->for($contest)->for($division)->create();
+        $legacy = Contestant::factory()->for($contest)->create(['school_paper_name' => 'The Beacon']);
+        $entry = $this->validEntry($division, 'Unused', 'The Beacon');
+
+        $this->actingAs($this->admin())
+            ->put(route('admin.registrations.update', [$contest, $legacy]), $entry)
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame($division->id, $legacy->fresh()->division_id);
     }
 
     public function test_assigned_registrar_can_register_school_paper_in_unassigned_events(): void

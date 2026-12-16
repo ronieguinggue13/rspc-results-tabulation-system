@@ -75,9 +75,8 @@ class ContestantRegistrationService
 
                     continue;
                 }
-                if ($target->contestants()->count() >= 60
-                    || $target->contestants()->where('division_id', $data['division_id'])->count() >= 5) {
-                    $skipped[] = $label.': entry limit reached';
+                if ($target->contestants()->count() >= 60) {
+                    $skipped[] = $label.': 60-entry blind-code limit reached';
 
                     continue;
                 }
@@ -128,13 +127,7 @@ class ContestantRegistrationService
             $divisionEntries = $lockedContest->contestants()
                 ->where('division_id', $data['division_id']);
 
-            if ($lockedContest->category->type === 'school_paper') {
-                if ($divisionEntries->count() >= 5) {
-                    throw ValidationException::withMessages([
-                        'division_id' => 'A division may submit up to five entries in this school-paper section.',
-                    ]);
-                }
-            } elseif ($divisionEntries->exists()) {
+            if ($lockedContest->category->type !== 'school_paper' && $divisionEntries->exists()) {
                 throw ValidationException::withMessages([
                     'division_id' => 'This division already has an entry in this contest.',
                 ]);
@@ -347,13 +340,7 @@ class ContestantRegistrationService
                 ->where('division_id', $data['division_id'])
                 ->where('id', '!=', $lockedContestant->id);
 
-            if ($lockedContest->category->type === 'school_paper') {
-                if ($divisionEntries->count() >= 5) {
-                    throw ValidationException::withMessages([
-                        'division_id' => 'A division may submit up to five entries in this school-paper section.',
-                    ]);
-                }
-            } elseif ($divisionEntries->exists()) {
+            if ($lockedContest->category->type !== 'school_paper' && $divisionEntries->exists()) {
                 throw ValidationException::withMessages([
                     'division_id' => 'This division already has an entry in this contest.',
                 ]);
@@ -450,19 +437,6 @@ class ContestantRegistrationService
             throw ValidationException::withMessages([
                 'school_paper_name' => 'Another school paper already uses this name.',
             ]);
-        }
-
-        foreach ($entries as $entry) {
-            $divisionCount = Contestant::query()
-                ->where('contest_id', $entry->contest_id)
-                ->where('division_id', $data['division_id'])
-                ->whereKeyNot($entry->id)
-                ->count();
-            if ($divisionCount >= 5) {
-                throw ValidationException::withMessages([
-                    'division_id' => 'This division has reached the five-entry limit in a linked school-paper event.',
-                ]);
-            }
         }
 
         $paper->update(['name' => $name, 'name_key' => $nameKey]);
