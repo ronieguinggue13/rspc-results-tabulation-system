@@ -471,6 +471,14 @@ class ContestantRegistrationController extends Controller
         Contest $contest,
         ContestantRegistrationService $registrationService
     ): RedirectResponse {
+        if ($contest->category->type === 'school_paper') {
+            $result = $registrationService->registerSchoolPaper($contest, $request->validated());
+
+            return to_route('admin.registrations.show', $contest)
+                ->with('status', count($result['created']).' school-paper event(s) registered. Blind code: '.$result['entry']->pen_name)
+                ->with('school_paper_skipped', $result['skipped']);
+        }
+
         $contestant = $registrationService->register($contest, $request->validated());
 
         return to_route('admin.registrations.show', $contest)

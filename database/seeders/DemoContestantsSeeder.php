@@ -6,6 +6,7 @@ use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\Division;
 use App\Models\Judge;
+use App\Models\SchoolPaper;
 use App\Services\Tabulation\PhaseCodeGenerator;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -55,9 +56,18 @@ class DemoContestantsSeeder extends Seeder
                     $isSchoolPaper = $contest->category->type === 'school_paper';
                     $isGroup = $contest->category->type === 'group';
                     $entryCode = sprintf('P%04d-%s', $contest->id, $division->code);
+                    $paperName = $isSchoolPaper ? 'Demo School Paper '.$division->code : null;
+                    $paper = $isSchoolPaper
+                        ? SchoolPaper::query()->firstOrCreate(
+                            ['name_key' => SchoolPaper::nameKey($paperName)],
+                            ['name' => $paperName, 'blind_code' => 'P1-SP-DEMO-'.$division->code]
+                        )
+                        : null;
 
                     Contestant::firstOrCreate(
-                        ['pen_name' => $entryCode],
+                        $isSchoolPaper
+                            ? ['contest_id' => $contest->id, 'school_paper_id' => $paper->id]
+                            : ['pen_name' => $entryCode],
                         [
                             'division_id' => $division->id,
                             'contest_id' => $contest->id,
@@ -68,9 +78,8 @@ class DemoContestantsSeeder extends Seeder
                             ),
                             'school' => 'Demo School '.$division->code,
                             'coach' => 'Demo Coach '.$division->code,
-                            'school_paper_name' => $isSchoolPaper
-                                ? 'Demo School Paper '.$division->code
-                                : null,
+                            'school_paper_name' => $paperName,
+                            'pen_name' => $paper?->blind_code ?? $entryCode,
                         ]
                     );
                 }

@@ -274,8 +274,14 @@ class ContestAssignmentAndUserManagementTest extends TestCase
         $judgeUser->assignRole('judge');
         $judge = Judge::create(['user_id' => $judgeUser->id, 'name' => 'Judge One']);
         $contest->judges()->attach($judge->id, ['phase' => 1]);
+        $contest->judges()->attach($judge->id, ['phase' => 2]);
         $admin = User::factory()->create();
         $admin->assignRole('super_admin');
+
+        $selectorResponse = $this->actingAs($admin)
+            ->get(route('admin.scores.edit', ['contest' => $contest]));
+        $selectorResponse->assertOk();
+        $this->assertSame(1, substr_count($selectorResponse->getContent(), 'Judge One'));
 
         $this->actingAs($admin)
             ->get(route('admin.scores.edit', [

@@ -9,6 +9,7 @@ use App\Models\Division;
 use App\Models\LearnerContestant;
 use App\Models\LearnerEventHistory;
 use App\Models\PhaseCode;
+use App\Models\SchoolPaper;
 use App\Models\TeamMember;
 use App\Services\Tabulation\PhaseCodeGenerator;
 use App\Support\CoachList;
@@ -24,13 +25,93 @@ class ContestantRegistrationService
 
     public function register(Contest $contest, array $data): Contestant
     {
-        return DB::transaction(function () use ($contest, $data): Contestant {
+        if ($contest->category->type === 'school_paper') {
+            return $this->registerSchoolPaper($contest, $data)['entry'];
+        }
+
+        return $this->registerSingle($contest, $data);
+    }
+
+    public function registerSchoolPaper(Contest $contest, array $data): array
+    {
+        return DB::transaction(function () use ($contest, $data): array {
+            $contests = Contest::query()
+                ->whereHas('category', fn ($query) => $query->where('type', 'school_paper'))
+                ->with('category')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+            $origin = $contests->firstWhere('id', $contest->id);
+            if ($origin === null) {
+                throw ValidationException::withMessages(['contest' => 'The school-paper event is no longer available.']);
+            }
+            $this->ensureRegistrarAssigned($origin);
+
+            $name = trim($data['school_paper_name']);
+            if (Str::upper($name) === 'NO ENTRY') {
+                throw ValidationException::withMessages([
+                    'school_paper_name' => 'NO ENTRY is reserved for empty divisions.',
+                ]);
+            }
+            $paper = SchoolPaper::query()->firstOrCreate(
+                ['name_key' => SchoolPaper::nameKey($name)],
+                ['name' => $name, 'blind_code' => 'P1-SP-'.Str::upper(Str::random(16))]
+            );
+            $created = [];
+            $skipped = [];
+            $entry = null;
+
+            foreach ($contests as $target) {
+                $label = $target->category->name.' ('.$target->level.' / '.$target->language.')';
+                $existing = $target->contestants()->where('school_paper_id', $paper->id)->first();
+                if ($existing !== null) {
+                    $entry ??= $existing;
+                    $skipped[] = $label.': already registered';
+
+                    continue;
+                }
+                if (in_array($target->status, ['locked', 'published'], true)) {
+                    $skipped[] = $label.': registration closed';
+
+                    continue;
+                }
+                if ($target->contestants()->count() >= 60
+                    || $target->contestants()->where('division_id', $data['division_id'])->count() >= 5) {
+                    $skipped[] = $label.': entry limit reached';
+
+                    continue;
+                }
+
+                $targetData = $data;
+                if ($target->id !== $origin->id) {
+                    unset($targetData['registration_id']);
+                }
+                $createdEntry = $this->registerSingle($target, $targetData, $paper);
+                $entry = $target->id === $origin->id ? $createdEntry : ($entry ?? $createdEntry);
+                $created[] = $label;
+            }
+
+            if ($entry === null) {
+                throw ValidationException::withMessages([
+                    'contest' => 'No school-paper events are available. '.implode('; ', $skipped),
+                ]);
+            }
+
+            return ['entry' => $entry, 'created' => $created, 'skipped' => $skipped];
+        });
+    }
+
+    private function registerSingle(Contest $contest, array $data, ?SchoolPaper $paper = null): Contestant
+    {
+        return DB::transaction(function () use ($contest, $data, $paper): Contestant {
             $lockedContest = Contest::query()
                 ->with('category')
                 ->lockForUpdate()
                 ->findOrFail($contest->id);
 
-            $this->ensureRegistrarAssigned($lockedContest);
+            if ($paper === null) {
+                $this->ensureRegistrarAssigned($lockedContest);
+            }
 
             if (in_array($lockedContest->status, ['locked', 'published'], true)) {
                 throw ValidationException::withMessages([
@@ -78,6 +159,7 @@ class ContestantRegistrationService
 
             $contestant = $lockedContest->contestants()->create([
                 'registration_id' => $data['registration_id'] ?? $this->generateRegistrationId($lockedContest),
+                'school_paper_id' => $paper?->id,
                 'learner_contestant_id' => $learner?->id,
                 'conference_name' => $data['conference_name'] ?? null,
                 'division_id' => $data['division_id'],
@@ -257,6 +339,10 @@ class ContestantRegistrationService
                 ->lockForUpdate()
                 ->findOrFail($contestant->id);
 
+            if ($lockedContestant->school_paper_id !== null) {
+                return $this->updateSharedSchoolPaper($lockedContestant, $data);
+            }
+
             $divisionEntries = $lockedContest->contestants()
                 ->where('division_id', $data['division_id'])
                 ->where('id', '!=', $lockedContestant->id);
@@ -346,6 +432,58 @@ class ContestantRegistrationService
 
             return $lockedContestant;
         });
+    }
+
+    private function updateSharedSchoolPaper(Contestant $contestant, array $data): Contestant
+    {
+        $paper = SchoolPaper::query()->lockForUpdate()->findOrFail($contestant->school_paper_id);
+        $entries = $paper->contestants()->orderBy('id')->lockForUpdate()->get();
+        $name = trim($data['school_paper_name']);
+        if (Str::upper($name) === 'NO ENTRY') {
+            throw ValidationException::withMessages([
+                'school_paper_name' => 'NO ENTRY is reserved for empty divisions.',
+            ]);
+        }
+        $nameKey = SchoolPaper::nameKey($name);
+
+        if (SchoolPaper::query()->where('name_key', $nameKey)->whereKeyNot($paper->id)->exists()) {
+            throw ValidationException::withMessages([
+                'school_paper_name' => 'Another school paper already uses this name.',
+            ]);
+        }
+
+        foreach ($entries as $entry) {
+            $divisionCount = Contestant::query()
+                ->where('contest_id', $entry->contest_id)
+                ->where('division_id', $data['division_id'])
+                ->whereKeyNot($entry->id)
+                ->count();
+            if ($divisionCount >= 5) {
+                throw ValidationException::withMessages([
+                    'division_id' => 'This division has reached the five-entry limit in a linked school-paper event.',
+                ]);
+            }
+        }
+
+        $paper->update(['name' => $name, 'name_key' => $nameKey]);
+
+        foreach ($entries as $entry) {
+            $entry->fill([
+                'division_id' => $data['division_id'],
+                'full_name' => Str::upper($name),
+                'gender' => $data['gender'] ?? null,
+                'school' => $data['school'],
+                'coach' => $data['coach'],
+                'school_paper_name' => $name,
+                'school_head' => $data['school_head'] ?? null,
+            ]);
+            if ($entry->id === $contestant->id) {
+                $entry->registration_id = $data['registration_id'] ?? $entry->registration_id;
+            }
+            $entry->saveOrFail();
+        }
+
+        return $contestant->refresh();
     }
 
     public function markNoEntry(Contest $contest, Division $division): Contestant

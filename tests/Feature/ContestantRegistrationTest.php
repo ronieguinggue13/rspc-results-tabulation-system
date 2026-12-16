@@ -155,7 +155,7 @@ class ContestantRegistrationTest extends TestCase
             ->followingRedirects()
             ->post(route('admin.registrations.store', $contest), $entry)
             ->assertOk()
-            ->assertSee('Registration saved. Blind code:')
+            ->assertSee('1 school-paper event(s) registered. Blind code:')
             ->assertSee('The Beacon')
             ->assertSee('School Head');
 
@@ -300,10 +300,102 @@ class ContestantRegistrationTest extends TestCase
                 route('admin.registrations.store', $contest),
                 $this->validEntry($division, 'Paper Entry 6', 'School Paper 6')
             )
-            ->assertSessionHasErrors('division_id');
+            ->assertSessionHasErrors('contest');
 
         $this->assertDatabaseCount('contestants', 5);
         $this->assertDatabaseCount('phase_codes', 5);
+    }
+
+    public function test_school_paper_registers_across_eligible_events_with_one_blind_code(): void
+    {
+        $origin = $this->createContest('school_paper', 'News');
+        $other = $this->createContest('school_paper', 'Features');
+        $other->update(['level' => 'Secondary', 'language' => 'Filipino']);
+        $closed = $this->createContest('school_paper', 'Editorial');
+        $closed->update(['status' => 'locked']);
+        $full = $this->createContest('school_paper', 'Sports');
+        $division = Division::factory()->create();
+        Contestant::factory()->count(5)->for($full)->for($division)->create();
+        $entry = $this->validEntry($division, 'Unused', 'The Beacon');
+        unset($entry['full_name']);
+
+        $this->actingAs($this->admin())
+            ->post(route('admin.registrations.store', $origin), $entry)
+            ->assertRedirect(route('admin.registrations.show', $origin))
+            ->assertSessionHas('status', fn (string $status): bool => str_contains($status, '2 school-paper event(s) registered.'))
+            ->assertSessionHas('school_paper_skipped', fn (array $skipped): bool => count($skipped) === 2
+                && str_contains(implode(' ', $skipped), 'registration closed')
+                && str_contains(implode(' ', $skipped), 'entry limit reached'));
+
+        $entries = Contestant::query()->where('school_paper_name', 'The Beacon')->with('phaseCodes')->get();
+        $this->assertCount(2, $entries);
+        $this->assertSame([$origin->id, $other->id], $entries->pluck('contest_id')->sort()->values()->all());
+        $this->assertCount(1, $entries->pluck('school_paper_id')->unique());
+        $this->assertCount(1, $entries->pluck('pen_name')->unique());
+        $this->assertTrue($entries->every(fn (Contestant $item): bool => $item->phaseCodes->sole()->code === $item->pen_name));
+
+        $entry['school_paper_name'] = '  THE BEACON  ';
+        $this->post(route('admin.registrations.store', $origin), $entry)
+            ->assertSessionHasNoErrors();
+        $this->assertSame(2, Contestant::query()->whereNotNull('school_paper_id')->count());
+    }
+
+    public function test_editing_school_paper_updates_all_linked_events_without_changing_codes(): void
+    {
+        $origin = $this->createContest('school_paper', 'News');
+        $other = $this->createContest('school_paper', 'Features');
+        $division = Division::factory()->create();
+        $entry = $this->validEntry($division, 'Unused', 'The Beacon');
+        unset($entry['full_name']);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->post(route('admin.registrations.store', $origin), $entry)->assertSessionHasNoErrors();
+        $contestant = $origin->contestants()->sole();
+        $originalCode = $contestant->pen_name;
+        $other->update(['status' => 'published']);
+        $entry['school_paper_name'] = 'The New Beacon';
+        $entry['school'] = 'Updated School';
+        $entry['school_head'] = 'Updated Head';
+
+        $this->put(route('admin.registrations.update', [$origin, $contestant]), $entry)
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('admin.registrations.show', $origin));
+
+        $entries = Contestant::query()->where('school_paper_id', $contestant->school_paper_id)->with('phaseCodes')->get();
+        $this->assertCount(2, $entries);
+        $this->assertTrue($entries->every(fn (Contestant $item): bool => $item->school_paper_name === 'The New Beacon'
+            && $item->school === 'Updated School'
+            && $item->school_head === 'Updated Head'
+            && $item->pen_name === $originalCode
+            && $item->phaseCodes->sole()->code === $originalCode));
+    }
+
+    public function test_assigned_registrar_can_register_school_paper_in_unassigned_events(): void
+    {
+        $origin = $this->createContest('school_paper', 'News');
+        $other = $this->createContest('school_paper', 'Features');
+        $registrar = User::factory()->create();
+        $registrar->assignRole(Role::findOrCreate('registrar', 'web'));
+        $origin->registrars()->attach($registrar);
+        $entry = $this->validEntry(Division::factory()->create(), 'Unused', 'The Beacon');
+        unset($entry['full_name']);
+
+        $this->actingAs($registrar)->post(route('admin.registrations.store', $origin), $entry)
+            ->assertSessionHasNoErrors();
+        $this->assertSame(1, $other->contestants()->count());
+    }
+
+    public function test_shared_school_paper_blind_codes_cannot_be_reassigned_for_one_event(): void
+    {
+        $contest = $this->createContest('school_paper');
+        $entry = $this->validEntry(Division::factory()->create(), 'Unused', 'The Beacon');
+        $this->actingAs($this->admin())->post(route('admin.registrations.store', $contest), $entry)
+            ->assertSessionHasNoErrors();
+        $code = $contest->contestants()->sole()->pen_name;
+
+        $this->post(route('admin.registrations.regenerate-phase-codes', $contest), ['phase' => 1])
+            ->assertSessionHasErrors('phase');
+        $this->assertSame($code, $contest->contestants()->sole()->pen_name);
     }
 
     public function test_group_registration_saves_team_members_and_rejects_judges(): void

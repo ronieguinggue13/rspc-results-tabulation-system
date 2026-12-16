@@ -39,7 +39,7 @@
                         Generate printable phase codes
                     </button>
                 </form>
-                @if (! in_array($contest->status, ['locked', 'published'], true))
+                @if ($contest->category->type !== 'school_paper' && ! in_array($contest->status, ['locked', 'published'], true))
                     <details class="relative">
                         <summary class="cursor-pointer rounded-md border border-amber-700 px-4 py-2 text-sm font-medium text-amber-800 hover:bg-amber-50">
                             Reassign blind codes
@@ -97,6 +97,16 @@
             @if (session('status'))
                 <div class="mb-4 rounded-md bg-green-50 p-4 text-sm text-green-800" role="status">
                     {{ session('status') }}
+                </div>
+            @endif
+            @if (session('school_paper_skipped'))
+                <div class="mb-4 rounded-md bg-amber-50 p-4 text-sm text-amber-800" role="status">
+                    <p>Events not newly registered:</p>
+                    <ul class="mt-1 list-inside list-disc">
+                        @foreach (session('school_paper_skipped') as $skipped)
+                            <li>{{ $skipped }}</li>
+                        @endforeach
+                    </ul>
                 </div>
             @endif
             @if (session('error'))

@@ -14,6 +14,7 @@ class Contestant extends Model
 
     protected $fillable = [
         'registration_id',
+        'school_paper_id',
         'learner_contestant_id',
         'conference_name',
         'absence_reason',
@@ -46,6 +47,11 @@ class Contestant extends Model
     public function contest(): BelongsTo
     {
         return $this->belongsTo(Contest::class);
+    }
+
+    public function schoolPaper(): BelongsTo
+    {
+        return $this->belongsTo(SchoolPaper::class);
     }
 
     public function learnerContestant(): BelongsTo

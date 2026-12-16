@@ -18,7 +18,7 @@ class AdminScoreEntryController extends Controller
 {
     public function edit(Request $request, Contest $contest, ScoreSheetEncoderService $encoders): View
     {
-        $judges = $contest->judges()->with('user')->orderBy('name')->get();
+        $judges = $contest->judges()->with('user')->orderBy('name')->get()->unique('id')->values();
 
         $phases = $contest->category->type === 'individual'
             ? collect([1, 2, 3])->map(fn (int $phase): array => [

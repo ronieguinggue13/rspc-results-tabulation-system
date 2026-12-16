@@ -92,6 +92,12 @@ class PhaseCodeGenerator
                 ->lockForUpdate()
                 ->findOrFail($contest->getKey());
 
+            if ($contest->category->type === 'school_paper') {
+                throw ValidationException::withMessages([
+                    'phase' => 'School-paper blind codes are shared across events and cannot be reassigned for one event.',
+                ]);
+            }
+
             if (in_array($contest->status, ['locked', 'published'], true)) {
                 throw ValidationException::withMessages([
                     'contest' => 'Blind codes cannot be reassigned after the contest is locked or published.',
@@ -186,6 +192,10 @@ class PhaseCodeGenerator
 
     private function phaseCodeForContestant(Contestant $contestant, int $phase, int $suffix): string
     {
+        if ($contestant->school_paper_id !== null && $phase === 1) {
+            return $contestant->schoolPaper()->firstOrFail()->blind_code;
+        }
+
         $registrationId = (string) $contestant->registration_id;
         $letterCode = str_contains($registrationId, '-')
             ? substr($registrationId, 0, (int) strpos($registrationId, '-'))

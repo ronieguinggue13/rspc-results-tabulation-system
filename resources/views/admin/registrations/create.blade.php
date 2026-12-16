@@ -61,6 +61,10 @@
                     @method('PUT')
                 @endif
 
+                @if ($contest->category->type === 'school_paper' && ! $editing)
+                    <p class="text-sm text-gray-600">This registration applies to all available school-paper events, across levels and languages, using one blind code. Closed or full events will be reported.</p>
+                @endif
+
                 <div>
                     <label for="registration_id" class="block text-sm font-medium text-gray-700">Registration ID</label>
                     <input id="registration_id" name="registration_id"
