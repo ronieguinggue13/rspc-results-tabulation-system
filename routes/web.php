@@ -32,6 +32,10 @@ Route::get('/dashboard/school-papers', SchoolPaperDashboardController::class)
     ->middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|tabulator'])
     ->name('dashboard.school-papers');
 
+Route::get('/dashboard/school-papers/report', [SchoolPaperDashboardController::class, 'report'])
+    ->middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|tabulator'])
+    ->name('dashboard.school-papers.report');
+
 Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|tabulator'])
     ->prefix('dashboards')
     ->name('dashboards.')

@@ -11,4 +11,12 @@ class SchoolPaperDashboardController extends Controller
     {
         return view('dashboard.school-paper', $dashboard->get());
     }
+
+    public function report(SchoolPaperDashboardService $dashboard): View
+    {
+        return view('dashboard.school-paper-report', [
+            ...$dashboard->get(),
+            'generatedAt' => now(),
+        ]);
+    }
 }

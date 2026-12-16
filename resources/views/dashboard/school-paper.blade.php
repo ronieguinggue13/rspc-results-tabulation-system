@@ -5,6 +5,12 @@
 
     <div class="py-8">
         <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-end">
+                <a href="{{ route('dashboard.school-papers.report') }}" target="_blank" rel="noopener"
+                   class="rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">
+                    Print standings report
+                </a>
+            </div>
             <section aria-label="School paper overview"
                      class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 @foreach ([

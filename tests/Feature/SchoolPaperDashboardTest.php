@@ -56,6 +56,7 @@ class SchoolPaperDashboardTest extends TestCase
             ->get(route('dashboard.school-papers'))
             ->assertOk()
             ->assertSee('School Paper Dashboard')
+            ->assertSee(route('dashboard.school-papers.report'))
             ->assertSee('Top 5 Performing Divisions — Overall')
             ->assertSee('Elementary English')
             ->assertSee('Secondary Filipino')
@@ -98,7 +99,8 @@ class SchoolPaperDashboardTest extends TestCase
             ['Secondary', 'Filipino'],
         ] as [$level, $language]) {
             $contest = Contest::factory()->for($category, 'category')->create([
-                'level' => $level, 'language' => $language, 'status' => 'published',
+                'level' => $level, 'language' => $language,
+                'status' => $level === 'Secondary' && $language === 'Filipino' ? 'ongoing' : 'published',
             ]);
             $contests[$level.'-'.$language] = $contest;
             $entry = Contestant::factory()->for($contest)->for($division)->create([
@@ -144,5 +146,40 @@ class SchoolPaperDashboardTest extends TestCase
         $this->assertSame('The Beacon', $standings['elementary_filipino'][0]['paper_name']);
         $this->assertSame('The Beacon', $standings['secondary_english'][0]['paper_name']);
         $this->assertSame('Campus Gazette', $standings['secondary_filipino'][0]['paper_name']);
+
+        $report = $this->get(route('dashboard.school-papers.report'))
+            ->assertOk()
+            ->assertSee('Top Performing Divisions and School Papers')
+            ->assertSee('Current standings include ranked results from unlocked contests and may change.')
+            ->assertSee('Signing this report does not verify or lock contests.')
+            ->assertSee('1 ranked result(s) have no school-paper name')
+            ->assertSee('The Beacon')->assertSee('Campus Gazette')->assertSee('ADN')
+            ->assertSee("Validator's signature", false)->assertSee("Validator's printed name", false)
+            ->assertSee('Date:');
+        $this->assertSame(7, substr_count($report->getContent(), 'class="report-section"'));
+        foreach (['Elementary', 'Elementary English', 'Elementary Filipino', 'Secondary', 'Secondary English', 'Secondary Filipino', 'Overall'] as $label) {
+            $report->assertSee('<h3>School Paper Standings — '.$label.'</h3>', false);
+        }
+        $report->assertSee($report->viewData('generatedAt')->format('M j, Y g:i A T'));
+        $this->assertSame($response->viewData('standings'), $report->viewData('standings'));
+        $this->assertSame($response->viewData('paperStandings'), $report->viewData('paperStandings'));
+    }
+
+    public function test_standings_report_requires_dashboard_access(): void
+    {
+        $url = route('dashboard.school-papers.report');
+        $this->get($url)->assertRedirect(route('login'));
+
+        Role::findOrCreate('judge', 'web');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $this->actingAs($judge)->get($url)->assertForbidden();
+
+        Role::findOrCreate('tabulator', 'web');
+        $tabulator = User::factory()->create();
+        $tabulator->assignRole('tabulator');
+        $this->actingAs($tabulator)->get($url)
+            ->assertOk()->assertSee('No ranked divisions for this category.')
+            ->assertSee('No ranked school papers for this category.');
     }
 }
