@@ -13,6 +13,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class ContestAssignmentController extends Controller
@@ -27,7 +28,9 @@ class ContestAssignmentController extends Controller
                 ->orderBy('language')
                 ->get(),
             'judges' => Judge::query()->with('user')->orderBy('name')->get(),
-            'eventWideJudgeIds' => DB::table('event_wide_judges')->pluck('judge_id')->all(),
+            'eventWideJudgeIds' => Schema::hasTable('event_wide_judges')
+                ? DB::table('event_wide_judges')->pluck('judge_id')->all()
+                : [],
             'registrars' => User::role('registrar')->orderBy('name')->get(),
         ]);
     }
