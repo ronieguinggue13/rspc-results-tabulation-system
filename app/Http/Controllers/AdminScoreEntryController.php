@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 
 class AdminScoreEntryController extends Controller
 {
-    public function edit(Request $request, Contest $contest, ScoreSheetEncoderService $encoders): View
+    public function edit(Request $request, Contest $contest, ScoreSheetEncoderService $encoders): View|RedirectResponse
     {
         $judges = $contest->judges()->with('user')->orderBy('name')->get()->unique('id')->values();
 
@@ -46,9 +46,17 @@ class AdminScoreEntryController extends Controller
         $componentRows = collect();
         $scoreSheet = null;
 
+        if ($selectedJudgeId !== null && $selectedJudgeId !== '' && $selectedJudge === null) {
+            return redirect()
+                ->route('admin.scores.edit', ['contest' => $contest])
+                ->withErrors(['judge_id' => 'This judge is not assigned to the selected contest.']);
+        }
+
         if ($selectedJudge !== null) {
             if ($contest->category->type === 'individual' && ! in_array($phase, [1, 2, 3], true)) {
-                abort(404);
+                return redirect()
+                    ->route('admin.scores.edit', ['contest' => $contest])
+                    ->withErrors(['phase' => 'Select a valid phase for this individual contest.']);
             }
 
             $assignment = $contest->judges()
@@ -60,7 +68,11 @@ class AdminScoreEntryController extends Controller
                 $assignment->where('contest_judge.phase', $phase);
             }
 
-            abort_unless($assignment->exists(), 404);
+            if (! $assignment->exists()) {
+                return redirect()
+                    ->route('admin.scores.edit', ['contest' => $contest])
+                    ->withErrors(['judge_id' => 'This judge is not assigned to the selected contest and phase.']);
+            }
 
             $scoreRows = Score::query()
                 ->where('contest_id', $contest->id)

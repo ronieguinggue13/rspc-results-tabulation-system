@@ -286,6 +286,24 @@ class ContestAssignmentAndUserManagementTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.scores.edit', [
                 'contest' => $contest,
+                'judge_id' => 999,
+                'phase' => 1,
+            ]))
+            ->assertRedirect(route('admin.scores.edit', ['contest' => $contest]))
+            ->assertSessionHasErrors('judge_id');
+
+        $this->actingAs($admin)
+            ->get(route('admin.scores.edit', [
+                'contest' => $contest,
+                'judge_id' => $judge->id,
+                'phase' => 3,
+            ]))
+            ->assertRedirect(route('admin.scores.edit', ['contest' => $contest]))
+            ->assertSessionHasErrors('judge_id');
+
+        $this->actingAs($admin)
+            ->get(route('admin.scores.edit', [
+                'contest' => $contest,
                 'judge_id' => $judge->id,
                 'phase' => 1,
             ]))
