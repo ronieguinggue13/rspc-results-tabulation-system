@@ -22,7 +22,7 @@ class BroadcastScoreComponents
         }
 
         if ($category === 'TV Script Writing & Broadcasting' && strcasecmp($name, 'Reporter') === 0) {
-            return ['Reporter 1', 'Reporter 2', 'Reporter 3'];
+            return ['Reporter 1', 'Reporter 2', 'Reporter 3', 'Reporter 4'];
         }
 
         return [];
