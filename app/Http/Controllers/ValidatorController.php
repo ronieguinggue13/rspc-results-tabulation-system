@@ -12,6 +12,7 @@ use App\Services\ContestStatusService;
 use App\Services\JudgeSheetProgressService;
 use App\Services\ScoreSheetEncoderService;
 use App\Services\Tabulation\ContestTabulationService;
+use App\Services\Tabulation\PhaseResultsComparisonService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -317,6 +318,17 @@ class ValidatorController extends Controller
             'previewRows' => $previewRows,
             'sheetEncoders' => collect($encoders->forContest($contest))
                 ->filter(fn (array $sheet): bool => $sheet['phase'] === $phase && $sheet['status'] === 'submitted'),
+        ]);
+    }
+
+    public function comparePhases(Contest $contest, PhaseResultsComparisonService $comparison): View
+    {
+        abort_unless($contest->category->type === 'individual', 404);
+        abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
+
+        return view('validator.phase-comparison', [
+            'contest' => $contest,
+            'phaseComparison' => $comparison->forContest($contest),
         ]);
     }
 

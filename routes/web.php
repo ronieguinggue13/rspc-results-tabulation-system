@@ -63,6 +63,8 @@ Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
         Route::get('/contests/{contest}/phases/{phase}/preview', [ValidatorController::class, 'previewPhase'])
             ->whereNumber('phase')
             ->name('phase.preview');
+        Route::get('/contests/{contest}/phases/compare', [ValidatorController::class, 'comparePhases'])
+            ->name('phase.compare');
         Route::get('/contests/{contest}/phases/{phase}/results', [ValidatorController::class, 'printPhaseResults'])
             ->whereNumber('phase')
             ->name('phase.results');

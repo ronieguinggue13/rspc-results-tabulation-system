@@ -571,12 +571,16 @@ class RoleAndValidatorDashboardTest extends TestCase
         ]);
         $assignedContest->judges()->attach($judge->id, ['phase' => 1]);
 
+        $this->actingAs($validator)->get(route('validator.index'))
+            ->assertOk()->assertDontSee(route('validator.phase.compare', $targetContest));
         $this->actingAs($validator)
             ->post(route('validator.phase.verify', [$targetContest, 1]))
             ->assertSessionHasErrors([
                 'phase' => 'You cannot verify results for a category where you are assigned as a judge or entered scores.',
             ]);
         $this->get(route('validator.phase.preview', [$targetContest, 1]))
+            ->assertForbidden();
+        $this->get(route('validator.phase.compare', $targetContest))
             ->assertForbidden();
         $this->get(route('validator.phase.results', [$targetContest, 1]))
             ->assertForbidden();

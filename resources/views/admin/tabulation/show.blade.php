@@ -181,6 +181,12 @@
                 </section>
             @endif
 
+            @if ($contest->category->type === 'individual')
+                <div class="mb-6">
+                    <x-phase-results-comparison :phases="$phaseComparison" />
+                </div>
+            @endif
+
             <div class="mb-6 overflow-x-auto rounded-lg bg-white shadow-sm">
                 <table class="min-w-full divide-y divide-gray-200 text-sm">
                     <thead class="bg-gray-50">

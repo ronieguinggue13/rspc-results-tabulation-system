@@ -79,6 +79,11 @@
                                             <span class="rounded-md bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800">
                                                 You cannot verify results in a category where you are assigned as a judge or entered scores.
                                             </span>
+                                        @else
+                                            <a href="{{ route('validator.phase.compare', $contest) }}"
+                                               class="rounded-md border border-gray-400 px-3 py-2 text-xs font-medium text-gray-700">
+                                                Compare phase results
+                                            </a>
                                         @endif
                                         @foreach ([1, 2, 3] as $phase)
                                             @php($verification = $contest->phaseVerifications->firstWhere('phase', $phase))

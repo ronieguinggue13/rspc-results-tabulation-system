@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
+use App\Models\ContestPhaseVerification;
 use App\Models\Criterion;
 use App\Models\Division;
 use App\Models\Judge;
@@ -93,6 +94,75 @@ class TabulationTest extends TestCase
             'rank' => 1,
             'points_awarded' => 10,
         ]);
+    }
+
+    public function test_phase_comparison_shows_saved_and_preliminary_rankings_without_saving_previews(): void
+    {
+        $fixture = $this->createIndividualFixture();
+        $contest = $fixture['contest'];
+        $contestants = $contest->contestants()->orderBy('id')->get();
+        foreach ([1, 2, 3] as $phase) {
+            foreach ($contestants as $index => $contestant) {
+                PhaseCode::create([
+                    'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+                    'phase' => $phase, 'suffix' => $index + 1, 'code' => "PHASE-{$phase}-ENTRY-{$index}",
+                ]);
+            }
+        }
+
+        app(ContestTabulationService::class)->recomputePhase($contest, 1);
+        ContestPhaseVerification::create([
+            'contest_id' => $contest->id, 'phase' => 1,
+            'verified_by' => $fixture['admin']->id, 'verified_at' => now(),
+        ]);
+        Score::query()->where('contest_id', $contest->id)->where('contestant_id', $contestants[0]->id)
+            ->where('phase', 1)->update(['raw_score' => 1]);
+        Score::query()->where('contest_id', $contest->id)->where('contestant_id', $contestants[1]->id)
+            ->where('phase', 2)->update(['raw_score' => 96]);
+
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $this->actingAs($validator)->get(route('validator.index'))
+            ->assertOk()->assertSee(route('validator.phase.compare', $contest));
+
+        $validatorResponse = $this->get(route('validator.phase.compare', $contest))
+            ->assertOk()->assertSee('Phase results side by side')
+            ->assertSee('Verified')->assertSee('Preliminary / not verified')
+            ->assertSee('Available after Phase 2 is verified.')
+            ->assertDontSee($contestants[0]->full_name);
+        $adminResponse = $this->actingAs($fixture['admin'])
+            ->get(route('admin.tabulation.show', $contest))
+            ->assertOk()->assertSee('Phase results side by side');
+
+        foreach ([$validatorResponse, $adminResponse] as $response) {
+            $phases = $response->viewData('phaseComparison');
+            $this->assertTrue($phases[0]['verified']);
+            $this->assertSame('PHASE-1-ENTRY-0', $phases[0]['rows'][0]['code']);
+            $this->assertEquals(88, $phases[0]['rows'][0]['total_score']);
+            $this->assertFalse($phases[1]['verified']);
+            $this->assertSame('PHASE-2-ENTRY-1', $phases[1]['rows'][0]['code']);
+            $this->assertEquals(96, $phases[1]['rows'][0]['total_score']);
+            $this->assertSame(1, $phases[1]['rows'][0]['rank']);
+            $this->assertSame([], $phases[2]['rows']);
+        }
+        $this->assertDatabaseCount('phase_results', 2);
+        $this->assertDatabaseCount('contest_phase_verifications', 1);
+
+        JudgeScoreSheet::query()->where('contest_id', $contest->id)->where('phase', 2)->update(['status' => 'draft']);
+        $this->actingAs($validator)->get(route('validator.phase.compare', $contest))
+            ->assertOk()->assertSee('Every judge must submit all contestant scores for phase 2.');
+        $this->assertDatabaseCount('phase_results', 2);
+
+        $contest->update(['status' => 'locked']);
+        $this->get(route('validator.phase.compare', $contest))
+            ->assertOk()->assertSee('This phase is not verified and the contest is closed.');
+
+        $group = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group']),
+            'category'
+        )->create();
+        $this->get(route('validator.phase.compare', $group))->assertNotFound();
     }
 
     public function test_group_tabulation_sums_criterion_scores_instead_of_weighting_them_again(): void
