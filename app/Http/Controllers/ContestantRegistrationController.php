@@ -12,6 +12,7 @@ use App\Models\Contestant;
 use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\JudgeScoreSheet;
+use App\Models\PhaseCode;
 use App\Models\PrintLog;
 use App\Models\TeamMember;
 use App\Services\ContestantRegistrationService;
@@ -100,7 +101,7 @@ class ContestantRegistrationController extends Controller
         $query = $this->registrationListQuery($contest, $sort, $direction);
 
         if ($search !== '') {
-            $query->where(function ($candidate) use ($search): void {
+            $query->where(function ($candidate) use ($search, $contest): void {
                 $candidate->where('full_name', 'like', '%'.$search.'%')
                     ->orWhere('registration_id', 'like', '%'.$search.'%')
                     ->orWhere('school', 'like', '%'.$search.'%')
@@ -112,6 +113,10 @@ class ContestantRegistrationController extends Controller
                     ->orWhereHas('division', fn ($division) => $division
                         ->where('name', 'like', '%'.$search.'%')
                         ->orWhere('code', 'like', '%'.$search.'%'));
+                if ($contest->category->type === 'group') {
+                    $candidate->orWhereHas('phaseCodes', fn ($codes) => $codes
+                        ->where('phase', 1)->where('code', 'like', '%'.$search.'%'));
+                }
             });
         }
 
@@ -714,6 +719,7 @@ class ContestantRegistrationController extends Controller
     {
         $query = $contest->contestants()->with([
             'division',
+            'phaseCodes' => fn ($query) => $query->where('phase', 1),
             'absentBy',
             'teamMembers.absentBy',
         ]);
@@ -724,6 +730,15 @@ class ContestantRegistrationController extends Controller
                     ->select('name')
                     ->whereColumn('divisions.id', 'contestants.division_id'),
                 $direction
+            );
+        } elseif ($sort === 'code' && $contest->category->type === 'group') {
+            $phaseCode = PhaseCode::query()->select('code')
+                ->whereColumn('contestant_id', 'contestants.id')
+                ->where('phase', 1)
+                ->limit(1);
+            $query->orderByRaw(
+                'COALESCE(('.$phaseCode->toSql().'), contestants.pen_name) '.$direction,
+                $phaseCode->getBindings()
             );
         } else {
             $column = match ($sort) {

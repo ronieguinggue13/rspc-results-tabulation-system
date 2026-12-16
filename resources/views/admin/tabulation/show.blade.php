@@ -184,6 +184,10 @@
             @if ($contest->category->type === 'individual')
                 <div class="mb-6">
                     <x-phase-results-comparison :phases="$phaseComparison" />
+                    <a href="{{ route('admin.tabulation.phases.print', $contest) }}" target="_blank" rel="noopener"
+                       class="mt-3 inline-block rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700">
+                        Print verified phase results
+                    </a>
                 </div>
             @endif
 

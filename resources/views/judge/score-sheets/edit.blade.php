@@ -32,9 +32,10 @@
 
                 @foreach ($contestants as $contestant)
                     @php
-                        $blindCode = $phase === null
+                        $codePhase = $phase ?? ($contest->category->type === 'group' ? 1 : null);
+                        $blindCode = $codePhase === null
                             ? $contestant->pen_name
-                            : ($contestant->phaseCodes->first()?->code ?? $contestant->pen_name);
+                            : ($contestant->phaseCodes->firstWhere('phase', $codePhase)?->code ?? $contestant->pen_name);
                     @endphp
                     <section class="overflow-hidden rounded-lg bg-white shadow-sm" data-contestant-row data-code-row="{{ $blindCode }}">
                         <div class="border-b border-gray-200 px-5 py-4">

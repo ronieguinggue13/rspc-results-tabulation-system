@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,6 +24,15 @@ class PhaseResult extends Model
         return [
             'total_score' => 'decimal:2',
         ];
+    }
+
+    public function scopeOrderedByRank(Builder $query): void
+    {
+        $rank = $query->getQuery()->getGrammar()->wrap('rank');
+
+        $query->orderByRaw("CASE WHEN {$rank} IS NULL THEN 1 ELSE 0 END")
+            ->orderBy('rank')
+            ->orderBy('contestant_id');
     }
 
     public function contest(): BelongsTo

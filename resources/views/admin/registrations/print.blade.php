@@ -101,7 +101,7 @@
                     @if ($contest->category->type === 'school_paper')
                         <td>{{ $contestant->school_head }}</td>
                     @endif
-                    <td>{{ $contestant->full_name === 'NO ENTRY' ? '—' : ($phase === null ? $contestant->pen_name : ($contestant->phaseCodes->first()?->code ?? 'CODE NOT AVAILABLE')) }}</td>
+                    <td>{{ $contestant->full_name === 'NO ENTRY' ? '—' : ($phase === null ? ($contest->category->type === 'group' ? ($contestant->phaseCodes->firstWhere('phase', 1)?->code ?? $contestant->pen_name) : $contestant->pen_name) : ($contestant->phaseCodes->first()?->code ?? 'CODE NOT AVAILABLE')) }}</td>
                     @if ($contest->category->type === 'group')
                         <td>
                             @if ($contestant->full_name !== 'NO ENTRY')

@@ -129,6 +129,17 @@ class TabulationController extends Controller
         ]);
     }
 
+    public function printPhaseComparison(Contest $contest, PhaseResultsComparisonService $comparison, ScoreSheetEncoderService $encoders): View
+    {
+        abort_unless($contest->category->type === 'individual', 404);
+
+        return view('validator.print-phase-comparison', [
+            'contest' => $contest,
+            'phaseComparison' => $comparison->forContest($contest, verifiedOnly: true),
+            'sheetEncoders' => $encoders->forContest($contest),
+        ]);
+    }
+
     public function recompute(Contest $contest): RedirectResponse
     {
         RecomputeContestTabulation::dispatch($contest->id);

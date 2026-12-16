@@ -5,11 +5,15 @@ namespace Tests\Feature;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
+use App\Models\Criterion;
 use App\Models\Division;
+use App\Models\Judge;
 use App\Models\PhaseCode;
+use App\Models\Score;
 use App\Services\Tabulation\PhaseCodeGenerator;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class PhaseCodeGeneratorTest extends TestCase
@@ -104,6 +108,54 @@ class PhaseCodeGeneratorTest extends TestCase
             $initialCodes->where('phase', 3)->pluck('code')->sort()->values()->all(),
             PhaseCode::query()->where('contest_id', $contest->id)->where('phase', 3)->pluck('code')->sort()->values()->all()
         );
+    }
+
+    public function test_group_reassignment_keeps_displayed_codes_in_sync_even_when_codes_are_permuted(): void
+    {
+        $contest = $this->contest('group');
+        $this->addContestants($contest, 60);
+        $generator = app(PhaseCodeGenerator::class);
+        $old = $generator->generateForContest($contest)->keyBy('contestant_id');
+        foreach ($old as $code) {
+            $code->contestant->update(['pen_name' => $code->code]);
+        }
+
+        $new = $generator->regeneratePhaseForContest($contest, 1)->keyBy('contestant_id');
+        $penNames = $contest->contestants()->pluck('pen_name', 'id');
+        $this->assertCount(60, $new->pluck('code')->unique());
+        foreach ($new as $contestantId => $code) {
+            $this->assertNotSame($old[$contestantId]->code, $code->code);
+            $this->assertSame($code->code, $penNames[$contestantId]);
+        }
+    }
+
+    public function test_group_phase_codes_cannot_be_reassigned_after_scores_exist(): void
+    {
+        foreach ([null, 1] as $scorePhase) {
+            $contest = $this->contest('group');
+            $this->addContestants($contest, 1);
+            $contestant = $contest->contestants()->firstOrFail();
+            $generator = app(PhaseCodeGenerator::class);
+            $oldCode = $generator->generateForContest($contest)->first()->code;
+            $criterion = Criterion::create([
+                'contest_id' => $contest->id, 'name' => 'Content', 'group_name' => 'General',
+                'max_points' => 100, 'weight_percent' => 100, 'sort' => 1,
+            ]);
+            $judge = Judge::factory()->create();
+            Score::create([
+                'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+                'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'raw_score' => 80,
+                'phase' => $scorePhase,
+            ]);
+
+            try {
+                $generator->regeneratePhaseForContest($contest, 1);
+                $this->fail('Scored group codes must not be reassigned.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('phase', $exception->errors());
+            }
+            $this->assertSame($oldCode, $contestant->phaseCodes()->where('phase', 1)->value('code'));
+        }
     }
 
     public function test_phase_code_factory_creates_a_well_formed_code(): void

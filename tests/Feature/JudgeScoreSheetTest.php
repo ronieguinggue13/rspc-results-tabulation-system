@@ -22,6 +22,58 @@ class JudgeScoreSheetTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_tv_score_entry_and_registration_lists_use_the_current_phase_code(): void
+    {
+        Role::findOrCreate('judge', 'web');
+        Role::findOrCreate('super_admin', 'web');
+        $category = ContestCategory::factory()->create(['name' => 'TV Script Writing & Broadcasting', 'type' => 'group']);
+        $contest = Contest::factory()->for($category, 'category')->create(['status' => 'ongoing']);
+        $contestant = Contestant::factory()->for($contest)->create(['pen_name' => 'OLD-TV-CODE']);
+        PhaseCode::create([
+            'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+            'phase' => 1, 'suffix' => 7, 'code' => 'NEW-TV-CODE',
+        ]);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'group_name' => 'General', 'name' => 'Production',
+            'max_points' => 100, 'weight_percent' => 100, 'sort' => 1,
+        ]);
+        $judgeUser = User::factory()->create();
+        $judgeUser->assignRole('judge');
+        $judge = Judge::factory()->create(['user_id' => $judgeUser->id]);
+        $contest->judges()->attach($judge, ['phase' => null]);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+
+        foreach ([
+            route('admin.scores.edit', ['contest' => $contest, 'judge_id' => $judge->id]),
+            route('admin.registrations.show', ['contest' => $contest, 'search' => 'NEW-TV-CODE']),
+            route('admin.registrations.print', $contest),
+            route('admin.registrations.print-batch', ['contest_type' => 'group', 'phase' => 1, 'category_name' => $category->name]),
+        ] as $url) {
+            $this->actingAs($admin)->get($url)->assertOk()
+                ->assertSee('NEW-TV-CODE')->assertDontSee('OLD-TV-CODE');
+        }
+
+        $this->actingAs($judgeUser)->get(route('judge.score-sheets.edit', $contest))
+            ->assertOk()->assertSee('NEW-TV-CODE')->assertDontSee('OLD-TV-CODE');
+        $this->post(route('judge.score-sheets.update', $contest), [
+            'action' => 'draft', 'scores' => [$contestant->id => [$criterion->id => 85]],
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('scores', [
+            'contestant_id' => $contestant->id, 'judge_id' => $judge->id, 'raw_score' => 85,
+        ]);
+        $this->assertSame('OLD-TV-CODE', $contestant->fresh()->pen_name);
+
+        $second = Contestant::factory()->for($contest)->create(['pen_name' => 'ZZZ-OLD-CODE']);
+        PhaseCode::create([
+            'contest_id' => $contest->id, 'contestant_id' => $second->id,
+            'phase' => 1, 'suffix' => 8, 'code' => 'AAA-TV-CODE',
+        ]);
+        Contestant::factory()->for($contest)->create(['pen_name' => 'BBB-FALLBACK']);
+        $this->actingAs($admin)->get(route('admin.registrations.show', ['contest' => $contest, 'sort' => 'code']))
+            ->assertOk()->assertSeeInOrder(['AAA-TV-CODE', 'BBB-FALLBACK', 'NEW-TV-CODE']);
+    }
+
     public function test_assigned_judge_saves_draft_and_submits_blind_scores(): void
     {
         $fixture = $this->createFixture();

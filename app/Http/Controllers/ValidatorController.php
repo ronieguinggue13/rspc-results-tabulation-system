@@ -332,6 +332,18 @@ class ValidatorController extends Controller
         ]);
     }
 
+    public function printPhaseComparison(Contest $contest, PhaseResultsComparisonService $comparison, ScoreSheetEncoderService $encoders): View
+    {
+        abort_unless($contest->category->type === 'individual', 404);
+        abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
+
+        return view('validator.print-phase-comparison', [
+            'contest' => $contest,
+            'phaseComparison' => $comparison->forContest($contest, verifiedOnly: true),
+            'sheetEncoders' => $encoders->forContest($contest),
+        ]);
+    }
+
     public function printPhaseResults(Contest $contest, int $phase, ScoreSheetEncoderService $encoders): View
     {
         abort_unless($contest->category->type === 'individual' && $phase >= 1 && $phase <= 3, 404);
@@ -344,9 +356,7 @@ class ValidatorController extends Controller
         $results = $contest->phaseResults()
             ->where('phase', $phase)
             ->with(['contestant.phaseCodes' => fn ($query) => $query->where('phase', $phase)])
-            ->orderByRaw('CASE WHEN rank IS NULL THEN 1 ELSE 0 END')
-            ->orderBy('rank')
-            ->orderBy('contestant_id')
+            ->orderedByRank()
             ->get();
 
         return view('validator.validated-results', [

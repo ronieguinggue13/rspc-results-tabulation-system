@@ -10,20 +10,19 @@ class PhaseResultsComparisonService
 {
     public function __construct(private readonly ContestTabulationService $tabulation) {}
 
-    public function forContest(Contest $contest): array
+    public function forContest(Contest $contest, bool $verifiedOnly = false): array
     {
-        $contest->loadMissing(['category', 'phaseVerifications', 'contestants.phaseCodes']);
+        $contest->loadMissing(['category', 'phaseVerifications.verifier', 'contestants.division', 'contestants.phaseCodes']);
         $contestants = $contest->contestants->keyBy('id');
         $savedResults = $contest->phaseResults()
-            ->orderByRaw('CASE WHEN rank IS NULL THEN 1 ELSE 0 END')
-            ->orderBy('rank')
-            ->orderBy('contestant_id')
+            ->orderedByRank()
             ->get()
             ->groupBy('phase');
         $phases = [];
 
         foreach ([1, 2, 3] as $phase) {
             $verified = $contest->isPhaseVerified($phase);
+            $verification = $contest->phaseVerifications->firstWhere('phase', $phase);
             $error = null;
             $results = [];
 
@@ -34,6 +33,8 @@ class PhaseResultsComparisonService
                     'total_score' => $result->total_score,
                     'is_disqualified' => false,
                 ])->all();
+            } elseif ($verifiedOnly) {
+                $error = 'Not verified; results are not included.';
             } elseif (! $contest->canScorePhase($phase)) {
                 $error = in_array($contest->status, ['locked', 'published'], true)
                     ? 'This phase is not verified and the contest is closed.'
@@ -58,12 +59,16 @@ class PhaseResultsComparisonService
                     'rank' => $result['rank'],
                     'total_score' => $result['total_score'],
                     'is_disqualified' => $result['is_disqualified'],
+                    'name' => $contestant?->full_name ?? "Entry {$result['contestant_id']}",
+                    'division' => $contestant?->division?->code ?? '—',
                 ];
             })->all();
 
             $phases[] = [
                 'phase' => $phase,
                 'verified' => $verified,
+                'verifier' => $verification?->verifier?->name,
+                'verified_at' => $verification?->verified_at,
                 'error' => $error,
                 'rows' => $rows,
             ];

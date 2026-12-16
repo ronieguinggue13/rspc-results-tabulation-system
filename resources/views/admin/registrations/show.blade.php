@@ -320,7 +320,7 @@
                                         <td class="px-6 py-4 text-sm text-gray-700">{{ $contestant->station_name }}</td>
                                     @endif
                                     <td class="whitespace-nowrap px-6 py-4 font-mono text-sm text-gray-700">
-                                        {{ $contestant->full_name === 'NO ENTRY' ? '—' : $contestant->pen_name }}
+                                        {{ $contestant->full_name === 'NO ENTRY' ? '—' : ($contest->category->type === 'group' ? ($contestant->phaseCodes->firstWhere('phase', 1)?->code ?? $contestant->pen_name) : $contestant->pen_name) }}
                                     </td>
                                     <td class="px-6 py-4">
                                         @if ($contest->category->type === 'group')

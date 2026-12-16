@@ -11,6 +11,7 @@ use App\Models\Division;
 use App\Models\Judge;
 use App\Models\JudgeScoreSheet;
 use App\Models\PhaseCode;
+use App\Models\PhaseResult;
 use App\Models\Score;
 use App\Models\User;
 use App\Services\Tabulation\ContestTabulationService;
@@ -96,6 +97,26 @@ class TabulationTest extends TestCase
         ]);
     }
 
+    public function test_phase_result_order_quotes_mysql_rank_and_places_unranked_entries_last(): void
+    {
+        $sql = PhaseResult::on('mysql')->orderedByRank()->toSql();
+        $this->assertStringContainsString('CASE WHEN `rank` IS NULL THEN 1 ELSE 0 END', $sql);
+
+        $contest = Contest::factory()->create();
+        $contestants = Contestant::factory()->count(3)->for($contest)->create();
+        foreach ([null, 2, 1] as $index => $rank) {
+            PhaseResult::create([
+                'contest_id' => $contest->id, 'contestant_id' => $contestants[$index]->id,
+                'phase' => 1, 'rank' => $rank, 'total_score' => 90,
+            ]);
+        }
+
+        $this->assertSame(
+            [$contestants[2]->id, $contestants[1]->id, $contestants[0]->id],
+            $contest->phaseResults()->orderedByRank()->pluck('contestant_id')->all()
+        );
+    }
+
     public function test_phase_comparison_shows_saved_and_preliminary_rankings_without_saving_previews(): void
     {
         $fixture = $this->createIndividualFixture();
@@ -129,11 +150,13 @@ class TabulationTest extends TestCase
         $validatorResponse = $this->get(route('validator.phase.compare', $contest))
             ->assertOk()->assertSee('Phase results side by side')
             ->assertSee('Verified')->assertSee('Preliminary / not verified')
+            ->assertSee(route('validator.phase.compare.print', $contest))
             ->assertSee('Available after Phase 2 is verified.')
             ->assertDontSee($contestants[0]->full_name);
         $adminResponse = $this->actingAs($fixture['admin'])
             ->get(route('admin.tabulation.show', $contest))
-            ->assertOk()->assertSee('Phase results side by side');
+            ->assertOk()->assertSee('Phase results side by side')
+            ->assertSee(route('admin.tabulation.phases.print', $contest));
 
         foreach ([$validatorResponse, $adminResponse] as $response) {
             $phases = $response->viewData('phaseComparison');
@@ -149,6 +172,22 @@ class TabulationTest extends TestCase
         $this->assertDatabaseCount('phase_results', 2);
         $this->assertDatabaseCount('contest_phase_verifications', 1);
 
+        foreach ([
+            [$validator, route('validator.phase.compare.print', $contest)],
+            [$fixture['admin'], route('admin.tabulation.phases.print', $contest)],
+        ] as [$user, $url]) {
+            $print = $this->actingAs($user)->get($url)
+                ->assertOk()->assertSee('Verified Phase Results')
+                ->assertSee('Phase rankings are not confirmed final results.')
+                ->assertSee($contestants[0]->full_name)
+                ->assertSee($contestants[0]->division->code)
+                ->assertSee('PHASE-1-ENTRY-0')->assertSee('88.00')
+                ->assertSee($fixture['admin']->name)
+                ->assertSee('Not verified; results are not included.')
+                ->assertDontSee('PHASE-2-ENTRY-1')->assertDontSee('96.00');
+            $this->assertSame([], $print->viewData('phaseComparison')[1]['rows']);
+        }
+
         JudgeScoreSheet::query()->where('contest_id', $contest->id)->where('phase', 2)->update(['status' => 'draft']);
         $this->actingAs($validator)->get(route('validator.phase.compare', $contest))
             ->assertOk()->assertSee('Every judge must submit all contestant scores for phase 2.');
@@ -163,6 +202,32 @@ class TabulationTest extends TestCase
             'category'
         )->create();
         $this->get(route('validator.phase.compare', $group))->assertNotFound();
+        $this->get(route('validator.phase.compare.print', $group))->assertNotFound();
+        $this->actingAs($fixture['admin'])->get(route('admin.tabulation.phases.print', $group))->assertNotFound();
+    }
+
+    public function test_printed_phase_comparison_includes_all_three_verified_phases(): void
+    {
+        $fixture = $this->createIndividualFixture();
+        $contest = $fixture['contest'];
+        $contestant = $fixture['contestant_a'];
+
+        foreach ([1, 2, 3] as $phase) {
+            PhaseCode::create([
+                'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+                'phase' => $phase, 'suffix' => 1, 'code' => "PRINT-PHASE-{$phase}",
+            ]);
+            app(ContestTabulationService::class)->recomputePhase($contest, $phase);
+            ContestPhaseVerification::create([
+                'contest_id' => $contest->id, 'phase' => $phase,
+                'verified_by' => $fixture['admin']->id, 'verified_at' => now(),
+            ]);
+        }
+
+        $this->actingAs($fixture['admin'])->get(route('admin.tabulation.phases.print', $contest))
+            ->assertOk()
+            ->assertSeeInOrder(['Phase 1', 'PRINT-PHASE-1', 'Phase 2', 'PRINT-PHASE-2', 'Phase 3', 'PRINT-PHASE-3'])
+            ->assertDontSee('Not verified; results are not included.');
     }
 
     public function test_group_tabulation_sums_criterion_scores_instead_of_weighting_them_again(): void

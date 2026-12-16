@@ -33,6 +33,66 @@
                 ];
             @endphp
 
+            @if ($unidentifiedPapers > 0)
+                <div class="rounded-md bg-amber-50 p-4 text-sm text-amber-800" role="status">
+                    {{ $unidentifiedPapers }} ranked result(s) have no school-paper name and are excluded from publication standings.
+                </div>
+            @endif
+
+            <section class="grid grid-cols-1 gap-6 xl:grid-cols-2" aria-label="School paper publication standings">
+                @foreach ([
+                    'elementary' => 'Elementary',
+                    'elementary_english' => 'Elementary English',
+                    'elementary_filipino' => 'Elementary Filipino',
+                    'secondary' => 'Secondary',
+                    'secondary_english' => 'Secondary English',
+                    'secondary_filipino' => 'Secondary Filipino',
+                    'overall' => 'Overall',
+                ] as $lens => $label)
+                    <article class="overflow-hidden rounded-lg bg-white shadow-sm">
+                        <div class="border-b border-gray-200 px-6 py-4">
+                            <h3 class="text-lg font-semibold text-gray-900">Top 5 School Paper — {{ $label }}</h3>
+                            <p class="mt-1 text-xs text-gray-500">
+                                Publications ranked by top-five event placements, then lowest rank sum and best rank.
+                                Includes ranked results from contests that are not yet locked.
+                            </p>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Rank</th>
+                                        <th class="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">School Paper</th>
+                                        <th class="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Division</th>
+                                        <th class="px-4 py-3 text-right text-xs font-medium uppercase text-gray-500">Top 5</th>
+                                        <th class="px-4 py-3 text-right text-xs font-medium uppercase text-gray-500">Rank Sum</th>
+                                        <th class="px-4 py-3 text-right text-xs font-medium uppercase text-gray-500">Best</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    @forelse ($paperStandings[$lens] as $paper)
+                                        <tr>
+                                            <td class="px-4 py-3 text-sm font-semibold text-gray-900">{{ $paper['standing_rank'] }}</td>
+                                            <td class="px-4 py-3 text-sm text-gray-900">{{ $paper['paper_name'] }}</td>
+                                            <td class="px-4 py-3 text-sm text-gray-700">{{ implode(', ', $paper['division_codes']) }}</td>
+                                            <td class="px-4 py-3 text-right text-sm text-gray-700">{{ $paper['top_five_count'] }}</td>
+                                            <td class="px-4 py-3 text-right text-sm text-gray-700">{{ $paper['rank_sum'] }}</td>
+                                            <td class="px-4 py-3 text-right text-sm text-gray-700">{{ $paper['best_rank'] }}</td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="6" class="px-4 py-6 text-center text-sm text-gray-500">
+                                                No ranked school-paper publications for this standing.
+                                            </td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </article>
+                @endforeach
+            </section>
+
             <section class="grid grid-cols-1 gap-6 xl:grid-cols-2">
                 @foreach ($standingLabels as $lens => $label)
                     <article class="overflow-hidden rounded-lg bg-white shadow-sm">

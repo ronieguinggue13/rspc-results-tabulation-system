@@ -7,6 +7,7 @@ use App\Models\Contestant;
 use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\FinalResult;
+use App\Models\SchoolPaper;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
@@ -77,5 +78,71 @@ class SchoolPaperDashboardTest extends TestCase
         $this->actingAs($tabulator)
             ->get(route('dashboard.school-papers'))
             ->assertOk();
+    }
+
+    public function test_dashboard_ranks_publications_in_all_seven_lenses(): void
+    {
+        Role::findOrCreate('RTWG_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('RTWG_admin');
+        $category = ContestCategory::factory()->create(['type' => 'school_paper', 'name' => 'News']);
+        $division = Division::factory()->create(['code' => 'ADN']);
+        $paper = SchoolPaper::create([
+            'name' => 'The Beacon', 'name_key' => SchoolPaper::nameKey('The Beacon'), 'blind_code' => 'BEACON-CODE',
+        ]);
+        $contests = [];
+        foreach ([
+            ['Elementary', 'English'],
+            ['Elementary', 'Filipino'],
+            ['Secondary', 'English'],
+            ['Secondary', 'Filipino'],
+        ] as [$level, $language]) {
+            $contest = Contest::factory()->for($category, 'category')->create([
+                'level' => $level, 'language' => $language, 'status' => 'published',
+            ]);
+            $contests[$level.'-'.$language] = $contest;
+            $entry = Contestant::factory()->for($contest)->for($division)->create([
+                'school_paper_id' => $paper->id, 'school_paper_name' => 'The Beacon',
+                'pen_name' => $paper->blind_code,
+            ]);
+            FinalResult::create([
+                'contest_id' => $contest->id, 'contestant_id' => $entry->id, 'rank_sum' => 80, 'final_rank' => 2,
+            ]);
+        }
+        foreach (['Elementary-English', 'Secondary-Filipino'] as $index => $key) {
+            $entry = Contestant::factory()->for($contests[$key])->for($division)->create([
+                'school_paper_name' => $index === 0 ? 'Campus Gazette' : 'campus gazette',
+            ]);
+            FinalResult::create([
+                'contest_id' => $contests[$key]->id, 'contestant_id' => $entry->id, 'rank_sum' => 90, 'final_rank' => 1,
+            ]);
+        }
+        $missing = Contestant::factory()->for($contests['Elementary-English'])->for($division)->create([
+            'school_paper_name' => null,
+        ]);
+        FinalResult::create([
+            'contest_id' => $missing->contest_id, 'contestant_id' => $missing->id, 'rank_sum' => 85, 'final_rank' => 3,
+        ]);
+
+        $response = $this->actingAs($admin)->get(route('dashboard.school-papers'))
+            ->assertOk()
+            ->assertSee('Top 5 School Paper — Elementary')
+            ->assertSee('Top 5 School Paper — Elementary English')
+            ->assertSee('Top 5 School Paper — Elementary Filipino')
+            ->assertSee('Top 5 School Paper — Secondary')
+            ->assertSee('Top 5 School Paper — Secondary English')
+            ->assertSee('Top 5 School Paper — Secondary Filipino')
+            ->assertSee('Top 5 School Paper — Overall')
+            ->assertSee('The Beacon')->assertSee('Campus Gazette')
+            ->assertSee('1 ranked result(s) have no school-paper name');
+
+        $standings = $response->viewData('paperStandings');
+        $this->assertCount(7, $standings);
+        $this->assertSame('The Beacon', $standings['overall'][0]['paper_name']);
+        $this->assertSame(4, $standings['overall'][0]['top_five_count']);
+        $this->assertSame(2, $standings['overall'][1]['top_five_count']);
+        $this->assertSame('The Beacon', $standings['elementary_filipino'][0]['paper_name']);
+        $this->assertSame('The Beacon', $standings['secondary_english'][0]['paper_name']);
+        $this->assertSame('Campus Gazette', $standings['secondary_filipino'][0]['paper_name']);
     }
 }

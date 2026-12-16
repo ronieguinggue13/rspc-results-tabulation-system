@@ -18,18 +18,28 @@ class SchoolPaperStandingService
 
     public function calculate(array $contestResults): array
     {
+        return $this->calculateStandings($contestResults, false);
+    }
+
+    public function calculatePapers(array $contestResults): array
+    {
+        return $this->calculateStandings($contestResults, true);
+    }
+
+    private function calculateStandings(array $contestResults, bool $byPaper): array
+    {
         $standings = [];
 
         foreach (self::LENSES as $lens) {
-            $standings[$lens] = $this->calculateLens($contestResults, $lens);
+            $standings[$lens] = $this->calculateLens($contestResults, $lens, $byPaper);
         }
 
         return $standings;
     }
 
-    private function calculateLens(array $contestResults, string $lens): array
+    private function calculateLens(array $contestResults, string $lens, bool $byPaper): array
     {
-        $divisions = [];
+        $groups = [];
 
         foreach ($contestResults as $result) {
             if (
@@ -43,8 +53,11 @@ class SchoolPaperStandingService
                     $result['rank']
                 )
                 || ! is_numeric($result['rank'])
+                || ($byPaper && ! isset($result['paper_id'], $result['paper_name']))
             ) {
-                throw new InvalidArgumentException('Each school-paper result must include division, level, language, and rank.');
+                throw new InvalidArgumentException($byPaper
+                    ? 'Each school-paper result must include a publication, division, level, language, and rank.'
+                    : 'Each school-paper result must include division, level, language, and rank.');
             }
 
             if (! $this->matchesLens($lens, $result['level'], $result['language'])) {
@@ -61,11 +74,19 @@ class SchoolPaperStandingService
                 continue;
             }
 
-            $divisionKey = (string) $result['division_id'];
-            $divisions[$divisionKey] ??= [
-                'division_id' => $result['division_id'],
-                'division_code' => $result['division_code'],
-                'division_name' => $result['division_name'],
+            $groupKey = (string) ($byPaper ? $result['paper_id'] : $result['division_id']);
+            $identity = $byPaper
+                ? [
+                    'paper_id' => $result['paper_id'],
+                    'paper_name' => $result['paper_name'],
+                    'division_codes' => [],
+                ]
+                : [
+                    'division_id' => $result['division_id'],
+                    'division_code' => $result['division_code'],
+                    'division_name' => $result['division_name'],
+                ];
+            $groups[$groupKey] ??= $identity + [
                 'top_five_count' => 0,
                 'rank_sum' => 0,
                 'best_rank' => null,
@@ -76,39 +97,48 @@ class SchoolPaperStandingService
                 'rank_5' => 0,
             ];
 
-            $divisions[$divisionKey]['top_five_count']++;
-            $divisions[$divisionKey]['rank_sum'] += $rank;
-            $divisions[$divisionKey]['rank_'.$rank]++;
-            $divisions[$divisionKey]['best_rank'] = $divisions[$divisionKey]['best_rank'] === null
+            if ($byPaper) {
+                $groups[$groupKey]['division_codes'][$result['division_code']] = true;
+            }
+            $groups[$groupKey]['top_five_count']++;
+            $groups[$groupKey]['rank_sum'] += $rank;
+            $groups[$groupKey]['rank_'.$rank]++;
+            $groups[$groupKey]['best_rank'] = $groups[$groupKey]['best_rank'] === null
                 ? $rank
-                : min($divisions[$divisionKey]['best_rank'], $rank);
+                : min($groups[$groupKey]['best_rank'], $rank);
         }
 
-        $ranked = array_values($divisions);
+        $ranked = array_values($groups);
 
-        usort($ranked, static function (array $first, array $second): int {
+        usort($ranked, static function (array $first, array $second) use ($byPaper): int {
             return $second['top_five_count'] <=> $first['top_five_count']
                 ?: $first['rank_sum'] <=> $second['rank_sum']
                 ?: ($first['best_rank'] ?? PHP_INT_MAX) <=> ($second['best_rank'] ?? PHP_INT_MAX)
-                ?: strcmp((string) $first['division_code'], (string) $second['division_code']);
+                ?: ($byPaper
+                    ? strcasecmp((string) $first['paper_name'], (string) $second['paper_name'])
+                    : strcmp((string) $first['division_code'], (string) $second['division_code']));
         });
 
         $ranked = array_slice($ranked, 0, 5);
         $previousTieKey = null;
         $rank = 0;
 
-        foreach ($ranked as $index => &$division) {
-            $tieKey = $division['top_five_count'].'|'.$division['rank_sum'].'|'.$division['best_rank'];
+        foreach ($ranked as $index => &$group) {
+            if ($byPaper) {
+                $group['division_codes'] = array_keys($group['division_codes']);
+                sort($group['division_codes']);
+            }
+            $tieKey = $group['top_five_count'].'|'.$group['rank_sum'].'|'.$group['best_rank'];
 
             if ($index === 0 || $tieKey !== $previousTieKey) {
                 $rank = $index + 1;
             }
 
-            $division['standing_rank'] = $rank;
+            $group['standing_rank'] = $rank;
             $previousTieKey = $tieKey;
         }
 
-        unset($division);
+        unset($group);
 
         return $ranked;
     }

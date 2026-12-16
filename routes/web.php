@@ -65,6 +65,8 @@ Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
             ->name('phase.preview');
         Route::get('/contests/{contest}/phases/compare', [ValidatorController::class, 'comparePhases'])
             ->name('phase.compare');
+        Route::get('/contests/{contest}/phases/compare/print', [ValidatorController::class, 'printPhaseComparison'])
+            ->name('phase.compare.print');
         Route::get('/contests/{contest}/phases/{phase}/results', [ValidatorController::class, 'printPhaseResults'])
             ->whereNumber('phase')
             ->name('phase.results');
@@ -176,6 +178,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('tabulation.index');
         Route::get('/contests/{contest}/tabulation', [TabulationController::class, 'show'])
             ->name('tabulation.show');
+        Route::get('/contests/{contest}/tabulation/phases/print', [TabulationController::class, 'printPhaseComparison'])
+            ->name('tabulation.phases.print');
         Route::post('/contests/{contest}/tabulation/recompute', [TabulationController::class, 'recompute'])
             ->name('tabulation.recompute');
         Route::post('/contests/{contest}/tabulation/recompute-now', [TabulationController::class, 'recomputeNow'])

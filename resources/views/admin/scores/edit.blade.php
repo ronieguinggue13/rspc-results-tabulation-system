@@ -102,7 +102,9 @@
                     @php
                         $blindCode = $phase !== null
                             ? ($contestant->phaseCodes->firstWhere('phase', $phase)?->code ?? $contestant->pen_name)
-                            : $contestant->pen_name;
+                            : ($contest->category->type === 'group'
+                                ? ($contestant->phaseCodes->firstWhere('phase', 1)?->code ?? $contestant->pen_name)
+                                : $contestant->pen_name);
                     @endphp
                     <section class="rounded-md border border-gray-200 p-4" data-contestant-row data-code-row="{{ $blindCode }}">
                         <h3 class="font-semibold text-gray-900">{{ $blindCode }}</h3>

@@ -8,6 +8,7 @@ use App\Models\PhaseCode;
 use DomainException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class PhaseCodeGenerator
@@ -122,7 +123,8 @@ class PhaseCodeGenerator
                 );
             }
 
-            $hasScoringData = $contest->scores()->where('phase', $phase)->exists()
+            $scorePhases = $contest->category->type === 'individual' ? [$phase] : [0, $phase];
+            $hasScoringData = $contest->scores()->whereIn('phase_key', $scorePhases)->exists()
                 || $contest->phaseResults()->where('phase', $phase)->exists()
                 || $contest->phaseVerifications()->where('phase', $phase)->exists()
                 || $contest->contestants()
@@ -171,15 +173,25 @@ class PhaseCodeGenerator
                 ->where('phase', $phase)
                 ->delete();
 
+            if ($contest->category->type === 'group') {
+                foreach ($contestants as $contestant) {
+                    $contestant->update(['pen_name' => (string) Str::uuid()]);
+                }
+            }
+
             foreach ($contestants as $contestant) {
                 $suffix = $newSuffixes[$contestant->id];
+                $code = $this->phaseCodeForContestant($contestant, $phase, $suffix);
                 PhaseCode::query()->create([
                     'contest_id' => $contest->id,
                     'contestant_id' => $contestant->id,
                     'phase' => $phase,
                     'suffix' => $suffix,
-                    'code' => $this->phaseCodeForContestant($contestant, $phase, $suffix),
+                    'code' => $code,
                 ]);
+                if ($contest->category->type === 'group') {
+                    $contestant->update(['pen_name' => $code]);
+                }
             }
 
             return PhaseCode::query()

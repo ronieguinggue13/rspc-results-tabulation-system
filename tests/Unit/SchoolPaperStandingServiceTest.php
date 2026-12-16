@@ -29,6 +29,43 @@ class SchoolPaperStandingServiceTest extends TestCase
         $this->assertCount(7, $standings);
     }
 
+    public function test_publications_are_ranked_by_placements_and_rank_sum_across_all_lenses(): void
+    {
+        $results = [];
+        foreach ([
+            ['Beacon', 'Elementary', 'English', 1, false],
+            ['Beacon', 'Secondary', 'Filipino', 4, false],
+            ['Gazette', 'Elementary', 'Filipino', 2, false],
+            ['Gazette', 'Secondary', 'English', 3, false],
+            ['Chronicle', 'Secondary', 'English', 1, false],
+            ['Daily', 'Elementary', 'English', 2, false],
+            ['Echo', 'Secondary', 'Filipino', 3, false],
+            ['Forum', 'Elementary', 'Filipino', 4, false],
+            ['Disqualified', 'Elementary', 'English', 1, true],
+            ['Sixth', 'Elementary', 'English', 6, false],
+        ] as [$paper, $level, $language, $rank, $disqualified]) {
+            $results[] = $this->fixtureResult(1, 'ADN', 'Agusan del Norte', $level, $language, $rank) + [
+                'paper_id' => $paper,
+                'paper_name' => $paper,
+            ];
+            $results[array_key_last($results)]['is_disqualified'] = $disqualified;
+        }
+
+        $standings = (new SchoolPaperStandingService)->calculatePapers($results);
+        $this->assertCount(7, $standings);
+        $this->assertCount(5, $standings['overall']);
+        $this->assertSame('Beacon', $standings['overall'][0]['paper_name']);
+        $this->assertSame('Gazette', $standings['overall'][1]['paper_name']);
+        $this->assertSame(2, $standings['overall'][0]['top_five_count']);
+        $this->assertSame(5, $standings['overall'][0]['rank_sum']);
+        $this->assertSame('Beacon', $standings['elementary_english'][0]['paper_name']);
+        $this->assertSame('Gazette', $standings['elementary_filipino'][0]['paper_name']);
+        $this->assertSame('Chronicle', $standings['secondary_english'][0]['paper_name']);
+        $this->assertSame('Echo', $standings['secondary_filipino'][0]['paper_name']);
+        $this->assertNotContains('Disqualified', array_column($standings['overall'], 'paper_name'));
+        $this->assertNotContains('Sixth', array_column($standings['overall'], 'paper_name'));
+    }
+
     private function fixtureResult(
         int $divisionId,
         string $divisionCode,

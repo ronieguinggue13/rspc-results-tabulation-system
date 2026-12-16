@@ -582,6 +582,8 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertForbidden();
         $this->get(route('validator.phase.compare', $targetContest))
             ->assertForbidden();
+        $this->get(route('validator.phase.compare.print', $targetContest))
+            ->assertForbidden();
         $this->get(route('validator.phase.results', [$targetContest, 1]))
             ->assertForbidden();
         $this->get(route('validator.results', $targetContest))
