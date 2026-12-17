@@ -33,12 +33,14 @@
                         @endauth
                         <a href="{{ route('public.results.index') }}"
                            class="rounded-md border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-                            View published results
+                            View public results
                         </a>
-                        <a href="{{ route('public.results.presentation') }}"
-                           class="rounded-md border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-                            Winners presentation
-                        </a>
+                        @role('presenter')
+                            <a href="{{ route('public.results.presentation') }}"
+                               class="rounded-md border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                                Winners presentation
+                            </a>
+                        @endrole
                     </div>
                 </div>
                 <div class="flex min-h-72 items-center justify-center bg-indigo-700 p-10 text-white md:min-h-full">

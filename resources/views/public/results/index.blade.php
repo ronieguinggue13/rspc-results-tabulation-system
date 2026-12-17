@@ -14,7 +14,9 @@
                 <h1 class="mt-1 text-xl font-semibold">Published Results</h1>
             </div>
             <div class="flex flex-wrap gap-4">
-                <a href="{{ route('public.results.presentation') }}" class="text-sm font-medium text-indigo-700 hover:text-indigo-900">Winners presentation</a>
+                @if ($isPresenter)
+                    <a href="{{ route('public.results.presentation') }}" class="text-sm font-medium text-indigo-700 hover:text-indigo-900">Winners presentation</a>
+                @endif
                 <a href="{{ url('/') }}" class="text-sm font-medium text-indigo-700 hover:text-indigo-900">Home</a>
             </div>
         </div>
@@ -39,6 +41,9 @@
                                         <div>
                                             <p class="font-medium">{{ $contest->category->name }}</p>
                                             <p class="text-sm text-gray-600">{{ $contest->level }} / {{ $contest->language }}</p>
+                                            @if ($isPresenter)
+                                                <p class="text-xs text-gray-500">{{ $contest->public_results_open ? 'Public access open' : 'Presenter only' }}</p>
+                                            @endif
                                         </div>
                                         <span class="text-sm font-medium text-indigo-700">View results</span>
                                     </a>
@@ -48,7 +53,7 @@
                     @endif
                 @endforeach
                 @if ($contests->isEmpty())
-                    <p class="px-6 py-8 text-sm text-gray-600">No contest results have been published.</p>
+                    <p class="px-6 py-8 text-sm text-gray-600">{{ $isPresenter ? 'No contest results have been published.' : 'No contest results are open to the public.' }}</p>
                 @endif
             </div>
         </section>

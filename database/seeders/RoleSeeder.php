@@ -20,6 +20,7 @@ class RoleSeeder extends Seeder
             'viewer',
             'registrar',
             'validator',
+            'presenter',
             'proctor',
             'delegation_official',
         ] as $name) {

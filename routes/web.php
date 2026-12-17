@@ -105,12 +105,15 @@ Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
             ->name('phase-two-codes');
     });
 
-Route::get('/results', [PublicResultsController::class, 'index'])
-    ->name('public.results.index');
-Route::get('/results/presentation', [PublicResultsController::class, 'presentation'])
-    ->name('public.results.presentation');
-Route::get('/results/{contest}', [PublicResultsController::class, 'show'])
-    ->name('public.results.show');
+Route::middleware('cache.headers:private;no_store')->group(function () {
+    Route::get('/results', [PublicResultsController::class, 'index'])
+        ->name('public.results.index');
+    Route::get('/results/presentation', [PublicResultsController::class, 'presentation'])
+        ->middleware(['auth', 'verified', 'role:presenter'])
+        ->name('public.results.presentation');
+    Route::get('/results/{contest}', [PublicResultsController::class, 'show'])
+        ->name('public.results.show');
+});
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -213,6 +216,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('tabulation.selections');
         Route::post('/contests/{contest}/status', [TabulationController::class, 'changeStatus'])
             ->name('contest.status');
+        Route::post('/contests/{contest}/public-results', [TabulationController::class, 'changePublicResultsAccess'])
+            ->name('contest.public-results');
         Route::get('/criteria', [CriterionController::class, 'index'])
             ->name('criteria.index');
         Route::post('/categories/{category}/criteria', [CriterionController::class, 'update'])

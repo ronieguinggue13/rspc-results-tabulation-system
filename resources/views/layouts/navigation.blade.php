@@ -15,6 +15,14 @@
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
                     </x-nav-link>
+                    @role('presenter')
+                        <x-nav-link :href="route('public.results.index')" :active="request()->routeIs('public.results.index')">
+                            {{ __('Published Results') }}
+                        </x-nav-link>
+                        <x-nav-link :href="route('public.results.presentation')" :active="request()->routeIs('public.results.presentation')">
+                            {{ __('Winners Presentation') }}
+                        </x-nav-link>
+                    @endrole
                     @role('judge')
                         <x-nav-link :href="route('judge.score-sheets.index')" :active="request()->routeIs('judge.score-sheets.*')">
                             {{ __('Score Sheets') }}
@@ -132,6 +140,14 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
+            @role('presenter')
+                <x-responsive-nav-link :href="route('public.results.index')" :active="request()->routeIs('public.results.index')">
+                    {{ __('Published Results') }}
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('public.results.presentation')" :active="request()->routeIs('public.results.presentation')">
+                    {{ __('Winners Presentation') }}
+                </x-responsive-nav-link>
+            @endrole
             @hasanyrole('super_admin|RTWG_admin')
                 <x-responsive-nav-link :href="route('admin.assignments.by-event')" :active="request()->routeIs('admin.assignments.by-event*')">
                     {{ __('Judges by Event') }}

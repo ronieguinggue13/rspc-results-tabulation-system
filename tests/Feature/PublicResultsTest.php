@@ -8,9 +8,12 @@ use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\FinalResult;
 use App\Models\TeamMember;
+use App\Models\User;
+use Database\Seeders\RoleSeeder;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class PublicResultsTest extends TestCase
@@ -19,6 +22,7 @@ class PublicResultsTest extends TestCase
 
     public function test_presentation_reveals_published_top_three_in_reverse_order_then_recap(): void
     {
+        $this->actingAsPresenter();
         $category = ContestCategory::factory()->create(['name' => 'News Writing', 'type' => 'individual']);
         $contest = Contest::factory()->for($category, 'category')->create(['status' => 'published']);
         $draft = Contest::factory()->for($category, 'category')->create([
@@ -75,6 +79,7 @@ class PublicResultsTest extends TestCase
 
     public function test_presentation_includes_group_members_and_handles_no_published_results(): void
     {
+        $this->actingAsPresenter();
         $this->get(route('public.results.presentation'))
             ->assertOk()
             ->assertSee('No published top-three results are available yet.');
@@ -109,6 +114,7 @@ class PublicResultsTest extends TestCase
             'level' => 'Elementary',
             'language' => 'English',
             'status' => 'published',
+            'public_results_open' => true,
         ]);
         $draft = Contest::factory()->for($category, 'category')->create([
             'level' => 'Secondary',
@@ -140,6 +146,7 @@ class PublicResultsTest extends TestCase
         ]);
         $contest = Contest::factory()->for($category, 'category')->create([
             'status' => 'published',
+            'public_results_open' => true,
         ]);
         $division = Division::factory()->create([
             'code' => 'ADN',
@@ -164,5 +171,128 @@ class PublicResultsTest extends TestCase
             ->assertDontSee('Private Contestant')
             ->assertDontSee('judge')
             ->assertDontSee('Judge');
+    }
+
+    public function test_public_access_is_per_contest_and_does_not_leak_private_standings(): void
+    {
+        $open = Contest::factory()->for(
+            ContestCategory::factory()->create(['name' => 'Open Event', 'type' => 'individual']), 'category'
+        )->create(['status' => 'published', 'public_results_open' => true]);
+        $private = Contest::factory()->for(
+            ContestCategory::factory()->create(['name' => 'Private Event', 'type' => 'individual']), 'category'
+        )->create(['status' => 'published']);
+        foreach ([[$open, 'OPEN', 'OPEN-CODE'], [$private, 'HIDE', 'PRIVATE-CODE']] as [$contest, $code, $blindCode]) {
+            $division = Division::factory()->create(['code' => $code]);
+            $entry = Contestant::factory()->for($contest)->for($division)->create(['pen_name' => $blindCode]);
+            FinalResult::factory()->create([
+                'contest_id' => $contest->id, 'contestant_id' => $entry->id, 'final_rank' => 1,
+                'is_disqualified' => false,
+            ]);
+        }
+
+        $response = $this->get(route('public.results.index'))
+            ->assertOk()->assertSee('Open Event')->assertSee('OPEN')
+            ->assertDontSee('Private Event')->assertDontSee('HIDE')
+            ->assertDontSee('Winners presentation');
+        $this->get('/')->assertOk()->assertDontSee('Winners presentation');
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', $response->headers->get('Cache-Control'));
+        $this->get(route('public.results.show', $private))->assertNotFound();
+        $this->get(route('public.results.show', $open))->assertOk()->assertSee('OPEN-CODE');
+        $this->get(route('public.results.presentation'))->assertRedirect(route('login'));
+
+        Role::findOrCreate('judge', 'web');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $this->actingAs($judge)->get(route('public.results.presentation'))->assertForbidden();
+        $this->get(route('public.results.show', $private))->assertNotFound();
+
+        $this->actingAsPresenter();
+        $this->get(route('dashboard'))->assertOk()->assertSee('Winners Presentation');
+        $this->get('/')->assertOk()->assertSee('Winners presentation');
+        $this->get(route('public.results.index'))
+            ->assertOk()->assertSee('Open Event')->assertSee('Private Event')
+            ->assertSee('OPEN')->assertSee('HIDE')->assertSee('Presenter only');
+        $this->get(route('public.results.show', $private))->assertOk()->assertSee('PRIVATE-CODE');
+        $this->get(route('public.results.presentation'))->assertOk();
+    }
+
+    public function test_admin_controls_public_release_and_unpublishing_resets_it(): void
+    {
+        $this->seed(RoleSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $presenter = User::factory()->create();
+        $presenter->assignRole('presenter');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $contest = Contest::factory()->create(['status' => 'locked', 'public_results_open' => true]);
+        $url = route('admin.contest.public-results', $contest);
+        $open = ['action' => 'open', 'confirmed' => 1];
+
+        $this->post($url, $open)->assertRedirect(route('login'));
+        $this->actingAs($presenter)->post($url, $open)->assertForbidden();
+        $this->actingAs($validator)->post($url, $open)->assertForbidden();
+        $this->actingAs($admin)->post($url, $open)->assertSessionHasErrors('contest');
+        $this->post(route('admin.contest.status', $contest), ['action' => 'publish', 'confirmed' => 1])
+            ->assertSessionHasNoErrors();
+        $this->assertFalse($contest->fresh()->public_results_open);
+        $this->get(route('public.results.show', $contest))->assertNotFound();
+        $this->get(route('public.results.presentation'))->assertForbidden();
+        $this->get(route('admin.tabulation.show', $contest))->assertOk()->assertSee('Open public results');
+        $this->post($url, ['action' => 'open'])->assertSessionHasErrors('confirmed');
+        $this->post($url, $open)->assertSessionHasNoErrors();
+        $this->assertTrue($contest->fresh()->public_results_open);
+        $this->get(route('public.results.show', $contest))->assertOk();
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'opened_public_results', 'model_id' => (string) $contest->id, 'user_id' => $admin->id,
+        ]);
+        $this->get(route('admin.tabulation.show', $contest))->assertSee('Close public results');
+        $this->post($url, ['action' => 'close', 'confirmed' => 1])->assertSessionHasNoErrors();
+        $this->assertFalse($contest->fresh()->public_results_open);
+        $this->get(route('public.results.show', $contest))->assertNotFound();
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'closed_public_results', 'model_id' => (string) $contest->id, 'user_id' => $admin->id,
+        ]);
+        $this->post($url, $open)->assertSessionHasNoErrors();
+        $this->post(route('admin.contest.status', $contest), ['action' => 'unlock', 'confirmed' => 1])
+            ->assertSessionHasNoErrors();
+        $this->assertFalse($contest->fresh()->public_results_open);
+        $this->post(route('admin.contest.status', $contest), ['action' => 'publish', 'confirmed' => 1])
+            ->assertSessionHasNoErrors();
+        $this->assertFalse($contest->fresh()->public_results_open);
+        $this->get(route('public.results.show', $contest))->assertNotFound();
+    }
+
+    public function test_presenter_role_is_available_for_admin_account_creation(): void
+    {
+        $this->seed(RoleSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->get(route('admin.settings.index'))->assertOk()->assertSee('presenter');
+        $this->post(route('admin.settings.users.store'), [
+            'name' => 'Presenter Team', 'email' => 'presenter@example.test',
+            'password' => 'password123', 'password_confirmation' => 'password123', 'roles' => ['presenter'],
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue(User::query()->where('email', 'presenter@example.test')->firstOrFail()->hasRole('presenter'));
+    }
+
+    public function test_existing_published_contests_start_closed_after_migration(): void
+    {
+        $migration = require database_path('migrations'.DIRECTORY_SEPARATOR.'2026_12_17_000005_add_public_results_access_to_contests.php');
+        $migration->down();
+        $contest = Contest::factory()->create(['status' => 'published']);
+        $migration->up();
+
+        $this->assertFalse($contest->fresh()->public_results_open);
+        $this->get(route('public.results.show', $contest))->assertNotFound();
+    }
+
+    private function actingAsPresenter(): void
+    {
+        Role::findOrCreate('presenter', 'web');
+        $presenter = User::factory()->create();
+        $presenter->assignRole('presenter');
+        $this->actingAs($presenter);
     }
 }

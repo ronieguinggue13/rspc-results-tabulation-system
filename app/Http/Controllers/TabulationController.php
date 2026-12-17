@@ -215,4 +215,27 @@ class TabulationController extends Controller
 
         return back()->with('status', 'Contest status updated.');
     }
+
+    public function changePublicResultsAccess(Request $request, Contest $contest, ContestStatusService $statusService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'action' => ['required', 'in:open,close'],
+            'confirmed' => ['required', 'accepted'],
+        ]);
+
+        try {
+            $statusService->setPublicResultsAccess(
+                $contest,
+                $validated['action'] === 'open',
+                (int) $request->user()->id,
+                (string) $request->ip()
+            );
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors());
+        }
+
+        return back()->with('status', $validated['action'] === 'open'
+            ? 'Contest results are now public.'
+            : 'Public access to contest results is closed.');
+    }
 }

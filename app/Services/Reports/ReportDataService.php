@@ -36,11 +36,12 @@ class ReportDataService
         ];
     }
 
-    public function standings(): array
+    public function standings(bool $publicOnly = false): array
     {
         $contestResults = [];
 
-        foreach (Contest::query()->with(['category'])->where('status', 'published')->get() as $contest) {
+        foreach (Contest::query()->with(['category'])->where('status', 'published')
+            ->when($publicOnly, fn ($query) => $query->where('public_results_open', true))->get() as $contest) {
             foreach ($contest->finalResults()->with(['contestant.division'])->get() as $result) {
                 if ($result->contestant->full_name === 'NO ENTRY') {
                     continue;

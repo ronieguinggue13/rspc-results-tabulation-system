@@ -77,13 +77,31 @@
                             <input type="hidden" name="action" value="publish">
                             <input type="hidden" name="confirmed" value="1">
                             <button type="submit"
-                                    onclick="return confirm('Publish this contest? Public results will become available.')"
+                                    onclick="return confirm('Publish this contest for the presenter team? Public access remains closed.')"
                                     class="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white">
                                 Publish contest
                             </button>
                         </form>
                     @endif
                 </div>
+                @if ($contest->status === 'published')
+                    <div class="mt-4 border-t border-gray-200 pt-4">
+                        <p class="text-sm text-gray-700">
+                            Public results access: <strong>{{ $contest->public_results_open ? 'Open' : 'Closed' }}</strong>.
+                            Presenter accounts can view published results regardless of this setting.
+                        </p>
+                        <form method="POST" action="{{ route('admin.contest.public-results', $contest) }}" class="mt-3">
+                            @csrf
+                            <input type="hidden" name="action" value="{{ $contest->public_results_open ? 'close' : 'open' }}">
+                            <input type="hidden" name="confirmed" value="1">
+                            <button type="submit"
+                                    onclick="return confirm('{{ $contest->public_results_open ? 'Close public access to these results?' : 'Open these results to the public?' }}')"
+                                    class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700">
+                                {{ $contest->public_results_open ? 'Close public results' : 'Open public results' }}
+                            </button>
+                        </form>
+                    </div>
+                @endif
             </div>
 
             @if ($contest->category->type === 'school_paper')

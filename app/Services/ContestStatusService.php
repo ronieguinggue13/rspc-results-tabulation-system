@@ -35,7 +35,11 @@ class ContestStatusService
                 ]);
             }
 
+            $oldPublicAccess = $lockedContest->public_results_open;
             $changes = ['status' => $newStatus];
+            if ($oldStatus === 'published' || $newStatus === 'published') {
+                $changes['public_results_open'] = false;
+            }
             if ($oldStatus === 'locked' && $newStatus === 'ongoing') {
                 $changes['validator_confirmed_at'] = null;
                 $changes['validator_confirmed_by'] = null;
@@ -48,17 +52,51 @@ class ContestStatusService
                 $newValues['reason'] = $reason;
             }
 
+            $oldValues = ['status' => $oldStatus];
+            if (array_key_exists('public_results_open', $changes)) {
+                $oldValues['public_results_open'] = $oldPublicAccess;
+                $newValues['public_results_open'] = false;
+            }
+
             AuditLog::create([
                 'user_id' => $userId,
                 'action' => "changed_contest_status_from_{$oldStatus}_to_{$newStatus}",
                 'model' => Contest::class,
                 'model_id' => (string) $lockedContest->id,
-                'old' => ['status' => $oldStatus],
+                'old' => $oldValues,
                 'new' => $newValues,
                 'ip' => $ipAddress,
             ]);
 
             return $lockedContest;
+        });
+    }
+
+    public function setPublicResultsAccess(Contest $contest, bool $open, int $userId, string $ipAddress): void
+    {
+        DB::transaction(function () use ($contest, $open, $userId, $ipAddress): void {
+            $lockedContest = Contest::query()->lockForUpdate()->findOrFail($contest->id);
+            if ($lockedContest->status !== 'published') {
+                throw ValidationException::withMessages([
+                    'contest' => 'Only published contests can be opened to the public.',
+                ]);
+            }
+            if ($lockedContest->public_results_open === $open) {
+                throw ValidationException::withMessages([
+                    'contest' => 'Public access is already in the requested state. Refresh and try again.',
+                ]);
+            }
+
+            $lockedContest->update(['public_results_open' => $open]);
+            AuditLog::create([
+                'user_id' => $userId,
+                'action' => $open ? 'opened_public_results' : 'closed_public_results',
+                'model' => Contest::class,
+                'model_id' => (string) $lockedContest->id,
+                'old' => ['public_results_open' => ! $open],
+                'new' => ['public_results_open' => $open],
+                'ip' => $ipAddress,
+            ]);
         });
     }
 

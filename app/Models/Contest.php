@@ -27,6 +27,7 @@ class Contest extends Model
         'validator_confirmed_at',
         'validator_confirmed_by',
         'confirmed_results_printed_at',
+        'public_results_open',
     ];
 
     protected function casts(): array
@@ -34,6 +35,7 @@ class Contest extends Model
         return [
             'validator_confirmed_at' => 'datetime',
             'confirmed_results_printed_at' => 'datetime',
+            'public_results_open' => 'boolean',
         ];
     }
 
