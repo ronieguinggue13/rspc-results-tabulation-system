@@ -25,6 +25,7 @@ class ReportDataService
             ->with(['contestant.division'])
             ->where('is_disqualified', false)
             ->whereNotNull('final_rank')
+            ->whereHas('contestant', fn ($query) => $query->where('full_name', '!=', 'NO ENTRY'))
             ->orderBy('final_rank')
             ->limit($limit)
             ->get();
@@ -41,6 +42,9 @@ class ReportDataService
 
         foreach (Contest::query()->with(['category'])->where('status', 'published')->get() as $contest) {
             foreach ($contest->finalResults()->with(['contestant.division'])->get() as $result) {
+                if ($result->contestant->full_name === 'NO ENTRY') {
+                    continue;
+                }
                 $division = $result->contestant->division;
 
                 $contestResults[] = [
@@ -88,6 +92,7 @@ class ReportDataService
                     ->with(['contestant.division'])
                     ->where('is_disqualified', false)
                     ->whereNotNull('final_rank')
+                    ->whereHas('contestant', fn ($query) => $query->where('full_name', '!=', 'NO ENTRY'))
                     ->orderBy('final_rank')
                     ->limit($limit)
                     ->get() as $result

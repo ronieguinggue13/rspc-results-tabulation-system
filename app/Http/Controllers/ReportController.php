@@ -339,7 +339,9 @@ class ReportController extends Controller
             $criteria = $contest->category->criteria()->orderBy('sort')->get();
         }
 
-        $contestants = $contest->contestants()->with(['division'])->orderBy('id')->get();
+        $contestants = $contest->contestants()
+            ->when(in_array($contest->category->type, ['individual', 'group'], true), fn ($query) => $query->where('full_name', '!=', 'NO ENTRY'))
+            ->with(['division'])->orderBy('id')->get();
 
         $pdf = Pdf::loadView('reports.judge-score-sheet', [
             'contest' => $contest,

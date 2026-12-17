@@ -26,7 +26,10 @@ class JudgeScoreSheetExport implements FromCollection, WithHeadings
 
         $rows = collect();
 
-        foreach ($this->contest->contestants()->with(['division'])->orderBy('id')->get() as $contestant) {
+        $contestants = $this->contest->contestants()
+            ->when(in_array($this->contest->category->type, ['individual', 'group'], true), fn ($query) => $query->where('full_name', '!=', 'NO ENTRY'))
+            ->with(['division'])->orderBy('id')->get();
+        foreach ($contestants as $contestant) {
             $row = [
                 'code' => $contestant->pen_name,
                 'division' => $contestant->division->code,

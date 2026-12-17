@@ -53,6 +53,7 @@ class JudgeScoreSheetController extends Controller
         }
 
         $contestants = $contest->contestants()
+            ->when(in_array($contest->category->type, ['individual', 'group'], true), fn ($query) => $query->where('full_name', '!=', 'NO ENTRY'))
             ->with([
                 'division',
                 'phaseCodes' => fn ($query) => $phase === null

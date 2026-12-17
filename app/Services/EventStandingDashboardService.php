@@ -50,6 +50,9 @@ class EventStandingDashboardService
 
         foreach ($contests as $contest) {
             foreach ($contest->finalResults()->with(['contestant.division'])->get() as $result) {
+                if ($result->contestant->full_name === 'NO ENTRY') {
+                    continue;
+                }
                 $division = $result->contestant->division;
                 $contestResults[] = [
                     'division_id' => $division->id,

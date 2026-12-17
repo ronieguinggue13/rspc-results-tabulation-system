@@ -33,7 +33,9 @@ class AdminScoreEntryController extends Controller
             $criteria = $contest->category->criteria()->orderBy('sort')->get();
         }
 
-        $contestants = $contest->contestants()->with(['division', 'phaseCodes'])->orderBy('id')->get();
+        $contestants = $contest->contestants()
+            ->when(in_array($contest->category->type, ['individual', 'group'], true), fn ($query) => $query->where('full_name', '!=', 'NO ENTRY'))
+            ->with(['division', 'phaseCodes'])->orderBy('id')->get();
         $selectedJudgeId = old('judge_id', $request->query('judge_id'));
         $phaseInput = old('phase', $request->query('phase'));
         $phase = $contest->category->type === 'individual' && is_numeric($phaseInput)

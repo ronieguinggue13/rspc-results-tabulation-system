@@ -19,6 +19,7 @@ class OfficialResultsExport implements FromCollection, WithHeadings
             ->with(['contestant.division'])
             ->where('is_disqualified', false)
             ->whereNotNull('final_rank')
+            ->whereHas('contestant', fn ($query) => $query->where('full_name', '!=', 'NO ENTRY'))
             ->orderBy('final_rank')
             ->limit($limit)
             ->get()

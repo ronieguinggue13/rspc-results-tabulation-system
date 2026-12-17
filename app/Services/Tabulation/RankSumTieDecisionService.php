@@ -112,7 +112,7 @@ class RankSumTieDecisionService
     {
         $results = collect($calculated)->map(fn (array $entry): array => [
             'contestant_id' => (int) $entry['contestant_id'],
-            'rank_sum' => $entry['rank_sum'] === null ? null : (int) $entry['rank_sum'],
+            'rank_sum' => $entry['rank_sum'] === null ? null : (float) $entry['rank_sum'],
             'is_disqualified' => (bool) $entry['is_disqualified'],
         ])->sortBy('contestant_id')->values()->all();
 

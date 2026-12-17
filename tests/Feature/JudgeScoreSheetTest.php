@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exports\JudgeScoreSheetExport;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
@@ -160,6 +161,51 @@ class JudgeScoreSheetTest extends TestCase
             'judge_id' => $fixture['judge']->id,
             'raw_score' => 90,
         ]);
+    }
+
+    public function test_no_entry_is_not_scored_on_individual_or_group_sheets(): void
+    {
+        $fixture = $this->createFixture();
+        $placeholder = Contestant::factory()->for($fixture['contest'])->create([
+            'full_name' => 'NO ENTRY', 'pen_name' => 'PLACEHOLDER-CODE',
+        ]);
+        $url = route('judge.score-sheets.update', ['contest' => $fixture['contest'], 'phase' => 1]);
+        $this->actingAs($fixture['judge_user'])
+            ->get(route('judge.score-sheets.edit', ['contest' => $fixture['contest'], 'phase' => 1]))
+            ->assertOk()->assertDontSee('PLACEHOLDER-CODE');
+        $this->post($url, [
+            'action' => 'submit',
+            'scores' => [
+                $fixture['contestant']->id => [$fixture['criterion']->id => 0],
+                $placeholder->id => [$fixture['criterion']->id => 90],
+            ],
+        ])->assertSessionHasErrors('scores');
+        $this->post($url, [
+            'action' => 'submit',
+            'scores' => [$fixture['contestant']->id => [$fixture['criterion']->id => 0]],
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('scores', ['contestant_id' => $placeholder->id]);
+
+        $group = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')->create();
+        $team = Contestant::factory()->for($group)->create();
+        $emptyTeam = Contestant::factory()->for($group)->create(['full_name' => 'NO ENTRY', 'pen_name' => 'EMPTY-TEAM']);
+        $criterion = Criterion::create([
+            'contest_id' => $group->id, 'group_name' => 'General', 'name' => 'Content',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $group->judges()->attach($fixture['judge']);
+        $this->get(route('judge.score-sheets.edit', $group))->assertOk()->assertDontSee('EMPTY-TEAM');
+        $this->assertCount(1, (new JudgeScoreSheetExport($group, $fixture['judge'], null))->collection());
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->get(route('admin.scores.edit', ['contest' => $group, 'judge_id' => $fixture['judge']->id]))
+            ->assertOk()->assertDontSee('EMPTY-TEAM');
+        $this->actingAs($fixture['judge_user']);
+        $this->post(route('judge.score-sheets.update', $group), [
+            'action' => 'submit', 'scores' => [$team->id => [$criterion->id => 75]],
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('scores', ['contestant_id' => $emptyTeam->id]);
     }
 
     public function test_submit_requires_all_scores_and_rejects_out_of_range_values(): void

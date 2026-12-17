@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exports\OfficialResultsExport;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
@@ -14,7 +15,10 @@ use App\Models\PhaseCode;
 use App\Models\PhaseResult;
 use App\Models\Score;
 use App\Models\User;
+use App\Services\EventStandingDashboardService;
+use App\Services\Reports\ReportDataService;
 use App\Services\Tabulation\ContestTabulationService;
+use App\Services\Tabulation\RankSumTieDecisionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -408,6 +412,196 @@ class TabulationTest extends TestCase
         $this->assertDatabaseHas('final_results', [
             'contest_id' => $contest->id, 'contestant_id' => $contestants[1]->id, 'rank_sum' => 66.67, 'final_rank' => 2,
         ]);
+    }
+
+    public function test_individual_no_entries_are_automatically_ranked_after_a_real_zero_score(): void
+    {
+        $fixture = $this->createIndividualFixture();
+        $contest = $fixture['contest'];
+        $criterion = $contest->criteria()->firstOrFail();
+        $judge = $contest->judges()->firstOrFail();
+        $zero = Contestant::factory()->for($contest)->create();
+        $placeholders = Contestant::factory()->count(2)->for($contest)->create(['full_name' => 'NO ENTRY']);
+
+        foreach ([1, 2, 3] as $phase) {
+            foreach ([[$zero, 0], [$placeholders[0], 99]] as [$contestant, $score]) {
+                Score::create([
+                    'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+                    'judge_id' => $judge->id, 'phase' => $phase,
+                    'criterion_id' => $criterion->id, 'raw_score' => $score,
+                ]);
+            }
+        }
+
+        $tabulation = app(ContestTabulationService::class);
+        $preview = collect($tabulation->previewPhase($contest, 1))->keyBy('contestant_id');
+        $this->assertEquals(3, $preview[$zero->id]['rank']);
+        $this->assertEquals(4.5, $preview[$placeholders[0]->id]['rank']);
+        $this->assertEquals(0, $preview[$placeholders[0]->id]['total_score']);
+        $tabulation->recompute($contest);
+
+        foreach ($placeholders as $placeholder) {
+            foreach ([1, 2, 3] as $phase) {
+                $this->assertDatabaseHas('phase_results', [
+                    'contest_id' => $contest->id, 'contestant_id' => $placeholder->id,
+                    'phase' => $phase, 'total_score' => 0, 'rank' => 4.5,
+                ]);
+            }
+            $this->assertDatabaseHas('final_results', [
+                'contest_id' => $contest->id, 'contestant_id' => $placeholder->id,
+                'rank_sum' => 13.5, 'final_rank' => 4.5, 'needs_committee_decision' => false,
+            ]);
+            $this->assertDatabaseMissing('overall_points', [
+                'contest_id' => $contest->id, 'division_id' => $placeholder->division_id,
+            ]);
+        }
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id, 'contestant_id' => $zero->id, 'final_rank' => 3,
+        ]);
+        $this->assertCount(3, app(ReportDataService::class)->officialResults($contest)['results']);
+        $this->assertCount(3, (new OfficialResultsExport($contest))->collection());
+        $this->actingAs($fixture['admin'])->get(route('admin.tabulation.show', $contest))
+            ->assertOk()->assertDontSee('99.00');
+    }
+
+    public function test_group_no_entries_do_not_trigger_or_interfere_with_real_tie_decisions(): void
+    {
+        $category = ContestCategory::factory()->create(['type' => 'group']);
+        $contest = Contest::factory()->for($category, 'category')->create(['status' => 'ongoing']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'group_name' => 'General', 'name' => 'Content',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $entrants = Contestant::factory()->count(3)->for($contest)->create();
+        $placeholders = Contestant::factory()->count(2)->for($contest)->create(['full_name' => 'NO ENTRY']);
+        $judges = Judge::factory()->count(3)->create();
+        foreach ($judges as $judge) {
+            $contest->judges()->attach($judge);
+            JudgeScoreSheet::create([
+                'contest_id' => $contest->id, 'judge_id' => $judge->id,
+                'status' => 'submitted', 'submitted_at' => now(),
+            ]);
+            foreach ($entrants as $index => $entrant) {
+                Score::create([
+                    'contest_id' => $contest->id, 'contestant_id' => $entrant->id,
+                    'judge_id' => $judge->id, 'criterion_id' => $criterion->id,
+                    'raw_score' => $index === 2 ? 0 : 90,
+                ]);
+            }
+        }
+
+        $tabulation = app(ContestTabulationService::class);
+        $preview = $tabulation->previewGroup($contest);
+        $this->assertDatabaseCount('final_results', 0);
+        foreach ($placeholders as $placeholder) {
+            $this->assertEquals(0, $preview['judgeTotals'][$judges[0]->id][$placeholder->id]);
+            $this->assertEquals(4.5, $preview['judgeRankings'][$judges[0]->id][$placeholder->id]);
+        }
+        $tabulation->recompute($contest);
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id, 'contestant_id' => $entrants[0]->id, 'needs_committee_decision' => true,
+        ]);
+        foreach ($placeholders as $placeholder) {
+            $this->assertDatabaseHas('final_results', [
+                'contest_id' => $contest->id, 'contestant_id' => $placeholder->id,
+                'rank_sum' => 13.5, 'final_rank' => 4.5, 'needs_committee_decision' => false,
+            ]);
+        }
+        $user = User::factory()->create();
+        app(RankSumTieDecisionService::class)->resolve(
+            $contest, 3, [$entrants[0]->id => 1, $entrants[1]->id => 2],
+            'validator', 'Decision', $user->id, '127.0.0.1', $tabulation
+        );
+        $tabulation->recompute($contest);
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id, 'contestant_id' => $entrants[0]->id,
+            'final_rank' => 1, 'needs_committee_decision' => false,
+        ]);
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id, 'contestant_id' => $entrants[2]->id, 'final_rank' => 3,
+        ]);
+        foreach ($placeholders as $placeholder) {
+            $this->assertDatabaseMissing('overall_points', [
+                'contest_id' => $contest->id, 'division_id' => $placeholder->division_id,
+            ]);
+        }
+
+        $contest->update(['status' => 'published']);
+        $standings = app(EventStandingDashboardService::class)->forGroup()['standings'];
+        $this->assertCount(3, $standings);
+        $this->assertCount(3, app(ReportDataService::class)->standings());
+
+        $contest->update(['status' => 'ongoing']);
+        $entrants[0]->finalResult->update(['is_disqualified' => true]);
+        $tabulation->recompute($contest);
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id, 'contestant_id' => $placeholders[0]->id,
+            'final_rank' => 3.5, 'rank_sum' => 10.5, 'needs_committee_decision' => false,
+        ]);
+        $this->assertDatabaseMissing('overall_points', ['contest_id' => $contest->id, 'division_id' => $entrants[0]->division_id]);
+    }
+
+    public function test_only_no_entries_receive_shared_ranks_without_scores(): void
+    {
+        foreach (['individual', 'group'] as $type) {
+            $contest = Contest::factory()->for(
+                ContestCategory::factory()->create(['type' => $type]), 'category'
+            )->create();
+            Criterion::create([
+                'contest_id' => $contest->id, 'group_name' => 'General', 'name' => 'Content',
+                'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+            ]);
+            $placeholders = Contestant::factory()->count(2)->for($contest)->create(['full_name' => 'NO ENTRY']);
+            $judge = Judge::factory()->create();
+            foreach ($type === 'individual' ? [1, 2, 3] : [null] as $phase) {
+                $contest->judges()->attach($judge, ['phase' => $phase]);
+            }
+            app(ContestTabulationService::class)->recompute($contest);
+            foreach ($placeholders as $placeholder) {
+                $this->assertDatabaseHas('final_results', [
+                    'contest_id' => $contest->id, 'contestant_id' => $placeholder->id,
+                    'final_rank' => 1.5, 'rank_sum' => $type === 'individual' ? 4.5 : 1.5,
+                    'needs_committee_decision' => false,
+                ]);
+                $this->assertDatabaseMissing('overall_points', ['contest_id' => $contest->id]);
+            }
+            $this->assertCount(0, app(ReportDataService::class)->officialResults($contest)['results']);
+        }
+    }
+
+    public function test_single_no_entry_is_not_a_winner_or_standings_entry(): void
+    {
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group']), 'category'
+        )->create(['status' => 'ongoing']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'group_name' => 'General', 'name' => 'Content',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $entrant = Contestant::factory()->for($contest)->create();
+        $placeholder = Contestant::factory()->for($contest)->create(['full_name' => 'NO ENTRY']);
+        $judge = Judge::factory()->create();
+        $contest->judges()->attach($judge);
+        JudgeScoreSheet::create([
+            'contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'submitted', 'submitted_at' => now(),
+        ]);
+        Score::create([
+            'contest_id' => $contest->id, 'contestant_id' => $entrant->id,
+            'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'raw_score' => 0,
+        ]);
+        app(ContestTabulationService::class)->recompute($contest);
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id, 'contestant_id' => $placeholder->id,
+            'final_rank' => 2, 'needs_committee_decision' => false,
+        ]);
+        $this->assertDatabaseMissing('overall_points', ['contest_id' => $contest->id, 'division_id' => $placeholder->division_id]);
+        $reports = app(ReportDataService::class);
+        $this->assertCount(1, $reports->officialResults($contest)['results']);
+        $this->assertCount(1, $reports->certificates());
+        $this->assertCount(1, (new OfficialResultsExport($contest))->collection());
+        $contest->update(['status' => 'published']);
+        $this->assertCount(1, $reports->standings());
+        $this->assertCount(1, app(EventStandingDashboardService::class)->forGroup()['topFivePerformingDivisions']);
     }
 
     private function createIndividualFixture(): array

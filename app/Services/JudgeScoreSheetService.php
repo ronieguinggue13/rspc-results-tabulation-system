@@ -47,13 +47,25 @@ class JudgeScoreSheetService
             ]);
         }
 
-        $contestantIds = $contest->contestants()->pluck('contestants.id')->all();
+        $contestants = $contest->contestants()->get(['contestants.id', 'contestants.full_name']);
+        $noEntryIds = in_array($contest->category->type, ['individual', 'group'], true)
+            ? $contestants->where('full_name', 'NO ENTRY')->pluck('id')->all()
+            : [];
+        $contestantIds = $contestants->whereNotIn('id', $noEntryIds)->pluck('id')->all();
         $criteria = $this->criteriaFor($contest);
         $scores = $input['scores'] ?? [];
         $components = $input['components'] ?? [];
         $action = $input['action'];
         $oldScores = [];
         $newScores = [];
+
+        foreach ($noEntryIds as $contestantId) {
+            if (array_key_exists($contestantId, $scores) || array_key_exists($contestantId, $components)) {
+                throw ValidationException::withMessages([
+                    'scores' => 'NO ENTRY scores are automatic and cannot be entered. Refresh the score sheet.',
+                ]);
+            }
+        }
 
         return DB::transaction(function () use (
             $contest,

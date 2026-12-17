@@ -174,11 +174,11 @@ class ContestTabulationService
             ->pluck('contestant_id')
             ->all();
 
-        return $this->phaseRanker->rank(
+        return $this->rankIndividualPhase(
+            $contest,
             $phase,
             $contestantIds,
             $criterionRows,
-            $this->submittedJudgeScores($contest, $phase, $contestantIds),
             $disqualifiedIds,
             $this->zeroedCriteriaByContestant($contest, $criteria)
         );
@@ -223,15 +223,14 @@ class ContestTabulationService
         array $zeroedCriteriaByContestant
     ): void {
         $phaseRanksByContestant = [];
+        $noEntryIds = $this->noEntryIds($contest);
 
         foreach ([1, 2, 3] as $phase) {
-            $judgeScores = $this->submittedJudgeScores($contest, $phase, $contestantIds);
-
-            $phaseResults = $this->phaseRanker->rank(
+            $phaseResults = $this->rankIndividualPhase(
+                $contest,
                 $phase,
                 $contestantIds,
                 $criterionRows,
-                $judgeScores,
                 $disqualifiedIds,
                 $zeroedCriteriaByContestant
             );
@@ -251,7 +250,7 @@ class ContestTabulationService
                     ]
                 );
 
-                if (! $result['is_disqualified']) {
+                if (! $result['is_disqualified'] && ! in_array($contestantId, $noEntryIds, true)) {
                     $phaseRanksByContestant[$contestantId][$phase] = $result['rank'];
                 }
             }
@@ -261,6 +260,20 @@ class ContestTabulationService
             $phaseRanksByContestant,
             $disqualifiedIds
         );
+
+        $eligibleNoEntryIds = array_values(array_diff($noEntryIds, $disqualifiedIds));
+        if ($eligibleNoEntryIds !== []) {
+            $rank = count($phaseRanksByContestant) + (count($eligibleNoEntryIds) + 1) / 2;
+            foreach ($eligibleNoEntryIds as $contestantId) {
+                $calculated[] = [
+                    'contestant_id' => $contestantId,
+                    'rank_sum' => $rank * 3,
+                    'final_rank' => $rank,
+                    'needs_committee_decision' => false,
+                    'is_disqualified' => false,
+                ];
+            }
+        }
 
         $calculated = app(RankSumTieDecisionService::class)->apply($contest, $calculated);
         $this->persistFinalResults($contest, $calculated);
@@ -289,6 +302,9 @@ class ContestTabulationService
     ): array {
         $judgeRankings = [];
         $allJudgeTotals = [];
+        $noEntryIds = $this->noEntryIds($contest);
+        $scoredIds = array_values(array_diff($contestantIds, $noEntryIds));
+        $eligibleNoEntryIds = array_values(array_diff($noEntryIds, $disqualifiedIds));
         $judges = $contest->judges()->whereNull('contest_judge.phase')->orderBy('judges.name')->orderBy('judges.id')->get();
 
         if ($judges->isEmpty()) {
@@ -298,10 +314,10 @@ class ContestTabulationService
         }
 
         foreach ($judges as $judge) {
-            $judgeScores = $this->submittedJudgeScoresForJudge($contest, null, $judge->id, $contestantIds);
+            $judgeScores = $this->submittedJudgeScoresForJudge($contest, null, $judge->id, $scoredIds);
             $judgeTotals = [];
 
-            foreach ($contestantIds as $contestantId) {
+            foreach ($scoredIds as $contestantId) {
                 if (in_array($contestantId, $disqualifiedIds, true)) {
                     continue;
                 }
@@ -348,7 +364,9 @@ class ContestTabulationService
             }
         }
 
-        $ranked = $this->groupRanker->rank($judgeRankings, $disqualifiedIds);
+        $ranked = $judgeRankings === [] && $disqualifiedIds === []
+            ? []
+            : $this->groupRanker->rank($judgeRankings, $disqualifiedIds);
         $calculated = array_map(static fn (array $entry): array => [
             'contestant_id' => $entry['contestant_id'],
             'rank_sum' => $entry['rank_total'],
@@ -366,12 +384,71 @@ class ContestTabulationService
         }
         unset($entry);
 
+        if ($eligibleNoEntryIds !== []) {
+            $rank = count(array_diff($scoredIds, $disqualifiedIds)) + (count($eligibleNoEntryIds) + 1) / 2;
+            foreach ($eligibleNoEntryIds as $contestantId) {
+                $calculated[] = [
+                    'contestant_id' => $contestantId,
+                    'rank_sum' => $rank * $judges->count(),
+                    'final_rank' => $rank,
+                    'needs_committee_decision' => false,
+                    'is_disqualified' => false,
+                ];
+                foreach ($judges as $judge) {
+                    $allJudgeTotals[$judge->id][$contestantId] = 0.0;
+                    $judgeRankings[$judge->id][$contestantId] = $rank;
+                }
+            }
+        }
+
         return [
             'results' => $calculated,
             'judges' => $judges,
             'judgeTotals' => $allJudgeTotals,
             'judgeRankings' => $judgeRankings,
         ];
+    }
+
+    private function rankIndividualPhase(
+        Contest $contest,
+        int $phase,
+        array $contestantIds,
+        array $criterionRows,
+        array $disqualifiedIds,
+        array $zeroedCriteriaByContestant
+    ): array {
+        $noEntryIds = $this->noEntryIds($contest);
+        $scoredIds = array_values(array_diff($contestantIds, $noEntryIds));
+        $eligibleNoEntryIds = array_values(array_diff($noEntryIds, $disqualifiedIds));
+        $results = $this->phaseRanker->rank(
+            $phase,
+            $scoredIds,
+            $criterionRows,
+            $this->submittedJudgeScores($contest, $phase, $scoredIds),
+            $disqualifiedIds,
+            array_intersect_key($zeroedCriteriaByContestant, array_flip($scoredIds))
+        );
+
+        $rank = count(array_filter($results, fn (array $result): bool => ! $result['is_disqualified']))
+            + (count($eligibleNoEntryIds) + 1) / 2;
+        foreach ($noEntryIds as $contestantId) {
+            $disqualified = in_array($contestantId, $disqualifiedIds, true);
+            $results[] = [
+                'contestant_id' => $contestantId,
+                'phase' => $phase,
+                'total_score' => $disqualified ? null : 0.0,
+                'judge_count' => 0,
+                'rank' => $disqualified ? null : $rank,
+                'is_disqualified' => $disqualified,
+            ];
+        }
+
+        return $results;
+    }
+
+    private function noEntryIds(Contest $contest): array
+    {
+        return $contest->contestants()->where('full_name', 'NO ENTRY')->pluck('contestants.id')->all();
     }
 
     private function recomputeSchoolPaper(
@@ -602,7 +679,7 @@ class ContestTabulationService
                 ->whereKey($result['contestant_id'])
                 ->first();
 
-            if (! $contestant) {
+            if (! $contestant || $contestant->full_name === 'NO ENTRY') {
                 continue;
             }
 

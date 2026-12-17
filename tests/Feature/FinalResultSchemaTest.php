@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\FinalResult;
+use App\Models\PhaseResult;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -50,6 +51,40 @@ class FinalResultSchemaTest extends TestCase
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Cannot restore integer rank sums');
+        $migration->down();
+    }
+
+    public function test_rank_migration_rollback_rejects_fractional_ranks(): void
+    {
+        $contest = Contest::factory()->create();
+        $contestant = Contestant::factory()->for($contest)->create();
+        FinalResult::create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'final_rank' => 4.5,
+        ]);
+        $migration = require database_path('migrations'.DIRECTORY_SEPARATOR.'2026_12_17_000004_allow_fractional_result_ranks.php');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Cannot restore integer ranks');
+        $migration->down();
+    }
+
+    public function test_rank_migration_rollback_rejects_fractional_phase_ranks(): void
+    {
+        $contest = Contest::factory()->create();
+        $contestant = Contestant::factory()->for($contest)->create();
+        PhaseResult::create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'phase' => 1,
+            'total_score' => 0,
+            'rank' => 4.5,
+        ]);
+        $migration = require database_path('migrations'.DIRECTORY_SEPARATOR.'2026_12_17_000004_allow_fractional_result_ranks.php');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Cannot restore integer ranks');
         $migration->down();
     }
 }

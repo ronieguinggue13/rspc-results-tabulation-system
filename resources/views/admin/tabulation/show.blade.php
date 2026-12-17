@@ -243,17 +243,21 @@
                                     @php
                                         $judge = $judgeColumn['judge'];
                                         $judgePhase = $judgeColumn['phase'];
-                                        $judgeTotal = null;
+                                        $isNoEntry = $contestant->full_name === 'NO ENTRY'
+                                            && in_array($contest->category->type, ['individual', 'group'], true);
+                                        $judgeTotal = $isNoEntry ? 0 : null;
                                         $criterionScores = [];
-                                        foreach ($criteria as $criterion) {
-                                            $score = $scores->get(
-                                                $contestant->id.'|'.$judge->id.'|'.($judgePhase ?? 0).'|'.$criterion->id
-                                            );
-                                            if ($score) {
-                                                $criterionScores[$criterion->id] = (float) $score->raw_score;
+                                        if (! $isNoEntry) {
+                                            foreach ($criteria as $criterion) {
+                                                $score = $scores->get(
+                                                    $contestant->id.'|'.$judge->id.'|'.($judgePhase ?? 0).'|'.$criterion->id
+                                                );
+                                                if ($score) {
+                                                    $criterionScores[$criterion->id] = (float) $score->raw_score;
+                                                }
                                             }
                                         }
-                                        if (count($criterionScores) === $criteria->count()) {
+                                        if (! $isNoEntry && count($criterionScores) === $criteria->count()) {
                                             $judgeTotal = 0;
                                             foreach ($criteria as $criterion) {
                                                 $judgeTotal += $criterionScores[$criterion->id];
