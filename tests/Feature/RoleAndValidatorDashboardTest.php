@@ -26,6 +26,72 @@ class RoleAndValidatorDashboardTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_validator_can_unpublish_and_unlock_with_an_audited_reason(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        Role::findOrCreate('registrar', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual', 'name' => 'Unlock Event']),
+            'category'
+        )->create([
+            'status' => 'published',
+            'validator_confirmed_at' => now(),
+            'validator_confirmed_by' => $validator->id,
+            'confirmed_results_printed_at' => now(),
+        ]);
+        ContestPhaseVerification::create([
+            'contest_id' => $contest->id, 'phase' => 1,
+            'verified_by' => $validator->id, 'verified_at' => now(),
+        ]);
+
+        $url = route('validator.unlock', $contest);
+        $this->actingAs($registrar)->post($url, ['reason' => 'Correction'])->assertForbidden();
+        $this->actingAs($validator)->get(route('validator.index'))
+            ->assertOk()->assertSee('Unpublish contest')->assertSee($url);
+        $this->post($url, ['reason' => '   '])->assertSessionHasErrors('reason');
+        $this->assertSame('published', $contest->fresh()->status);
+        $this->post($url, ['reason' => 'Remove publication for correction'])->assertSessionHas('status');
+        $this->assertSame('locked', $contest->fresh()->status);
+        $this->assertNotNull($contest->fresh()->validator_confirmed_at);
+        $this->get(route('validator.index'))->assertSee('Unlock contest')->assertSee('retract a phase validation');
+        $this->post($url, ['reason' => '  Correct scores  '])->assertSessionHas('status');
+        $contest->refresh();
+        $this->assertSame('ongoing', $contest->status);
+        $this->assertNull($contest->validator_confirmed_at);
+        $this->assertNull($contest->confirmed_results_printed_at);
+        $this->assertDatabaseHas('contest_phase_verifications', ['contest_id' => $contest->id, 'phase' => 1]);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'changed_contest_status_from_published_to_locked',
+            'user_id' => $validator->id,
+            'model_id' => (string) $contest->id,
+        ]);
+        $log = AuditLog::query()->where('action', 'changed_contest_status_from_locked_to_ongoing')->firstOrFail();
+        $this->assertSame('Correct scores', $log->new['reason']);
+        $this->assertSame($validator->id, $log->user_id);
+        $this->post($url, ['reason' => 'Already unlocked'])->assertSessionHasErrors('action');
+    }
+
+    public function test_validator_cannot_unlock_a_category_where_they_are_assigned_as_a_judge(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        Role::findOrCreate('judge', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole(['validator', 'judge']);
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')->create(['status' => 'locked']);
+        $judge = Judge::factory()->create(['user_id' => $validator->id]);
+        $contest->judges()->attach($judge->id, ['phase' => null]);
+
+        $this->actingAs($validator)->get(route('validator.index'))
+            ->assertOk()->assertDontSee(route('validator.unlock', $contest));
+        $this->post(route('validator.unlock', $contest), ['reason' => 'Correction'])->assertForbidden();
+        $this->assertSame('locked', $contest->fresh()->status);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'changed_contest_status_from_locked_to_ongoing']);
+    }
+
     public function test_validator_filters_exclusive_result_stages_and_tracks_opened_confirmed_print_view(): void
     {
         Role::findOrCreate('validator', 'web');

@@ -112,6 +112,8 @@ User roles now include `registrar` (registration entry/import only), `validator`
 
 The validator dashboard can filter awaiting verification, locked without an opened confirmed-results print view, or confirmed results whose print view was opened. Opening the view records its timestamp, not proof of a completed print; reopening a locked contest for editing clears confirmation and the print-view status.
 
+Validators who are not assigned to or involved in scoring a category can unlock its contests from the validator dashboard with a required, audit-logged reason. Published contests must first be unpublished to locked status; unlocking a locked contest reopens it for editing, while verified individual phases must be retracted separately to reopen their scores.
+
 The validator page can also print blind-code-only stickers for individual, group, and school-paper contests. Each code appears twice on cut-to-size A4 sheets (3 columns by 10 rows); use 100% scale and disable browser print headers and footers. Individual Phase 2 and 3 codes do not require prior validation. Validators and administrators can compare individual phase rankings side by side: verified phases use saved results, while an available unverified phase shows a preliminary preview from submitted sheets. The printable phase comparison includes contestant names and divisions for verified phases only; it is not a confirmed final-results document.
 
 Confirmed final-results printouts for individual contests include the Phase 2 and Phase 3 blind codes alongside the existing blind code; missing phase codes are shown as a dash.

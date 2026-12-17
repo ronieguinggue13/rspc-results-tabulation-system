@@ -181,6 +181,29 @@
                                 @else
                                     <span class="text-sm text-amber-700">Verify all phases before locking.</span>
                                 @endif
+                            @elseif (in_array($contest->status, ['locked', 'published'], true) && ! $encodedInCategory)
+                                <details class="w-full sm:max-w-sm">
+                                    <summary class="cursor-pointer rounded-md border border-red-700 px-4 py-2 text-sm font-medium text-red-700">
+                                        {{ $contest->status === 'published' ? 'Unpublish contest' : 'Unlock contest' }}
+                                    </summary>
+                                    <form method="POST" action="{{ route('validator.unlock', $contest) }}" class="mt-2 space-y-2">
+                                        @csrf
+                                        <label class="block text-sm text-gray-700">
+                                            Reason (required)
+                                            <textarea name="reason" required maxlength="1000" rows="2" class="mt-1 block w-full rounded-md border-gray-300 text-sm"></textarea>
+                                        </label>
+                                        @if ($contest->status === 'published')
+                                            <p class="text-xs text-gray-600">This removes publication and returns the contest to locked status. Unlock it again to reopen editing.</p>
+                                        @elseif ($contest->category->type === 'individual')
+                                            <p class="text-xs text-gray-600">Verified phases remain closed; retract a phase validation to reopen its scores.</p>
+                                        @endif
+                                        <button type="submit"
+                                                onclick="return confirm('{{ $contest->status === 'published' ? 'Unpublish this contest?' : 'Unlock this contest for editing?' }}')"
+                                                class="rounded-md border border-red-700 px-4 py-2 text-sm font-medium text-red-700">
+                                            {{ $contest->status === 'published' ? 'Unpublish contest' : 'Unlock contest' }}
+                                        </button>
+                                    </form>
+                                </details>
                             @endif
                         </article>
                     @empty

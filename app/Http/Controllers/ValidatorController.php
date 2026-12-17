@@ -151,6 +151,25 @@ class ValidatorController extends Controller
         return back()->with('status', 'Validator confirmed the results and locked the contest.');
     }
 
+    public function unlock(Request $request, Contest $contest, ContestStatusService $statusService): RedirectResponse
+    {
+        abort_if($this->hasEncodedInCategory($contest, (int) $request->user()->id), 403);
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:1000', 'not_regex:/^\s*$/u'],
+        ]);
+        $updated = $statusService->change(
+            $contest,
+            'unlock',
+            (int) $request->user()->id,
+            (string) $request->ip(),
+            trim($validated['reason'])
+        );
+
+        return back()->with('status', $updated->status === 'locked'
+            ? 'Contest unpublished and returned to locked status.'
+            : 'Contest unlocked and reopened for editing.');
+    }
+
     public function ties(Contest $contest): View
     {
         abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);

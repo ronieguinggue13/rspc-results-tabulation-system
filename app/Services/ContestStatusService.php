@@ -9,7 +9,7 @@ use Illuminate\Validation\ValidationException;
 
 class ContestStatusService
 {
-    public function change(Contest $contest, string $action, int $userId, string $ipAddress): Contest
+    public function change(Contest $contest, string $action, int $userId, string $ipAddress, ?string $reason = null): Contest
     {
         $oldStatus = $contest->status;
 
@@ -24,7 +24,8 @@ class ContestStatusService
             $oldStatus,
             $newStatus,
             $userId,
-            $ipAddress
+            $ipAddress,
+            $reason
         ): Contest {
             $lockedContest = Contest::query()->lockForUpdate()->findOrFail($contest->id);
 
@@ -42,13 +43,18 @@ class ContestStatusService
             }
             $lockedContest->update($changes);
 
+            $newValues = ['status' => $newStatus];
+            if ($reason !== null) {
+                $newValues['reason'] = $reason;
+            }
+
             AuditLog::create([
                 'user_id' => $userId,
                 'action' => "changed_contest_status_from_{$oldStatus}_to_{$newStatus}",
                 'model' => Contest::class,
                 'model_id' => (string) $lockedContest->id,
                 'old' => ['status' => $oldStatus],
-                'new' => ['status' => $newStatus],
+                'new' => $newValues,
                 'ip' => $ipAddress,
             ]);
 

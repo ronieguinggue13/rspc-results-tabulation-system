@@ -67,6 +67,8 @@ Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
             ->name('index');
         Route::post('/contests/{contest}/confirm', [ValidatorController::class, 'confirm'])
             ->name('confirm');
+        Route::post('/contests/{contest}/unlock', [ValidatorController::class, 'unlock'])
+            ->name('unlock');
         Route::get('/contests/{contest}/ties', [ValidatorController::class, 'ties'])
             ->name('ties');
         Route::post('/contests/{contest}/ties/{rankSum}', [ValidatorController::class, 'resolveTie'])
