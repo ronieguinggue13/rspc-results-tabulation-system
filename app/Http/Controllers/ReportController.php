@@ -46,16 +46,8 @@ class ReportController extends Controller
     public function memoReady(): View
     {
         $contests = $this->rankedContests()
-            ->filter(function (Contest $contest): bool {
-                $limit = match ($contest->category->type) {
-                    'individual' => 3,
-                    'group' => 5,
-                    'school_paper' => 10,
-                    default => 0,
-                };
-
-                return $contest->finalResults->contains(fn ($result): bool => $result->final_rank <= $limit);
-            });
+            ->filter(fn (Contest $contest): bool => in_array($contest->category->type, ['individual', 'group'], true)
+                && $contest->finalResults->contains(fn ($result): bool => $result->final_rank == 1));
 
         return view('reports.memo-ready', compact('contests'));
     }

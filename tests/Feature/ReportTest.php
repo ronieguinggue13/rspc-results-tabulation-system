@@ -113,7 +113,7 @@ class ReportTest extends TestCase
         $this->get(route('admin.reports.index'))->assertSee('Print Top 5 Results')->assertSee('Print Enhancement Cliniquing List');
     }
 
-    public function test_memo_ready_report_uses_category_limits_per_medium_and_requested_headings(): void
+    public function test_memo_ready_delegates_list_includes_only_eligible_first_place_individuals_and_teams(): void
     {
         Role::findOrCreate('super_admin', 'web');
         $admin = User::factory()->create();
@@ -142,6 +142,23 @@ class ReportTest extends TestCase
                     'is_disqualified' => false,
                 ]);
             }
+        }
+
+        $englishContest = Contest::query()->where('category_id', $individualCategory->id)
+            ->where('language', 'English')->firstOrFail();
+        foreach ([
+            ['TIED FIRST LEARNER', false],
+            ['DISQUALIFIED FIRST LEARNER', true],
+            ['NO ENTRY', false],
+        ] as [$name, $disqualified]) {
+            $entry = Contestant::factory()->for($division)->for($englishContest)->create(['full_name' => $name]);
+            FinalResult::create([
+                'contest_id' => $englishContest->id,
+                'contestant_id' => $entry->id,
+                'rank_sum' => 1,
+                'final_rank' => 1,
+                'is_disqualified' => $disqualified,
+            ]);
         }
 
         $groupContest = Contest::factory()->for(
@@ -175,6 +192,19 @@ class ReportTest extends TestCase
                 'is_disqualified' => false,
             ]);
         }
+        $tiedTeam = Contestant::factory()->for($division)->for($groupContest)->create(['coach' => 'Tied Coach']);
+        TeamMember::factory()->for($tiedTeam, 'contestant')->create([
+            'name' => 'TIED GROUP MEMBER',
+            'role' => 'Editor',
+            'school' => 'Other School',
+        ]);
+        FinalResult::create([
+            'contest_id' => $groupContest->id,
+            'contestant_id' => $tiedTeam->id,
+            'rank_sum' => 1,
+            'final_rank' => 1,
+            'is_disqualified' => false,
+        ]);
 
         $paperContest = Contest::factory()->for(
             ContestCategory::factory()->create(['type' => 'school_paper', 'name' => 'School Paper']),
@@ -198,17 +228,28 @@ class ReportTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.reports.memo-ready'))
             ->assertOk()
-            ->assertSee('Official Results')
-            ->assertSee('rowspan="2"', false)
-            ->assertSee('rowspan="10"', false)
-            ->assertSee('Individual English Rank 3')
-            ->assertSee('Individual Filipino Rank 3')
-            ->assertDontSee('Individual English Rank 4')
-            ->assertDontSee('Individual Filipino Rank 4')
-            ->assertSee('Group Member Rank 5')
-            ->assertDontSee('Group Member Rank 6')
-            ->assertSee('Paper Rank 10')
-            ->assertDontSee('Paper Rank 11')
+            ->assertSee('NATIONAL SCHOOLS')
+            ->assertSee('PRESS CONFERENCE (NSPC) 2027')
+            ->assertSee('LIST OF DELEGATES')
+            ->assertSeeInOrder([
+                'A. List of Participants for Individual Contests',
+                'Individual English Rank 1',
+                'TIED FIRST LEARNER',
+                'B. List of Participants for Group Contests',
+                'Group Member Rank 1',
+            ])
+            ->assertSee('rowspan="3"', false)
+            ->assertSee('Individual Filipino Rank 1')
+            ->assertDontSee('Individual English Rank 2')
+            ->assertDontSee('Individual Filipino Rank 3')
+            ->assertSee('Group Member Rank 1 Second')
+            ->assertSee('TIED GROUP MEMBER')
+            ->assertSee('Other School')
+            ->assertSee('Tied Coach')
+            ->assertDontSee('Group Member Rank 2')
+            ->assertDontSee('DISQUALIFIED FIRST LEARNER')
+            ->assertDontSee('NO ENTRY')
+            ->assertDontSee('Paper Rank 1')
             ->assertSee('Complete Name')
             ->assertSee('Gender')
             ->assertSee('School')
@@ -216,16 +257,26 @@ class ReportTest extends TestCase
             ->assertSee('Coach')
             ->assertSee('School Paper')
             ->assertSee('Role/Task')
-            ->assertSee('School Paper Adviser')
-            ->assertSee('School Principal/Head')
             ->assertSee('Individual Coach')
             ->assertSee('Individual Paper')
             ->assertSee('Member School')
             ->assertSee('Group Coach')
-            ->assertSee('Reporter')
-            ->assertSee('School Principal');
+            ->assertSee('Reporter');
 
         $this->get(route('admin.reports.index'))->assertSee('Memo-ready Results');
+    }
+
+    public function test_memo_ready_delegates_list_shows_empty_sections_when_no_first_place_exists(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+
+        $this->actingAs($admin)->get(route('admin.reports.memo-ready'))
+            ->assertOk()
+            ->assertSee('A. List of Participants for Individual Contests')
+            ->assertSee('B. List of Participants for Group Contests')
+            ->assertSeeText('No rank 1 results available.');
     }
 
     public function test_admin_can_open_reports_and_download_official_excel(): void
