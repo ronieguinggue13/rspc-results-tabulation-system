@@ -193,6 +193,25 @@ class TabulationRankingTest extends TestCase
         $this->assertNull($byContestant['C']['final_rank']);
     }
 
+    public function test_rank_sum_retains_ties_starting_below_third_place(): void
+    {
+        $results = (new RankSumCalculator)->calculate([
+            'A' => [1 => 1, 2 => 1, 3 => 1],
+            'B' => [1 => 2, 2 => 2, 3 => 2],
+            'C' => [1 => 3, 2 => 3, 3 => 3],
+            'D' => [1 => 4, 2 => 4, 3 => 4],
+            'E' => [1 => 4, 2 => 4, 3 => 4],
+            'F' => [1 => 6, 2 => 6, 3 => 6],
+        ]);
+        $byContestant = array_column($results, null, 'contestant_id');
+
+        foreach (['D', 'E'] as $entry) {
+            $this->assertSame(4, $byContestant[$entry]['final_rank']);
+            $this->assertFalse($byContestant[$entry]['needs_committee_decision']);
+        }
+        $this->assertSame(6, $byContestant['F']['final_rank']);
+    }
+
     public function test_group_ranker_sums_judge_places_and_excludes_disqualified_teams(): void
     {
         $results = (new GroupRanker)->rank([

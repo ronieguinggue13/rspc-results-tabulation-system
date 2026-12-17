@@ -49,7 +49,7 @@ class RankSumCalculator
         }
 
         foreach ($rankGroups as $group) {
-            $needsCommitteeDecision = count($group) > 1;
+            $needsCommitteeDecision = count($group) > 1 && $nextRank <= 3;
             foreach ($group as $entry) {
                 $results[] = [
                     'contestant_id' => $entry['contestant_id'],

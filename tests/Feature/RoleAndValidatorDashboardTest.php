@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Services\ContestStatusService;
 use App\Services\Tabulation\ContestTabulationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -869,6 +870,160 @@ class RoleAndValidatorDashboardTest extends TestCase
         $this->post($url, ['decision_source' => 'validator', 'note' => 'Decision', 'ranks' => [
             $entries[1]->id => 3, $entries[2]->id => 2,
         ]])->assertSessionHasErrors('contest');
+    }
+
+    public function test_group_tie_decision_requires_unique_top_three_and_shares_rank_four(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')
+            ->create(['status' => 'ongoing']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'group_name' => 'General', 'name' => 'Content',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $judge = Judge::factory()->create();
+        $contest->judges()->attach($judge);
+        JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'submitted']);
+        $entries = Contestant::factory()->count(6)->for($contest)->create();
+        foreach ([100, 90, 90, 90, 90, 80] as $index => $score) {
+            Score::create([
+                'contest_id' => $contest->id, 'contestant_id' => $entries[$index]->id,
+                'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'raw_score' => $score,
+            ]);
+        }
+
+        $this->actingAs($validator)->post(route('validator.confirm', $contest))->assertSessionHasErrors('contest');
+        $this->get(route('validator.ties', $contest))->assertSee('Ranks 1 to 3 must be unique');
+        $url = route('validator.ties.resolve', [$contest, 2]);
+        foreach ([[2, 2, 4, 4], [2, 3, 3, 4], [2, 3, 4, 5], [3, 3, 3, 3]] as $ranks) {
+            $this->post($url, ['decision_source' => 'validator', 'note' => 'Review', 'ranks' => [
+                $entries[1]->id => $ranks[0], $entries[2]->id => $ranks[1],
+                $entries[3]->id => $ranks[2], $entries[4]->id => $ranks[3],
+            ]])->assertSessionHasErrors('ranks');
+        }
+        $this->post($url, ['decision_source' => 'validator', 'note' => 'Retain the tie', 'ranks' => [
+            $entries[1]->id => 2, $entries[2]->id => 3, $entries[3]->id => 4, $entries[4]->id => 4,
+        ]])->assertSessionHas('status', 'Tie decision saved.');
+        $this->post(route('validator.confirm', $contest))->assertSessionHasNoErrors();
+        $this->assertSame('locked', $contest->fresh()->status);
+        foreach ([1, 2, 3, 4, 4, 6] as $index => $rank) {
+            $this->assertDatabaseHas('final_results', [
+                'contest_id' => $contest->id, 'contestant_id' => $entries[$index]->id,
+                'final_rank' => $rank, 'needs_committee_decision' => false,
+            ]);
+        }
+        $this->assertDatabaseHas('overall_points', [
+            'contest_id' => $contest->id, 'division_id' => $entries[1]->division_id,
+            'rank' => 2, 'points_awarded' => 7,
+        ]);
+        $this->assertDatabaseHas('overall_points', [
+            'contest_id' => $contest->id, 'division_id' => $entries[2]->division_id,
+            'rank' => 3, 'points_awarded' => 5,
+        ]);
+    }
+
+    public function test_group_ties_below_third_are_retained_without_a_decision(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')
+            ->create(['status' => 'ongoing']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'group_name' => 'General', 'name' => 'Content',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $judge = Judge::factory()->create();
+        $contest->judges()->attach($judge);
+        JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'submitted']);
+        $entries = Contestant::factory()->count(6)->for($contest)->create();
+        foreach ([100, 90, 80, 70, 70, 60] as $index => $score) {
+            Score::create([
+                'contest_id' => $contest->id, 'contestant_id' => $entries[$index]->id,
+                'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'raw_score' => $score,
+            ]);
+        }
+        DB::table('rank_sum_tie_decisions')->insert([
+            'contest_id' => $contest->id, 'rank_sum' => 4, 'fingerprint' => str_repeat('a', 64),
+            'ranks' => json_encode([$entries[3]->id => 4, $entries[4]->id => 5], JSON_THROW_ON_ERROR),
+            'decision_source' => 'validator', 'note' => 'Old decision', 'user_id' => $validator->id,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($validator)->get(route('validator.group.preview', $contest))
+            ->assertOk()->assertDontSee('Awaiting tie-breaker');
+        $this->assertDatabaseHas('rank_sum_tie_decisions', ['contest_id' => $contest->id]);
+        $this->post(route('validator.confirm', $contest))->assertSessionHasNoErrors();
+        $this->assertSame('locked', $contest->fresh()->status);
+        foreach ([1, 2, 3, 4, 4, 6] as $index => $rank) {
+            $this->assertDatabaseHas('final_results', [
+                'contest_id' => $contest->id, 'contestant_id' => $entries[$index]->id,
+                'final_rank' => $rank, 'needs_committee_decision' => false,
+            ]);
+        }
+        $this->assertDatabaseMissing('rank_sum_tie_decisions', ['contest_id' => $contest->id]);
+    }
+
+    public function test_tie_spanning_third_place_resolves_as_three_four_four(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')
+            ->create(['status' => 'ongoing']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'group_name' => 'General', 'name' => 'Content',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $judge = Judge::factory()->create();
+        $contest->judges()->attach($judge);
+        JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'submitted']);
+        $entries = Contestant::factory()->count(5)->for($contest)->create();
+        foreach ([100, 95, 90, 90, 90] as $index => $score) {
+            Score::create([
+                'contest_id' => $contest->id, 'contestant_id' => $entries[$index]->id,
+                'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'raw_score' => $score,
+            ]);
+        }
+        $this->actingAs($validator)->post(route('validator.confirm', $contest))->assertSessionHasErrors('contest');
+        $url = route('validator.ties.resolve', [$contest, 3]);
+        $this->post($url, ['decision_source' => 'judge', 'note' => 'Judge decision', 'ranks' => [
+            $entries[2]->id => 3, $entries[3]->id => 4, $entries[4]->id => 5,
+        ]])->assertSessionHasErrors('ranks');
+        $this->post($url, ['decision_source' => 'judge', 'note' => 'Judge decision', 'ranks' => [
+            $entries[2]->id => 3, $entries[3]->id => 4, $entries[4]->id => 4,
+        ]])->assertSessionHas('status');
+        $this->post(route('validator.confirm', $contest))->assertSessionHasNoErrors();
+        foreach ([1, 2, 3, 4, 4] as $index => $rank) {
+            $this->assertDatabaseHas('final_results', [
+                'contest_id' => $contest->id, 'contestant_id' => $entries[$index]->id,
+                'final_rank' => $rank, 'needs_committee_decision' => false,
+            ]);
+        }
+    }
+
+    public function test_incompatible_saved_top_three_decision_requires_review(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        [$contest, $entries] = $this->rankedGroupFixture();
+        app(ContestTabulationService::class)->recompute($contest);
+        $this->actingAs($validator)->post(route('validator.ties.resolve', [$contest, 5]), [
+            'decision_source' => 'validator', 'note' => 'Original decision',
+            'ranks' => [$entries[1]->id => 2, $entries[2]->id => 3],
+        ])->assertSessionHas('status');
+        DB::table('rank_sum_tie_decisions')->where('contest_id', $contest->id)
+            ->update(['ranks' => json_encode([$entries[1]->id => 2, $entries[2]->id => 2], JSON_THROW_ON_ERROR)]);
+
+        $this->post(route('validator.confirm', $contest))->assertSessionHasErrors('contest');
+        $this->assertSame('ongoing', $contest->fresh()->status);
+        $this->assertDatabaseMissing('rank_sum_tie_decisions', ['contest_id' => $contest->id]);
+        $this->assertDatabaseHas('final_results', [
+            'contestant_id' => $entries[1]->id, 'final_rank' => null, 'needs_committee_decision' => true,
+        ]);
     }
 
     public function test_validator_can_confirm_existing_distinct_ranks_and_publish_to_presenter(): void

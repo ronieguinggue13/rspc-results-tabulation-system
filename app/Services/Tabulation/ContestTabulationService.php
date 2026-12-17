@@ -66,6 +66,13 @@ class ContestTabulationService
             $disqualifiedIds,
             $zeroedCriteriaByContestant
         ): void {
+            $contest = Contest::query()->lockForUpdate()->findOrFail($contest->id);
+            if (in_array($contest->status, ['locked', 'published'], true)) {
+                throw ValidationException::withMessages([
+                    'contest' => 'Unlock the contest before recomputing its results.',
+                ]);
+            }
+
             if ($contest->category->type === 'individual') {
                 $this->recomputeIndividual(
                     $contest,
@@ -377,7 +384,7 @@ class ContestTabulationService
 
         $counts = collect($calculated)->where('is_disqualified', false)->countBy('rank_sum');
         foreach ($calculated as &$entry) {
-            if (! $entry['is_disqualified'] && $counts[$entry['rank_sum']] > 1) {
+            if (! $entry['is_disqualified'] && $entry['final_rank'] <= 3 && $counts[$entry['rank_sum']] > 1) {
                 $entry['final_rank'] = null;
                 $entry['needs_committee_decision'] = true;
             }

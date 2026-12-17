@@ -46,15 +46,13 @@ class RankSumTieDecisionService
 
             $start = $results->where('is_disqualified', false)
                 ->filter(fn ($result): bool => $result->rank_sum !== null && $result->rank_sum < $rankSum)->count() + 1;
-            $assignedRanks = array_values($ranks);
-            sort($assignedRanks);
-            if ($assignedRanks !== range($start, $start + count($ids) - 1)) {
+            if (! $this->validRanks($ranks, $start, count($ids))) {
                 continue;
             }
 
             $this->resolve(
                 $contest, (int) $rankSum, $ranks, 'validator',
-                'Previously assigned distinct ranks retained during confirmation.',
+                'Previously assigned ranks retained during confirmation.',
                 $userId, $ip, $tabulation
             );
         }
@@ -72,8 +70,12 @@ class RankSumTieDecisionService
             $ids = $group->pluck('contestant_id')->map(fn ($id) => (string) $id)->sort()->values()->all();
             $savedIds = array_map('strval', array_keys($ranks));
             sort($savedIds);
+            $start = collect($calculated)->where('is_disqualified', false)
+                ->filter(fn (array $entry): bool => $entry['rank_sum'] !== null && $entry['rank_sum'] < $decision->rank_sum)
+                ->count() + 1;
 
-            if ($decision->fingerprint !== $fingerprint || $ids !== $savedIds || count($ids) < 2) {
+            if ($decision->fingerprint !== $fingerprint || $ids !== $savedIds || count($ids) < 2
+                || ! $this->validRanks($ranks, $start, count($ids))) {
                 if ($discardStale) {
                     DB::table('rank_sum_tie_decisions')->where('id', $decision->id)->delete();
                 }
@@ -107,11 +109,10 @@ class RankSumTieDecisionService
             $ids = $group->pluck('contestant_id')->map(fn ($id) => (string) $id)->sort()->values()->all();
             $submittedIds = array_map('strval', array_keys($ranks));
             sort($submittedIds);
-            $start = $results->where('is_disqualified', false)->filter(fn ($result): bool => $result->rank_sum < $rankSum)->count() + 1;
-            $values = array_map('intval', array_values($ranks));
-            sort($values);
-            if (count($ids) < 2 || $ids !== $submittedIds || $values !== range($start, $start + count($ids) - 1)) {
-                throw ValidationException::withMessages(['ranks' => 'Select each tied entry exactly once and assign the available ranks without duplicates. Results may have changed; refresh the page.']);
+            $start = $results->where('is_disqualified', false)
+                ->filter(fn ($result): bool => $result->rank_sum !== null && $result->rank_sum < $rankSum)->count() + 1;
+            if (count($ids) < 2 || $ids !== $submittedIds || ! $this->validRanks($ranks, $start, count($ids))) {
+                throw ValidationException::withMessages(['ranks' => 'Ranks 1 to 3 must be unique. Remaining entries in the tie share rank 4. Results may have changed; refresh the page.']);
             }
 
             $calculated = $results->map(fn ($result): array => [
@@ -157,6 +158,23 @@ class RankSumTieDecisionService
                 'old' => ['rank_sum' => $rankSum], 'new' => null, 'ip' => $ip,
             ]);
         });
+    }
+
+    private function validRanks(array $ranks, int $start, int $count): bool
+    {
+        if ($start < 1 || $start > 3 || count($ranks) !== $count) {
+            return false;
+        }
+
+        $values = array_map('intval', array_values($ranks));
+        sort($values);
+        foreach ($values as $index => $rank) {
+            if ($rank !== min($start + $index, 4)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function fingerprint(Contest $contest, array $calculated): string

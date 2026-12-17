@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Exports\OfficialResultsExport;
+use App\Jobs\RecomputeContestTabulation;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
@@ -20,6 +21,8 @@ use App\Services\Reports\ReportDataService;
 use App\Services\Tabulation\ContestTabulationService;
 use App\Services\Tabulation\RankSumTieDecisionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -99,6 +102,35 @@ class TabulationTest extends TestCase
             'rank' => 1,
             'points_awarded' => 10,
         ]);
+    }
+
+    public function test_locked_and_published_results_cannot_be_recomputed_even_by_an_already_queued_job(): void
+    {
+        $fixture = $this->createIndividualFixture();
+        $contest = $fixture['contest'];
+        $tabulation = app(ContestTabulationService::class);
+        $tabulation->recompute($contest);
+        Queue::fake();
+
+        foreach (['locked', 'published'] as $status) {
+            $contest->update(['status' => $status]);
+            $this->actingAs($fixture['admin'])->get(route('admin.tabulation.show', $contest))
+                ->assertOk()->assertDontSee('Recompute now')->assertDontSee('Queue recompute');
+            $this->post(route('admin.tabulation.recompute-now', $contest))->assertSessionHasErrors('contest');
+            $this->post(route('admin.tabulation.recompute', $contest))->assertSessionHasErrors('contest');
+            Queue::assertNothingPushed();
+
+            try {
+                (new RecomputeContestTabulation($contest->id))->handle($tabulation);
+                $this->fail('A queued job must not recompute a closed contest.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('contest', $exception->errors());
+            }
+            $this->assertDatabaseHas('final_results', [
+                'contest_id' => $contest->id, 'contestant_id' => $fixture['contestant_a']->id,
+                'rank_sum' => 3, 'final_rank' => 1,
+            ]);
+        }
     }
 
     public function test_phase_result_order_quotes_mysql_rank_and_places_unranked_entries_last(): void

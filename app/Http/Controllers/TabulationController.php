@@ -179,6 +179,10 @@ class TabulationController extends Controller
 
     public function recompute(Contest $contest): RedirectResponse
     {
+        if (in_array($contest->status, ['locked', 'published'], true)) {
+            return back()->withErrors(['contest' => 'Unlock the contest before recomputing its results.']);
+        }
+
         RecomputeContestTabulation::dispatch($contest->id);
 
         return back()->with('status', 'Contest tabulation recomputation has been queued.');

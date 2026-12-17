@@ -16,4 +16,10 @@ class ExampleTest extends TestCase
 
         $response->assertStatus(200);
     }
+
+    public function test_application_clock_uses_philippine_standard_time(): void
+    {
+        $this->assertSame('Asia/Manila', date_default_timezone_get());
+        $this->assertSame('+08:00', now()->format('P'));
+    }
 }

@@ -3,9 +3,9 @@
     <div class="py-8"><div class="mx-auto max-w-4xl space-y-4 px-4">
         @if (session('status'))<p class="rounded-md bg-green-50 p-4 text-green-800">{{ session('status') }}</p>@endif
         @if ($errors->any())<div class="rounded-md bg-red-50 p-4 text-red-800"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-        <p class="text-sm text-gray-600">{{ $contest->level }} / {{ $contest->language }}. Record the judge's decision or the validator's decision. A change to scores, assignments, or the tied results invalidates saved decisions.</p>
+        <p class="text-sm text-gray-600">{{ $contest->level }} / {{ $contest->language }}. Record the judge's decision or the validator's decision. Ranks 1 to 3 must be unique; any remaining entries in the tie share rank 4. A change to scores, assignments, or the tied results invalidates saved decisions.</p>
         @forelse ($ties as $sum => $group)
-            @php($start = $results->filter(fn ($result): bool => $result->rank_sum < $sum)->count() + 1)
+            @php($start = $results->filter(fn ($result): bool => $result->rank_sum !== null && $result->rank_sum < $sum)->count() + 1)
             <form method="POST" action="{{ route('validator.ties.resolve', [$contest, (int) $sum]) }}" class="space-y-4 rounded-lg bg-white p-6 shadow-sm">
                 @csrf
                 <h3 class="font-semibold">Rank sum {{ $sum }} · available ranks {{ $start }}–{{ $start + $group->count() - 1 }}</h3>
@@ -21,8 +21,8 @@
                         @endif
                         <select name="ranks[{{ $result->contestant_id }}]" required class="ml-3 rounded-md border-gray-300">
                             <option value="">Choose rank</option>
-                            @for ($rank = $start; $rank < $start + $group->count(); $rank++)
-                                <option value="{{ $rank }}">{{ $rank }}</option>
+                            @for ($rank = $start; $rank <= min(4, $start + $group->count() - 1); $rank++)
+                                <option value="{{ $rank }}" @selected((string) old('ranks.'.$result->contestant_id) === (string) $rank)>{{ $rank }}</option>
                             @endfor
                         </select>
                     </label>

@@ -20,7 +20,8 @@
         .counter { align-self: center; min-width: 5rem; text-align: center; font-size: .8rem; }
         .slide { min-height: calc(100vh - 5rem); padding: clamp(2rem, 5vw, 5rem); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; background: radial-gradient(ellipse at top, #304a88, #101b40 70%); }
         .conference { color: #dbeafe; font-size: clamp(.85rem, 1.4vw, 1.2rem); text-transform: uppercase; letter-spacing: .12em; }
-        .contest { margin: 1rem 0 .4rem; font-size: clamp(1.7rem, 4vw, 3.6rem); line-height: 1.12; }
+        .category-label { margin-top: 1rem; color: #dbeafe; font-size: clamp(.8rem, 1.3vw, 1rem); text-transform: uppercase; letter-spacing: .1em; }
+        .contest { margin: .3rem 0 .4rem; font-size: clamp(1.7rem, 4vw, 3.6rem); line-height: 1.12; }
         .configuration { color: #dbeafe; margin: 0; font-size: clamp(1rem, 2vw, 1.5rem); }
         .place { display: inline-block; margin: 1.6rem 0 .8rem; color: #fde68a; text-transform: uppercase; letter-spacing: .12em; font-weight: bold; font-size: clamp(1.1rem, 2.5vw, 2rem); }
         .winners { display: flex; flex-wrap: wrap; justify-content: center; align-items: start; gap: 1rem; width: min(100%, 78rem); }
@@ -48,7 +49,7 @@
                 Jump to contest
                 <select id="contest-select">
                     @foreach ($contests as $contest)
-                        <option value="{{ $contest->id }}">{{ $contest->category->name }} · {{ $contest->level }} · {{ $contest->language }}</option>
+                        <option value="{{ $contest->id }}">{{ $contest->category->name }} · {{ \App\Models\ContestCategory::majorContestGroups()[$contest->category->type] ?? $contest->category->type }} · {{ $contest->level }} · {{ $contest->language }}</option>
                     @endforeach
                 </select>
             </label>
@@ -63,13 +64,15 @@
         @php($slideIndex = 0)
         @forelse ($contests as $contest)
             @php($rankGroups = $contest->finalResults->groupBy('final_rank')->sortKeys(SORT_NUMERIC))
+            @php($contestType = \App\Models\ContestCategory::majorContestGroups()[$contest->category->type] ?? $contest->category->type)
             @foreach ($rankGroups->reverse() as $rank => $winners)
                 @php($place = match ((int) $rank) { 1 => 'First Place', 2 => 'Second Place', 3 => 'Third Place', default => 'Rank '.$rank })
                 @if ($winners->isNotEmpty())
                     <section class="slide" data-contest-id="{{ $contest->id }}" data-place="{{ $rank }}" aria-label="{{ $contest->category->name }} - {{ $place }}" @if ($slideIndex++ > 0) hidden @endif>
                         <div class="conference">Regional Schools Press Conference</div>
+                        <div class="category-label">Contest Category</div>
                         <h1 class="contest">{{ $contest->category->name }}</h1>
-                        <p class="configuration">{{ $contest->level }} · {{ $contest->language }}</p>
+                        <p class="configuration">{{ $contestType }} · {{ $contest->level }} · {{ $contest->language }}</p>
                         <h2 class="place">{{ $place }}</h2>
                         <div class="winners">
                             @foreach ($winners as $result)
@@ -81,8 +84,9 @@
             @endforeach
             <section class="slide" data-contest-id="{{ $contest->id }}" data-place="recap" aria-label="{{ $contest->category->name }} - Winners" @if ($slideIndex++ > 0) hidden @endif>
                 <div class="conference">Regional Schools Press Conference</div>
+                <div class="category-label">Contest Category</div>
                 <h1 class="contest">{{ $contest->category->name }}</h1>
-                <p class="configuration">{{ $contest->level }} · {{ $contest->language }}</p>
+                <p class="configuration">{{ $contestType }} · {{ $contest->level }} · {{ $contest->language }}</p>
                 <h2 class="place">Congratulations to our winners</h2>
                 <div class="recap">
                     @foreach ($rankGroups as $rank => $winners)

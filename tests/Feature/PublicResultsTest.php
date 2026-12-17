@@ -85,6 +85,11 @@ class PublicResultsTest extends TestCase
         $this->assertTrue($slides->item(2)->hasAttribute('hidden'));
         $this->assertStringContainsString('Tied Third', $slides->item(2)->textContent);
         $this->assertStringContainsString('Winner One', $slides->item(5)->textContent);
+        foreach ($slides as $slide) {
+            $this->assertStringContainsString('Contest Category', $slide->textContent);
+            $this->assertStringContainsString('News Writing', $slide->textContent);
+            $this->assertStringContainsString('Individual Contests', $slide->textContent);
+        }
     }
 
     public function test_presentation_includes_group_members_and_handles_no_published_results(): void
@@ -111,7 +116,8 @@ class PublicResultsTest extends TestCase
             ->assertOk()
             ->assertSee('Division Team')
             ->assertSee('Team Member')
-            ->assertSee('Member School');
+            ->assertSee('Member School')
+            ->assertSee('Group Contests');
     }
 
     public function test_presentation_excludes_school_paper_entries_without_a_saved_rank(): void
@@ -133,6 +139,7 @@ class PublicResultsTest extends TestCase
         $this->get(route('public.results.presentation'))
             ->assertOk()
             ->assertSee('Saved Rank')
+            ->assertSee('School Paper Contests')
             ->assertDontSee('Unranked Paper');
     }
 
