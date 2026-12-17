@@ -279,9 +279,10 @@
                                 @endforeach
                                 <td class="whitespace-nowrap px-4 py-3 text-right">{{ $final?->rank_sum ?? '—' }}</td>
                                 <td class="whitespace-nowrap px-4 py-3 text-right">
-                                    {{ $final?->final_rank ?? '—' }}
                                     @if ($final?->needs_committee_decision)
-                                        <span class="ml-1 text-xs font-semibold text-amber-700">Tie decision required</span>
+                                        <span class="text-xs font-semibold text-amber-700">Awaiting tie-breaker</span>
+                                    @else
+                                        {{ $final?->final_rank ?? '—' }}
                                     @endif
                                 </td>
                             </tr>

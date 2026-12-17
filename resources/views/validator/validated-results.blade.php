@@ -54,7 +54,7 @@
                         <td>{{ $result->contestant->phaseCodes->first()?->code ?? $result->contestant->pen_name }}</td>
                         <td>{{ $result->total_score !== null ? number_format((float) $result->total_score, 2) : '—' }}</td>
                     @else
-                        <td>{{ $result->is_disqualified ? 'DQ' : ($result->final_rank ?? '—') }}</td>
+                        <td>{{ $result->is_disqualified ? 'DQ' : ($result->needs_committee_decision ? 'Awaiting tie-breaker' : ($result->final_rank ?? '—')) }}</td>
                         <td>{{ $result->contestant->division?->code ?? '—' }}</td>
                         <td>{{ $result->contestant->pen_name }}</td>
                         @if ($contest->category->type === 'individual')

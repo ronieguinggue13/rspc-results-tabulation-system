@@ -9,7 +9,7 @@ use Illuminate\Validation\ValidationException;
 
 class RankSumTieDecisionService
 {
-    public function apply(Contest $contest, array $calculated): array
+    public function apply(Contest $contest, array $calculated, bool $discardStale = true): array
     {
         $fingerprint = $this->fingerprint($contest, $calculated);
         $groups = collect($calculated)->where('needs_committee_decision', true)->groupBy('rank_sum');
@@ -23,7 +23,9 @@ class RankSumTieDecisionService
             sort($savedIds);
 
             if ($decision->fingerprint !== $fingerprint || $ids !== $savedIds || count($ids) < 2) {
-                DB::table('rank_sum_tie_decisions')->where('id', $decision->id)->delete();
+                if ($discardStale) {
+                    DB::table('rank_sum_tie_decisions')->where('id', $decision->id)->delete();
+                }
 
                 continue;
             }

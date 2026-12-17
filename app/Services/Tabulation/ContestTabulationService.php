@@ -184,6 +184,37 @@ class ContestTabulationService
         );
     }
 
+    public function previewGroup(Contest $contest): array
+    {
+        if ($contest->category->type !== 'group') {
+            throw ValidationException::withMessages([
+                'contest' => 'Only group contest scores can be previewed here.',
+            ]);
+        }
+
+        $criteria = $contest->criteria()->orderBy('sort')->get();
+        if ($criteria->isEmpty()) {
+            $criteria = $contest->category->criteria()->orderBy('sort')->get();
+        }
+        if ($criteria->isEmpty()) {
+            throw ValidationException::withMessages(['criteria' => 'Configure at least one criterion before previewing scores.']);
+        }
+        $contestantIds = $contest->contestants()->pluck('contestants.id')->all();
+        if ($contestantIds === []) {
+            throw ValidationException::withMessages(['contestants' => 'Register at least one contestant before previewing scores.']);
+        }
+        $criterionRows = $criteria->map(static fn ($criterion): array => [
+            'id' => $criterion->id,
+            'max_points' => (float) $criterion->max_points,
+            'name' => $criterion->name,
+        ])->all();
+        $disqualifiedIds = $contest->finalResults()->where('is_disqualified', true)->pluck('contestant_id')->all();
+        $preview = $this->calculateGroup($contest, $criterionRows, $contestantIds, $disqualifiedIds, $this->zeroedCriteriaByContestant($contest, $criteria));
+        $preview['results'] = app(RankSumTieDecisionService::class)->apply($contest, $preview['results'], discardStale: false);
+
+        return $preview;
+    }
+
     private function recomputeIndividual(
         Contest $contest,
         array $criterionRows,
@@ -243,8 +274,22 @@ class ContestTabulationService
         array $disqualifiedIds,
         array $zeroedCriteriaByContestant
     ): void {
+        $calculated = $this->calculateGroup($contest, $criterionRows, $contestantIds, $disqualifiedIds, $zeroedCriteriaByContestant)['results'];
+        $calculated = app(RankSumTieDecisionService::class)->apply($contest, $calculated);
+        $this->persistFinalResults($contest, $calculated);
+        $this->persistOverallPoints($contest, $calculated);
+    }
+
+    private function calculateGroup(
+        Contest $contest,
+        array $criterionRows,
+        array $contestantIds,
+        array $disqualifiedIds,
+        array $zeroedCriteriaByContestant
+    ): array {
         $judgeRankings = [];
-        $judges = $contest->judges()->whereNull('contest_judge.phase')->get();
+        $allJudgeTotals = [];
+        $judges = $contest->judges()->whereNull('contest_judge.phase')->orderBy('judges.name')->orderBy('judges.id')->get();
 
         if ($judges->isEmpty()) {
             throw ValidationException::withMessages([
@@ -289,6 +334,7 @@ class ContestTabulationService
             }
 
             arsort($judgeTotals);
+            $allJudgeTotals[$judge->id] = $judgeTotals;
             $previousScore = null;
             $rank = 0;
 
@@ -319,9 +365,13 @@ class ContestTabulationService
             }
         }
         unset($entry);
-        $calculated = app(RankSumTieDecisionService::class)->apply($contest, $calculated);
-        $this->persistFinalResults($contest, $calculated);
-        $this->persistOverallPoints($contest, $calculated);
+
+        return [
+            'results' => $calculated,
+            'judges' => $judges,
+            'judgeTotals' => $allJudgeTotals,
+            'judgeRankings' => $judgeRankings,
+        ];
     }
 
     private function recomputeSchoolPaper(

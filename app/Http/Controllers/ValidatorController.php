@@ -29,7 +29,7 @@ class ValidatorController extends Controller
             'level' => ['nullable', 'string', 'max:255'],
             'medium' => ['nullable', 'string', 'max:255'],
             'code' => ['nullable', 'string', 'max:255'],
-            'result_status' => ['nullable', 'in:awaiting,locked,print_opened'],
+            'result_status' => ['nullable', 'in:awaiting,tie_breaker,locked,print_opened'],
         ]);
         $level = $validated['level'] ?? '';
         $medium = $validated['medium'] ?? '';
@@ -42,6 +42,12 @@ class ValidatorController extends Controller
             ->withCount('contestants')
             ->withCount(['finalResults as pending_ties_count' => fn ($query) => $query->where('needs_committee_decision', true)])
             ->filterLevelMediumCode($level, $medium, $code)
+            ->when($resultStatus === 'tie_breaker', fn ($query) => $query->whereHas(
+                'finalResults', fn ($results) => $results->where('needs_committee_decision', true)
+            ))
+            ->when(in_array($resultStatus, ['awaiting', 'locked', 'print_opened'], true), fn ($query) => $query->whereDoesntHave(
+                'finalResults', fn ($results) => $results->where('needs_committee_decision', true)
+            ))
             ->when($resultStatus === 'awaiting', fn ($query) => $query->whereNotIn('status', ['locked', 'published']))
             ->when($resultStatus === 'locked', fn ($query) => $query->whereIn('status', ['locked', 'published'])
                 ->where(fn ($query) => $query->whereNull('validator_confirmed_at')->orWhereNull('confirmed_results_printed_at')))
@@ -384,6 +390,27 @@ class ValidatorController extends Controller
             'previewRows' => $previewRows,
             'sheetEncoders' => collect($encoders->forContest($contest))
                 ->filter(fn (array $sheet): bool => $sheet['phase'] === $phase && $sheet['status'] === 'submitted'),
+        ]);
+    }
+
+    public function previewGroup(Contest $contest, ContestTabulationService $tabulation, ScoreSheetEncoderService $encoders): View|RedirectResponse
+    {
+        abort_unless($contest->category->type === 'group' && ! in_array($contest->status, ['locked', 'published'], true), 404);
+        abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
+
+        try {
+            $preview = $tabulation->previewGroup($contest);
+        } catch (ValidationException $exception) {
+            return redirect()->route('validator.index')->withErrors($exception->errors());
+        }
+
+        return view('validator.group-preview', [
+            'contest' => $contest,
+            ...$preview,
+            'contestants' => $contest->contestants()
+                ->with(['phaseCodes' => fn ($query) => $query->where('phase', 1)])
+                ->get()->keyBy('id'),
+            'sheetEncoders' => $encoders->forContest($contest),
         ]);
     }
 

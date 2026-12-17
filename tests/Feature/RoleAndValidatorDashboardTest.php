@@ -26,6 +26,102 @@ class RoleAndValidatorDashboardTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_group_preview_shows_submitted_scores_and_provisional_ties_without_saving(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        Role::findOrCreate('super_admin', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $category = ContestCategory::factory()->create(['type' => 'group', 'name' => 'Group Preview Event']);
+        $contest = Contest::factory()->for($category, 'category')->create(['status' => 'ongoing']);
+        $other = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group', 'name' => 'Other Event']), 'category')->create(['status' => 'ongoing']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'group_name' => 'General', 'name' => 'Content',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $entries = Contestant::factory()->count(3)->for($contest)->create();
+        foreach ($entries as $index => $entry) {
+            $entry->update(['full_name' => 'PRIVATE TEAM '.$index]);
+            PhaseCode::create([
+                'contest_id' => $contest->id, 'contestant_id' => $entry->id, 'phase' => 1,
+                'suffix' => $index + 1, 'code' => 'GROUP-CODE-'.($index + 1),
+            ]);
+        }
+        FinalResult::create([
+            'contest_id' => $contest->id, 'contestant_id' => $entries[2]->id,
+            'is_disqualified' => true,
+        ]);
+        foreach ([[90, 80], [80, 90]] as $index => $scores) {
+            $judge = Judge::factory()->create(['name' => 'Judge '.($index + 1)]);
+            $contest->judges()->attach($judge->id, ['phase' => null]);
+            JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'phase' => null, 'status' => 'submitted']);
+            foreach ($scores as $entryIndex => $score) {
+                Score::create([
+                    'contest_id' => $contest->id, 'contestant_id' => $entries[$entryIndex]->id,
+                    'judge_id' => $judge->id, 'phase' => null, 'criterion_id' => $criterion->id, 'raw_score' => $score,
+                ]);
+            }
+        }
+
+        $this->actingAs($validator)->get(route('validator.index'))
+            ->assertOk()->assertSee(route('validator.group.preview', $contest))->assertSee('Preview Group Scores');
+        $preview = $this->get(route('validator.group.preview', $contest));
+        $preview->assertOk()->assertSee('Group Score Preview')->assertSee('Preliminary preview only')
+            ->assertSee('GROUP-CODE-1')->assertSee('GROUP-CODE-2')->assertSee('GROUP-CODE-3')
+            ->assertSee('90.00')->assertSee('80.00')->assertSee('Awaiting tie-breaker')->assertSee('DQ')
+            ->assertDontSee('PRIVATE TEAM');
+        $this->assertDatabaseCount('final_results', 1);
+        $this->assertDatabaseCount('overall_points', 0);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'recomputed_tabulation']);
+
+        $this->post(route('validator.confirm', $contest))->assertSessionHasErrors('contest');
+        $this->get(route('validator.index', ['result_status' => 'tie_breaker']))
+            ->assertSee('Group Preview Event')->assertSee('Awaiting tie-breaker')->assertDontSee('Other Event');
+        $this->get(route('validator.index', ['result_status' => 'awaiting']))
+            ->assertSee('Other Event')->assertDontSee('Group Preview Event');
+        $this->actingAs($admin)->get(route('admin.tabulation.show', $contest))->assertSee('Awaiting tie-breaker');
+        $this->actingAs($validator)->post(route('validator.ties.resolve', [$contest, 3]), [
+            'decision_source' => 'validator', 'note' => 'Decision',
+            'ranks' => [$entries[0]->id => 1, $entries[1]->id => 2],
+        ])->assertSessionHas('status');
+        $this->get(route('validator.group.preview', $contest))->assertOk()->assertDontSee('Awaiting tie-breaker');
+        $this->assertDatabaseHas('rank_sum_tie_decisions', ['contest_id' => $contest->id]);
+        Score::query()->where('contest_id', $contest->id)->where('contestant_id', $entries[0]->id)->where('raw_score', 90)->update(['raw_score' => 91]);
+        $this->get(route('validator.group.preview', $contest))->assertOk()->assertSee('Awaiting tie-breaker');
+        $this->assertDatabaseHas('rank_sum_tie_decisions', ['contest_id' => $contest->id]);
+        $this->assertSame('ongoing', $other->status);
+    }
+
+    public function test_group_preview_requires_submitted_sheets_and_respects_access_rules(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        Role::findOrCreate('judge', 'web');
+        Role::findOrCreate('registrar', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')->create(['status' => 'ongoing']);
+        Criterion::create(['contest_id' => $contest->id, 'group_name' => 'General', 'name' => 'Content', 'weight_percent' => 100, 'max_points' => 100, 'sort' => 1]);
+        Contestant::factory()->for($contest)->create();
+        $judgeUser = User::factory()->create();
+        $judgeUser->assignRole(['judge', 'validator']);
+        $judge = Judge::factory()->create(['user_id' => $judgeUser->id]);
+        $contest->judges()->attach($judge->id, ['phase' => null]);
+        $url = route('validator.group.preview', $contest);
+
+        $this->actingAs($registrar)->get($url)->assertForbidden();
+        $this->actingAs($judgeUser)->get(route('validator.index'))->assertDontSee($url);
+        $this->get($url)->assertForbidden();
+        $this->actingAs($validator)->get($url)->assertRedirect(route('validator.index'))->assertSessionHasErrors('scores');
+        $contest->update(['status' => 'locked']);
+        $this->get($url)->assertNotFound();
+        $individual = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'individual']), 'category')->create();
+        $this->get(route('validator.group.preview', $individual))->assertNotFound();
+    }
+
     public function test_validator_can_unpublish_and_unlock_with_an_audited_reason(): void
     {
         Role::findOrCreate('validator', 'web');

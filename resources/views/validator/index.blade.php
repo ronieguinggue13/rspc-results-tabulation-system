@@ -24,6 +24,7 @@
                     <select name="result_status" class="mt-1 block rounded-md border-gray-300 text-sm">
                         <option value="">All statuses</option>
                         <option value="awaiting" @selected($resultStatus === 'awaiting')>Awaiting verification</option>
+                        <option value="tie_breaker" @selected($resultStatus === 'tie_breaker')>Awaiting tie-breaker</option>
                         <option value="locked" @selected($resultStatus === 'locked')>Locked / print view not opened</option>
                         <option value="print_opened" @selected($resultStatus === 'print_opened')>Confirmed results print view opened</option>
                     </select>
@@ -67,7 +68,9 @@
                                     {{ $contest->level }} / {{ $contest->language }} · {{ $contest->contestants_count }} entries
                                     · {{ ucfirst($contest->status) }}
                                 </p>
-                                @if (in_array($contest->status, ['locked', 'published'], true))
+                                @if ($contest->pending_ties_count)
+                                    <p class="mt-1 text-xs font-semibold text-amber-700">Awaiting tie-breaker · {{ $contest->pending_ties_count }} entries</p>
+                                @elseif (in_array($contest->status, ['locked', 'published'], true))
                                     <p class="mt-1 text-xs text-gray-600">
                                         @if ($contest->validator_confirmed_at && $contest->confirmed_results_printed_at)
                                             Confirmed results print view opened · {{ $contest->confirmed_results_printed_at->toDayDateTimeString() }}
@@ -77,6 +80,12 @@
                                     </p>
                                 @else
                                     <p class="mt-1 text-xs text-gray-600">Awaiting verification</p>
+                                @endif
+                                @if ($contest->category->type === 'group' && ! $encodedInCategory && ! in_array($contest->status, ['locked', 'published'], true))
+                                    <a href="{{ route('validator.group.preview', $contest) }}"
+                                       class="mt-2 inline-block rounded-md border border-gray-400 px-3 py-2 text-xs font-medium text-gray-700">
+                                        Preview Group Scores
+                                    </a>
                                 @endif
                                 <details class="mt-2">
                                     <summary class="cursor-pointer text-sm font-medium text-indigo-700">View judge-sheet progress charts</summary>
