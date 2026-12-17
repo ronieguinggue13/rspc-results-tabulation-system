@@ -22,7 +22,7 @@ class Score extends Model
     protected function casts(): array
     {
         return [
-            'raw_score' => 'decimal:2',
+            'raw_score' => 'decimal:4',
         ];
     }
 

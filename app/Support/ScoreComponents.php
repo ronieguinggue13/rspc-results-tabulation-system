@@ -5,12 +5,23 @@ namespace App\Support;
 use App\Models\Contest;
 use App\Models\Criterion;
 
-class BroadcastScoreComponents
+class ScoreComponents
 {
+    public static function usesPublishingSections(Contest $contest, Criterion $criterion): bool
+    {
+        return $contest->category->type === 'group'
+            && $contest->category->name === 'Collaborative Desktop Publishing'
+            && in_array(mb_strtolower(trim($criterion->name)), ['content', 'technical', 'ethics'], true);
+    }
+
     public static function labels(Contest $contest, Criterion $criterion): array
     {
         $category = $contest->category->name;
         $name = trim($criterion->name);
+
+        if (self::usesPublishingSections($contest, $criterion)) {
+            return ['News', 'Editorial', 'Feature', 'Sports'];
+        }
 
         if (in_array($category, ['Radio Script Writing & Broadcasting', 'TV Script Writing & Broadcasting'], true)
             && strcasecmp($name, 'Anchor') === 0) {

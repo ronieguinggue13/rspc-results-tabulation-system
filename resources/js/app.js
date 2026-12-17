@@ -54,36 +54,40 @@ document.querySelectorAll('[data-contestant-row]').forEach((row) => {
     if (!total) return;
 
     const recompute = () => {
-        let totalScore = 0;
+        let totalUnits = 0;
 
         individualInputs.forEach((input) => {
             const value = input.value.trim();
             const raw = Number(value);
 
             if (value !== '' && Number.isFinite(raw) && raw >= 0) {
-                totalScore += raw;
+                totalUnits += Math.round(raw * 10000);
             }
         });
 
         let incomplete = false;
         groups.forEach((group) => {
-            const components = [...group.querySelectorAll('[data-score-component]')];
+            const components = group.dataset.componentGroupId
+                ? [...row.querySelectorAll(`[data-score-component][data-component-group-id="${group.dataset.componentGroupId}"]`)]
+                : [...group.querySelectorAll('[data-score-component]')];
             const filled = components.filter((input) => input.value.trim() !== '' && Number.isFinite(Number(input.value)));
             const required = components.filter((input) => !input.hasAttribute('data-optional-component'));
             let average = null;
             if (required.every((input) => filled.includes(input))) {
                 const cents = filled.reduce((sum, input) => sum + Math.round(Number(input.value) * 100), 0);
-                average = Math.round(cents / filled.length) / 100;
+                const precision = group.dataset.precision === '4' ? 10000 : 100;
+                average = Math.round(cents * precision / (100 * filled.length)) / precision;
             } else if (filled.length === 0 && group.hasAttribute('data-legacy-score')) {
                 average = Number(group.dataset.legacyScore);
             } else {
                 incomplete = true;
+                if (group.hasAttribute('data-saved-score')) average = Number(group.dataset.savedScore);
             }
-            group.querySelector('[data-component-average]').textContent = average === null ? '—' : average.toFixed(2);
-            if (average !== null) totalScore += average;
+            group.querySelector('[data-component-average]').textContent = average === null ? '—' : (Math.round(average * 10000 / 100) / 100).toFixed(2);
+            if (average !== null) totalUnits += Math.round(average * 10000);
         });
 
-        total.textContent = totalScore.toFixed(2) + (incomplete ? ' (incomplete)' : '');
+        total.textContent = (Math.round(totalUnits / 100) / 100).toFixed(2) + (incomplete ? ' (incomplete)' : '');
     };
 
     inputs.forEach((input) => input.addEventListener('input', recompute));

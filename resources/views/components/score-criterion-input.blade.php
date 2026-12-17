@@ -1,8 +1,8 @@
 @props(['contest', 'contestant', 'criterion', 'score', 'componentRows', 'disabled' => false])
 
 @php
-    $labels = \App\Support\BroadcastScoreComponents::labels($contest, $criterion);
-    $optionalPositions = \App\Support\BroadcastScoreComponents::optionalPositions($contest, $criterion);
+    $labels = \App\Support\ScoreComponents::labels($contest, $criterion);
+    $optionalPositions = \App\Support\ScoreComponents::optionalPositions($contest, $criterion);
     $maximum = rtrim(rtrim(number_format((float) $criterion->max_points, 2, '.', ''), '0'), '.');
     $hasComponents = collect(array_keys($labels))->contains(
         fn ($index) => $componentRows->has($contestant->id.'-'.$criterion->id.'-'.($index + 1))
@@ -45,7 +45,7 @@
             <span class="block text-xs text-gray-500">Currently encoded: {{ number_format((float) $score->raw_score, 2) }}</span>
         @endif
         <input type="number" name="scores[{{ $contestant->id }}][{{ $criterion->id }}]"
-               value="{{ old("scores.{$contestant->id}.{$criterion->id}", $score?->raw_score) }}"
+               value="{{ old("scores.{$contestant->id}.{$criterion->id}", $score ? number_format((float) $score->raw_score, 2, '.', '') : null) }}"
                min="0" max="{{ $criterion->max_points }}" step="0.01" data-criterion-input @disabled($disabled)
                class="mt-1 block w-full rounded-md border-gray-300">
     </label>

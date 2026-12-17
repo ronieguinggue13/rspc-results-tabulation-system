@@ -6,7 +6,7 @@ use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\Criterion;
 use App\Models\TeamMember;
-use App\Support\BroadcastScoreComponents;
+use App\Support\ScoreComponents;
 use App\Support\RoleTaskList;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
@@ -220,7 +220,7 @@ class BroadcastSpecialAwardsDashboardService
 
                 if (isset($definition['roles'])) {
                     $componentLabels = $source === 'criterion'
-                        ? BroadcastScoreComponents::labels($contest, $awardCriteria)
+                        ? ScoreComponents::labels($contest, $awardCriteria)
                         : [];
                     if ($componentLabels !== []) {
                         foreach ($componentLabels as $index => $label) {

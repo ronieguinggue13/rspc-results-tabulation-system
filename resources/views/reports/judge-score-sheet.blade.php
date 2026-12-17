@@ -40,7 +40,7 @@
                                 ->where('criterion_id', $criterion->id)
                                 ->first();
                         @endphp
-                        <td>{{ $score?->raw_score ?? '' }}</td>
+                        <td>{{ $score ? number_format((float) $score->raw_score, \App\Support\ScoreComponents::usesPublishingSections($contest, $criterion) ? 4 : 2, '.', '') : '' }}</td>
                     @endforeach
                 </tr>
             @endforeach

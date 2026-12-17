@@ -8,7 +8,7 @@ use App\Models\Judge;
 use App\Models\JudgeScoreComponent;
 use App\Models\JudgeScoreSheet;
 use App\Models\Score;
-use App\Support\BroadcastScoreComponents;
+use App\Support\ScoreComponents;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -100,7 +100,7 @@ class JudgeScoreSheetService
             foreach ($contestantIds as $contestantId) {
                 foreach ($criteria as $criterion) {
                     $value = $scores[$contestantId][$criterion->id] ?? null;
-                    $componentLabels = BroadcastScoreComponents::labels($contest, $criterion);
+                    $componentLabels = ScoreComponents::labels($contest, $criterion);
                     $score = Score::query()->firstOrNew([
                         'contest_id' => $contest->id,
                         'contestant_id' => $contestantId,
@@ -114,7 +114,7 @@ class JudgeScoreSheetService
                         $previousComponents = $existingComponents->get($key, collect());
                         $submittedComponents = $components[$contestantId][$criterion->id] ?? [];
                         $validPositions = range(1, count($componentLabels));
-                        $requiredPositions = array_diff($validPositions, BroadcastScoreComponents::optionalPositions($contest, $criterion));
+                        $requiredPositions = array_diff($validPositions, ScoreComponents::optionalPositions($contest, $criterion));
 
                         if (array_diff(array_map('strval', array_keys($submittedComponents)), array_map('strval', $validPositions)) !== []) {
                             throw ValidationException::withMessages([
@@ -130,6 +130,12 @@ class JudgeScoreSheetService
                                 if (! is_numeric($componentValue) || (float) $componentValue < 0 || (float) $componentValue > (float) $criterion->max_points) {
                                     throw ValidationException::withMessages([
                                         "components.{$contestantId}.{$criterion->id}.{$position}" => "Score must be between 0 and {$criterion->max_points}.",
+                                    ]);
+                                }
+                                if (ScoreComponents::usesPublishingSections($contest, $criterion)
+                                    && round((float) $componentValue, 2) !== (float) $componentValue) {
+                                    throw ValidationException::withMessages([
+                                        "components.{$contestantId}.{$criterion->id}.{$position}" => 'Section scores may have at most two decimal places.',
                                     ]);
                                 }
                                 $values[$position] = (float) $componentValue;
@@ -164,7 +170,8 @@ class JudgeScoreSheetService
                             continue;
                         }
 
-                        $value = round(array_sum($filled) / count($filled), 2);
+                        $precision = ScoreComponents::usesPublishingSections($contest, $criterion) ? 4 : 2;
+                        $value = round(array_sum($filled) / count($filled), $precision);
                     }
 
                     if ($value === null || $value === '') {

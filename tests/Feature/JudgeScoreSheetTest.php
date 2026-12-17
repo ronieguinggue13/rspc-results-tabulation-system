@@ -15,6 +15,7 @@ use App\Models\JudgeScoreSheet;
 use App\Models\PhaseCode;
 use App\Models\Score;
 use App\Models\User;
+use App\Services\Tabulation\ContestTabulationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
@@ -377,6 +378,81 @@ class JudgeScoreSheetTest extends TestCase
                 'phase' => 1,
             ]))
             ->assertForbidden();
+    }
+
+    public function test_publishing_section_scores_preserve_legacy_validate_and_tabulate_exact_average(): void
+    {
+        Role::findOrCreate('judge', 'web');
+        Role::findOrCreate('super_admin', 'web');
+        $category = ContestCategory::factory()->create(['name' => 'Collaborative Desktop Publishing', 'type' => 'group']);
+        $contest = Contest::factory()->for($category, 'category')->create(['status' => 'ongoing']);
+        $contestant = Contestant::factory()->for(Division::factory())->for($contest)->create();
+        $criteria = collect(['Content' => 50, 'Technical' => 40, 'Ethics' => 10])->map(
+            fn ($maximum, $name) => Criterion::create([
+                'contest_id' => $contest->id, 'group_name' => 'General', 'name' => $name, 'max_points' => $maximum,
+                'weight_percent' => $maximum, 'sort' => match ($name) {'Content' => 1, 'Technical' => 2, default => 3},
+            ])
+        );
+        $user = User::factory()->create();
+        $user->assignRole('judge');
+        $judge = Judge::factory()->create(['user_id' => $user->id]);
+        $contest->judges()->attach($judge, ['phase' => null]);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'draft']);
+        foreach ($criteria as $criterion) {
+            Score::create([
+                'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+                'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'raw_score' => 1,
+            ]);
+        }
+
+        $judgeEdit = route('judge.score-sheets.edit', $contest);
+        $judgeUpdate = route('judge.score-sheets.update', $contest);
+        $this->actingAs($user)->get($judgeEdit)->assertOk()
+            ->assertSeeInOrder(['News', 'Content', 'Technical', 'Ethics', 'Editorial', 'Feature', 'Sports'])
+            ->assertSee('Existing combined score: 1.00');
+        $this->post($judgeUpdate, ['action' => 'submit'])->assertSessionHasNoErrors();
+        $this->assertEquals(3, Score::where('contest_id', $contest->id)->sum('raw_score'));
+        $this->assertDatabaseCount('judge_score_components', 0);
+
+        $adminUpdate = route('admin.scores.update', $contest);
+        $components = [$contestant->id => $criteria->mapWithKeys(
+            fn ($criterion) => [$criterion->id => [1 => '0.01', 2 => '0', 3 => '0', 4 => '0']]
+        )->all()];
+        $partial = $components;
+        $partial[$contestant->id][$criteria['Content']->id][4] = null;
+        $this->actingAs($admin)->get(route('admin.scores.edit', ['contest' => $contest, 'judge_id' => $judge->id]))
+            ->assertOk()->assertSeeInOrder(['News', 'Content', 'Technical', 'Ethics', 'Editorial', 'Feature', 'Sports']);
+        $this->post($adminUpdate, ['judge_id' => $judge->id, 'action' => 'submit', 'components' => $partial])
+            ->assertSessionHasErrors("components.{$contestant->id}.{$criteria['Content']->id}");
+        $tooHigh = $components;
+        $tooHigh[$contestant->id][$criteria['Content']->id][1] = 51;
+        $this->post($adminUpdate, ['judge_id' => $judge->id, 'action' => 'submit', 'components' => $tooHigh])
+            ->assertSessionHasErrors("components.{$contestant->id}.{$criteria['Content']->id}.1");
+        $tooPrecise = $components;
+        $tooPrecise[$contestant->id][$criteria['Content']->id][1] = '0.001';
+        $this->post($adminUpdate, ['judge_id' => $judge->id, 'action' => 'submit', 'components' => $tooPrecise])
+            ->assertSessionHasErrors("components.{$contestant->id}.{$criteria['Content']->id}.1");
+        $this->post($adminUpdate, ['judge_id' => $judge->id, 'action' => 'draft', 'components' => $partial])
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('scores', [
+            'contestant_id' => $contestant->id, 'criterion_id' => $criteria['Content']->id, 'raw_score' => 1,
+        ]);
+        $this->actingAs($user)->get($judgeEdit)->assertOk()->assertSee('Last saved combined score: 1.00');
+        $this->post($judgeUpdate, ['action' => 'submit', 'components' => $components])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post($adminUpdate, ['judge_id' => $judge->id, 'action' => 'submit', 'components' => $components])
+            ->assertSessionHasNoErrors();
+        foreach ($criteria as $criterion) {
+            $this->assertDatabaseHas('scores', [
+                'contestant_id' => $contestant->id, 'criterion_id' => $criterion->id, 'raw_score' => 0.0025,
+            ]);
+        }
+        $this->assertSame('0.0025', (new JudgeScoreSheetExport($contest, $judge, null))->collection()->first()['Content']);
+        $preview = app(ContestTabulationService::class)->previewGroup($contest);
+        $this->assertSame(0.01, $preview['judgeTotals'][$judge->id][$contestant->id]);
+        $this->get(route('admin.tabulation.show', $contest))->assertOk()->assertSee('0.01');
     }
 
     public function test_broadcast_components_save_drafts_validate_and_average_for_both_entry_roles(): void

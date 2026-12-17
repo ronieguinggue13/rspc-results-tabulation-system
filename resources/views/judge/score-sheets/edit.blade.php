@@ -42,7 +42,14 @@
                             <h3 class="font-semibold text-gray-900">{{ $blindCode }}</h3>
                         </div>
                         <div class="space-y-4 px-5 py-5">
-                            @foreach ($criteria as $criterion)
+                            @php
+                                $sectionCriteria = $criteria->filter(fn ($criterion) => \App\Support\ScoreComponents::usesPublishingSections($contest, $criterion));
+                            @endphp
+                            @if ($sectionCriteria->isNotEmpty())
+                                <x-score-publishing-sections :contestant="$contestant" :criteria="$sectionCriteria"
+                                    :score-rows="$scoreRows" :component-rows="$componentRows" :disabled="$sheet?->status === 'submitted'" />
+                            @endif
+                            @foreach ($criteria->diff($sectionCriteria) as $criterion)
                                 @php
                                     $key = $contestant->id.'-'.$criterion->id;
                                     $existing = $scoreRows->get($key);

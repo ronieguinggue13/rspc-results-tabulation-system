@@ -108,8 +108,17 @@
                     @endphp
                     <section class="rounded-md border border-gray-200 p-4" data-contestant-row data-code-row="{{ $blindCode }}">
                         <h3 class="font-semibold text-gray-900">{{ $blindCode }}</h3>
+                        @php
+                            $sectionCriteria = $criteria->filter(fn ($criterion) => \App\Support\ScoreComponents::usesPublishingSections($contest, $criterion));
+                        @endphp
+                        @if ($sectionCriteria->isNotEmpty())
+                            <div class="mt-3">
+                                <x-score-publishing-sections :contestant="$contestant" :criteria="$sectionCriteria"
+                                    :score-rows="$scoreRows" :component-rows="$componentRows" :disabled="! $canEditScores" />
+                            </div>
+                        @endif
                         <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            @foreach ($criteria as $criterion)
+                            @foreach ($criteria->diff($sectionCriteria) as $criterion)
                                 @php($encodedScore = $scoreRows->get($contestant->id.'-'.$criterion->id))
                                 <x-score-criterion-input :contest="$contest" :contestant="$contestant" :criterion="$criterion"
                                                          :score="$encodedScore" :component-rows="$componentRows"
