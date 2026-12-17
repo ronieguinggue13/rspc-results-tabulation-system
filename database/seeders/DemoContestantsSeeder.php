@@ -86,7 +86,7 @@ class DemoContestantsSeeder extends Seeder
 
                 app(PhaseCodeGenerator::class)->generateForContest($contest);
 
-                $phases = $contest->category->type === 'individual' ? [1, 2, 3] : [null];
+                $phases = $contest->category->type === 'individual' ? $contest->individualPhases() : [null];
 
                 foreach ($judges as $judge) {
                     foreach ($phases as $phase) {

@@ -8,8 +8,10 @@
             {{ $contest->category->name }}
             @if ($contest->category->type === 'school_paper')
                 · School Paper · 1 Phase
-            @elseif ($contest->category->type === 'individual')
+            @elseif ($contest->category->type === 'individual' && count($contest->individualPhases()) > 1)
                 · Individual · 3 Phases
+            @elseif ($contest->category->type === 'individual')
+                · Individual · 1 Phase
             @else
                 · Group · 1 Phase
             @endif

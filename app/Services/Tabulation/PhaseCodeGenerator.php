@@ -36,7 +36,7 @@ class PhaseCodeGenerator
                 );
             }
 
-            $phases = $contest->category->type === 'individual' ? [1, 2, 3] : [1];
+            $phases = $contest->phaseCodePhases();
 
             foreach ($phases as $phase) {
                 $existingCodes = PhaseCode::query()
@@ -105,7 +105,7 @@ class PhaseCodeGenerator
                 ]);
             }
 
-            $validPhases = $contest->category->type === 'individual' ? [1, 2, 3] : [1];
+            $validPhases = $contest->phaseCodePhases();
             if (! in_array($phase, $validPhases, true)) {
                 throw ValidationException::withMessages([
                     'phase' => 'Blind codes are not available for this contest phase.',

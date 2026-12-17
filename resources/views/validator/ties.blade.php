@@ -14,7 +14,7 @@
                         {{ $result->contestant->pen_name }}
                         @if ($contest->category->type === 'individual')
                             <span class="text-gray-500">
-                                @foreach ([1, 2, 3] as $phase)
+                                @foreach ($contest->individualPhases() as $phase)
                                     · Phase {{ $phase }} rank {{ $result->contestant->phaseResults->firstWhere('phase', $phase)?->rank ?? '—' }}
                                 @endforeach
                             </span>

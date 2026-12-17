@@ -6,7 +6,11 @@ use InvalidArgumentException;
 
 class RankSumCalculator
 {
-    public function calculate(array $phaseRanksByContestant, array $disqualifiedIds = []): array
+    public function calculate(
+        array $phaseRanksByContestant,
+        array $disqualifiedIds = [],
+        array $phases = [1, 2, 3]
+    ): array
     {
         $disqualified = array_fill_keys(array_map('strval', $disqualifiedIds), true);
         $rankSums = [];
@@ -17,16 +21,16 @@ class RankSumCalculator
             }
 
             if (! is_array($phaseRanks)) {
-                throw new InvalidArgumentException('Each contestant must have a rank for phases 1, 2, and 3.');
+                throw new InvalidArgumentException('Each contestant must have a rank for every configured phase.');
             }
 
             $normalizedRanks = [];
 
-            foreach ([1, 2, 3] as $phase) {
+            foreach ($phases as $phase) {
                 $rank = $phaseRanks[$phase] ?? null;
 
                 if (! is_int($rank) || $rank < 1) {
-                    throw new InvalidArgumentException('Each contestant must have a positive integer rank for phases 1, 2, and 3.');
+                    throw new InvalidArgumentException('Each contestant must have a positive integer rank for every configured phase.');
                 }
 
                 $normalizedRanks[$phase] = $rank;

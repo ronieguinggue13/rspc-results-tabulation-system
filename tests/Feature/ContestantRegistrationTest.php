@@ -102,6 +102,28 @@ class ContestantRegistrationTest extends TestCase
         $this->assertSame([1, 2, 3], $contestant->phaseCodes()->orderBy('phase')->pluck('phase')->all());
     }
 
+    public function test_mobile_journalism_registration_creates_only_phase_one_blind_codes(): void
+    {
+        $contest = $this->createContest('individual', 'Mobile Journalism');
+        $division = Division::factory()->create();
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->get(route('admin.registrations.create', $contest))
+            ->assertOk()->assertSee('Individual · 1 Phase')->assertDontSee('Phase 2')->assertDontSee('Phase 3');
+        $this->post(route('admin.registrations.store', $contest), $this->validEntry($division))
+            ->assertRedirect(route('admin.registrations.show', $contest));
+
+        $contestant = Contestant::query()->sole();
+        $this->assertSame([1], $contestant->phaseCodes()->orderBy('phase')->pluck('phase')->all());
+        $this->get(route('admin.registrations.show', $contest))
+            ->assertOk()->assertSee('Individual · 1 Phase')->assertDontSee('Phase 2')->assertDontSee('Phase 3');
+
+        $this->from(route('admin.registrations.show', $contest))
+            ->get(route('admin.registrations.print-phase-codes', [$contest, 'phase' => 2]))
+            ->assertRedirect(route('admin.registrations.show', $contest))
+            ->assertSessionHasErrors('phase');
+    }
+
     public function test_registration_rejects_a_second_individual_entry_from_the_same_division(): void
     {
         $contest = $this->createContest('individual');

@@ -30,7 +30,7 @@ class JudgeSheetProgressService
         $progress = [];
 
         foreach ($contests as $contest) {
-            $phases = $contest->category->type === 'individual' ? [1, 2, 3] : [0];
+            $phases = $contest->category->type === 'individual' ? $contest->individualPhases() : [0];
             $phaseProgress = [];
             $totalAssigned = 0;
             $totalScored = 0;

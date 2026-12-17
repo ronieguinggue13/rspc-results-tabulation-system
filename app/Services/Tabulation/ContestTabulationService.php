@@ -144,9 +144,9 @@ class ContestTabulationService
 
     public function previewPhase(Contest $contest, int $phase): array
     {
-        if ($contest->category->type !== 'individual' || $phase < 1 || $phase > 3) {
+        if ($contest->category->type !== 'individual' || ! in_array($phase, $contest->individualPhases(), true)) {
             throw ValidationException::withMessages([
-                'phase' => 'Only individual contest phases 1 through 3 can be previewed.',
+                'phase' => 'This phase is not enabled for the selected individual contest.',
             ]);
         }
 
@@ -232,7 +232,9 @@ class ContestTabulationService
         $phaseRanksByContestant = [];
         $noEntryIds = $this->noEntryIds($contest);
 
-        foreach ([1, 2, 3] as $phase) {
+        $phases = $contest->individualPhases();
+
+        foreach ($phases as $phase) {
             $phaseResults = $this->rankIndividualPhase(
                 $contest,
                 $phase,
@@ -265,7 +267,8 @@ class ContestTabulationService
 
         $calculated = $this->rankSumCalculator->calculate(
             $phaseRanksByContestant,
-            $disqualifiedIds
+            $disqualifiedIds,
+            $phases
         );
 
         $eligibleNoEntryIds = array_values(array_diff($noEntryIds, $disqualifiedIds));
@@ -274,7 +277,7 @@ class ContestTabulationService
             foreach ($eligibleNoEntryIds as $contestantId) {
                 $calculated[] = [
                     'contestant_id' => $contestantId,
-                    'rank_sum' => $rank * 3,
+                    'rank_sum' => $rank * count($phases),
                     'final_rank' => $rank,
                     'needs_committee_decision' => false,
                     'is_disqualified' => false,

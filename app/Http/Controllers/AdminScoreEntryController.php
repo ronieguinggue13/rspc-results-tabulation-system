@@ -21,7 +21,7 @@ class AdminScoreEntryController extends Controller
         $judges = $contest->judges()->with('user')->orderBy('name')->get()->unique('id')->values();
 
         $phases = $contest->category->type === 'individual'
-            ? collect([1, 2, 3])->map(fn (int $phase): array => [
+            ? collect($contest->individualPhases())->map(fn (int $phase): array => [
                 'phase' => $phase,
                 'available' => $contest->canEnterPhaseScores($phase),
             ])
@@ -55,7 +55,7 @@ class AdminScoreEntryController extends Controller
         }
 
         if ($selectedJudge !== null) {
-            if ($contest->category->type === 'individual' && ! in_array($phase, [1, 2, 3], true)) {
+            if ($contest->category->type === 'individual' && ! in_array($phase, $contest->individualPhases(), true)) {
                 return redirect()
                     ->route('admin.scores.edit', ['contest' => $contest])
                     ->withErrors(['phase' => 'Select a valid phase for this individual contest.']);

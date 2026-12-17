@@ -170,7 +170,7 @@ class ContestantRegistrationController extends Controller
         $this->ensureRegistrarAssigned($contest);
 
         $validated = $request->validate([
-            'phase' => ['required', 'integer', Rule::in([1, 2, 3])],
+            'phase' => ['required', 'integer', Rule::in($contest->phaseCodePhases())],
         ]);
         $phase = (int) $validated['phase'];
         $this->ensurePhaseCodeAvailable($contest, $phase);
@@ -187,7 +187,7 @@ class ContestantRegistrationController extends Controller
         $this->ensureRegistrarAssigned($contest);
 
         $validated = $request->validate([
-            'phase' => ['required', 'integer', Rule::in([1, 2, 3])],
+            'phase' => ['required', 'integer', Rule::in($contest->phaseCodePhases())],
         ]);
         $phase = (int) $validated['phase'];
         $this->ensurePhaseCodeAvailable($contest, $phase);
@@ -247,6 +247,9 @@ class ContestantRegistrationController extends Controller
         $query = Contest::query()
             ->with('category')
             ->whereHas('category', fn ($category) => $category->where('type', $contestType));
+        if ($contestType === 'individual' && $phase > 1) {
+            $query->whereHas('category', fn ($category) => $category->where('name', '!=', 'Mobile Journalism'));
+        }
         if ($categoryName !== null) {
             $query->whereHas('category', fn ($category) => $category->where('name', $categoryName));
         }
@@ -308,6 +311,9 @@ class ContestantRegistrationController extends Controller
         $query = Contest::query()
             ->with('category')
             ->whereHas('category', fn ($category) => $category->where('type', $contestType));
+        if ($contestType === 'individual' && $phase > 1) {
+            $query->whereHas('category', fn ($category) => $category->where('name', '!=', 'Mobile Journalism'));
+        }
 
         if ($user->hasRole('registrar') && ! $user->hasAnyRole(['super_admin', 'RTWG_admin'])) {
             $query->whereHas('registrars', fn ($registrar) => $registrar->where('users.id', $user->id));

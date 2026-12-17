@@ -129,7 +129,7 @@
                                     {{ $contest->category->name }}
                                     @if ($contest->category->type === 'individual')
                                         <span class="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">
-                                            Individual · 3 Phases
+                                            Individual · {{ count($contest->individualPhases()) }} Phase{{ count($contest->individualPhases()) === 1 ? '' : 's' }}
                                         </span>
                                     @else
                                         <span class="ml-2 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800">

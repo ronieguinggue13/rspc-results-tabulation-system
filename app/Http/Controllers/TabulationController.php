@@ -78,7 +78,7 @@ class TabulationController extends Controller
         $judgeColumns = [];
 
         if ($contest->category->type === 'individual') {
-            foreach ([1, 2, 3] as $phase) {
+            foreach ($contest->individualPhases() as $phase) {
                 foreach ($judgeAssignments->get((string) $phase, collect()) as $judge) {
                     $judgeColumns[] = ['judge' => $judge, 'phase' => $phase];
                 }

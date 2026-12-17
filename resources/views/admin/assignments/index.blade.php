@@ -26,7 +26,7 @@
             <section class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">Assign judges across the whole event</h3>
                 <p class="mt-2 text-sm text-gray-600">
-                    Adds judges to every category, level and medium, including all three individual phases.
+                    Adds judges to every category, level and medium, including all configured individual phases. Mobile Journalism uses Phase 1 only.
                     Validated phases and locked or published contests are skipped; existing assignments are retained.
                     New contests are assigned automatically. Skipped phases are not automatically assigned if later reopened.
                     Assigned judges cannot validate results in their assigned categories.
@@ -94,9 +94,13 @@
                                 <span class="ml-2 rounded-full bg-violet-100 px-2 py-1 text-xs font-semibold text-violet-800">
                                     School Paper · 1 Phase
                                 </span>
-                            @elseif ($contest->category->type === 'individual')
+                            @elseif ($contest->category->type === 'individual' && count($contest->individualPhases()) > 1)
                                 <span class="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">
                                     Individual · 3 Phases
+                                </span>
+                            @elseif ($contest->category->type === 'individual')
+                                <span class="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">
+                                    Individual · 1 Phase
                                 </span>
                             @else
                                 <span class="ml-2 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800">
@@ -114,7 +118,7 @@
                                 <p class="mt-3 text-sm text-gray-500">No judge accounts exist.</p>
                             @elseif ($contest->category->type === 'individual')
                                 <div class="mt-3 grid gap-4 sm:grid-cols-3">
-                                    @foreach ([1, 2, 3] as $phase)
+                                    @foreach ($contest->individualPhases() as $phase)
                                         <label class="block text-sm text-gray-700">
                                             Phase {{ $phase }}
                                             <select name="judges[{{ $phase }}][]" multiple size="5"

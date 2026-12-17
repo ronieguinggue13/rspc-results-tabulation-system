@@ -766,6 +766,64 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertSee('ADN-001-P2');
     }
 
+    public function test_mobile_journalism_can_be_confirmed_after_phase_one_only(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        Role::findOrCreate('judge', 'web');
+        $validator = User::factory()->create(['name' => 'Mobile Validator']);
+        $validator->assignRole('validator');
+        $judgeUser = User::factory()->create();
+        $judgeUser->assignRole('judge');
+        $judge = Judge::create(['user_id' => $judgeUser->id, 'name' => 'Mobile Judge']);
+        $contest = Contest::factory()
+            ->for(ContestCategory::factory()->create([
+                'name' => 'Mobile Journalism',
+                'type' => 'individual',
+            ]), 'category')
+            ->create(['status' => 'ongoing']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id,
+            'group_name' => 'General',
+            'name' => 'Content',
+            'weight_percent' => 100,
+            'max_points' => 100,
+            'sort' => 1,
+        ]);
+        $contestant = Contestant::factory()->for($contest)->create();
+        $contest->judges()->attach($judge->id, ['phase' => 1]);
+        JudgeScoreSheet::create([
+            'contest_id' => $contest->id,
+            'judge_id' => $judge->id,
+            'phase' => 1,
+            'status' => 'submitted',
+            'submitted_at' => now(),
+        ]);
+        Score::create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'judge_id' => $judge->id,
+            'phase' => 1,
+            'criterion_id' => $criterion->id,
+            'raw_score' => 90,
+        ]);
+
+        $this->actingAs($validator)
+            ->post(route('validator.phase.verify', [$contest, 2]))
+            ->assertSessionHasErrors('phase');
+        $this->post(route('validator.phase.verify', [$contest, 1]))
+            ->assertSessionHas('status', 'Phase 1 results verified.');
+        $this->post(route('validator.confirm', $contest))
+            ->assertSessionHas('status', 'Validator confirmed the results and locked the contest.');
+
+        $this->assertDatabaseHas('contests', ['id' => $contest->id, 'status' => 'locked']);
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'rank_sum' => 1,
+            'final_rank' => 1,
+        ]);
+    }
+
     public function test_confirmation_keeps_recomputed_results_when_committee_tie_break_is_required(): void
     {
         Role::findOrCreate('validator', 'web');
@@ -1177,6 +1235,50 @@ class RoleAndValidatorDashboardTest extends TestCase
                 'BLIND-ONE', 'PHASE-TWO-ONE', '—', 'FIRST LEARNER',
                 'BLIND-TWO', '—', 'PHASE-THREE-TWO', 'SECOND LEARNER',
             ]);
+    }
+
+    public function test_mobile_journalism_confirmed_results_show_only_phase_one_codes(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $contest = Contest::factory()
+            ->for(ContestCategory::factory()->create([
+                'name' => 'Mobile Journalism',
+                'type' => 'individual',
+            ]), 'category')
+            ->create([
+                'status' => 'locked',
+                'validator_confirmed_at' => now(),
+                'validator_confirmed_by' => $validator->id,
+            ]);
+        $contestant = Contestant::factory()->for($contest)->create([
+            'full_name' => 'MOBILE JOURNALIST',
+            'pen_name' => 'MOBILE-P1',
+        ]);
+        FinalResult::create([
+            'contest_id' => $contest->id,
+            'contestant_id' => $contestant->id,
+            'rank_sum' => 1,
+            'final_rank' => 1,
+        ]);
+        foreach ([1 => 'MOBILE-P1', 2 => 'MOBILE-P2', 3 => 'MOBILE-P3'] as $phase => $code) {
+            PhaseCode::create([
+                'contest_id' => $contest->id,
+                'contestant_id' => $contestant->id,
+                'phase' => $phase,
+                'suffix' => $phase,
+                'code' => $code,
+            ]);
+        }
+
+        $this->actingAs($validator)->get(route('validator.results', $contest))
+            ->assertOk()
+            ->assertSee('MOBILE-P1')
+            ->assertDontSee('Phase 2 Blind Code')
+            ->assertDontSee('Phase 3 Blind Code')
+            ->assertDontSee('MOBILE-P2')
+            ->assertDontSee('MOBILE-P3');
     }
 
     public function test_confirmed_group_results_can_be_printed_only_by_authorized_roles(): void

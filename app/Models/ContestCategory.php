@@ -54,6 +54,20 @@ class ContestCategory extends Model
             ], true);
     }
 
+    public function individualPhases(): array
+    {
+        if ($this->type !== 'individual') {
+            return [];
+        }
+
+        return $this->name === 'Mobile Journalism' ? [1] : [1, 2, 3];
+    }
+
+    public function phaseCodePhases(): array
+    {
+        return $this->type === 'individual' ? $this->individualPhases() : [1];
+    }
+
     public function eventCode(): string
     {
         $codes = [

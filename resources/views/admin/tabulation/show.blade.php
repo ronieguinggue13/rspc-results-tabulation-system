@@ -234,7 +234,7 @@
                                     </span>
                                 </th>
                             @endforeach
-                            @foreach ([1, 2, 3] as $phase)
+                            @foreach ($contest->individualPhases() as $phase)
                                 @if ($contest->category->type === 'individual')
                                     <th class="px-4 py-3 text-right font-medium text-gray-700">P{{ $phase }} score</th>
                                     <th class="px-4 py-3 text-right font-medium text-gray-700">P{{ $phase }} rank</th>
@@ -288,7 +288,7 @@
                                         {{ $judgeTotal === null ? '—' : number_format($judgeTotal, 2) }}
                                     </td>
                                 @endforeach
-                                @foreach ([1, 2, 3] as $phase)
+                                @foreach ($contest->individualPhases() as $phase)
                                     @if ($contest->category->type === 'individual')
                                         @php
                                             $phaseResult = $phaseResults->get($contestant->id.'|'.$phase);

@@ -106,9 +106,9 @@ class ContestAssignmentController extends Controller
         foreach ($judgeAssignments as $assignment) {
             $phase = (int) $assignment['phase'];
 
-            if ($contest->category->type === 'individual' && ! in_array($phase, [1, 2, 3], true)) {
+            if ($contest->category->type === 'individual' && ! in_array($phase, $contest->individualPhases(), true)) {
                 throw ValidationException::withMessages([
-                    'judges' => 'Individual contests require a Phase 1, 2, or 3 assignment.',
+                    'judges' => 'Select an enabled phase for this individual contest.',
                 ]);
             }
 
@@ -157,7 +157,7 @@ class ContestAssignmentController extends Controller
 
     public function unassignJudge(Request $request, Contest $contest, Judge $judge, int $phase): RedirectResponse
     {
-        if ($contest->category->type === 'individual' && ! in_array($phase, [1, 2, 3], true)) {
+        if ($contest->category->type === 'individual' && ! in_array($phase, $contest->individualPhases(), true)) {
             return back()->withErrors([
                 'judges' => 'Individual contest judge assignments require a valid phase.',
             ]);

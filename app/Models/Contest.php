@@ -103,11 +103,19 @@ class Contest extends Model
         return $this->phaseVerifications()->where('phase', $phase)->exists();
     }
 
+    public function individualPhases(): array
+    {
+        return $this->category->individualPhases();
+    }
+
+    public function phaseCodePhases(): array
+    {
+        return $this->category->phaseCodePhases();
+    }
+
     public function canEnterPhaseScores(int $phase): bool
     {
-        return $this->category->type === 'individual'
-            && $phase >= 1
-            && $phase <= 3
+        return in_array($phase, $this->individualPhases(), true)
             && ! in_array($this->status, ['locked', 'published'], true)
             && ! $this->isPhaseVerified($phase);
     }
@@ -121,8 +129,7 @@ class Contest extends Model
     public function canPrintPhaseCodes(int $phase): bool
     {
         return $this->category->type === 'individual'
-            && $phase >= 1
-            && $phase <= 3;
+            && in_array($phase, $this->phaseCodePhases(), true);
     }
 
     public function phaseCodes(): HasMany

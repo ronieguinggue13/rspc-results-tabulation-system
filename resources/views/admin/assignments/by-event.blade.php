@@ -40,7 +40,10 @@
                 <section class="rounded-lg bg-white p-6 shadow-sm">
                     <h3 class="font-semibold text-gray-900">{{ $category->name }}</h3>
                     <p class="mt-2 text-sm text-gray-600">
-                        Selected judges are added to all existing levels and media, and all phases of this event.
+                        Selected judges are added to all existing levels and media, and all configured phases of this event.
+                        @if ($category->name === 'Mobile Journalism')
+                            Mobile Journalism uses Phase 1 only.
+                        @endif
                         Existing assignments remain unchanged. Validated phases and locked or published contests are skipped.
                         This action does not automatically assign new contests; whole-event settings still apply.
                         Assigned judges cannot validate results in this category.
@@ -82,7 +85,7 @@
                             </thead>
                             <tbody class="divide-y divide-gray-200">
                                 @foreach ($category->contests as $contest)
-                                    @foreach ($category->type === 'individual' ? [1, 2, 3] : [null] as $phase)
+                                    @foreach ($category->type === 'individual' ? $contest->individualPhases() : [null] as $phase)
                                         @php
                                             $assigned = $contest->judges->filter(fn ($judge) => $judge->pivot->phase == $phase);
                                             $skipped = in_array($contest->status, ['locked', 'published'], true)

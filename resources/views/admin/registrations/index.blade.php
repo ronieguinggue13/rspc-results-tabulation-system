@@ -107,7 +107,7 @@
 
                 <div id="bulk-registration-print" tabindex="-1" class="border-b border-gray-200 px-6 py-4">
                     <h3 class="text-lg font-semibold text-gray-900">Bulk print individual contest documents</h3>
-                    <p class="mt-1 text-sm text-gray-600">Print all individual contest registration lists or blind codes for a selected phase. Phase 2 and 3 codes are available without prior validation. Registrars can print their assigned contests.</p>
+                    <p class="mt-1 text-sm text-gray-600">Print individual contest registration lists or blind codes for a selected phase. Mobile Journalism has Phase 1 only and is omitted from Phase 2 and 3 batch prints. Registrars can print their assigned contests.</p>
                     <div class="mt-4 grid gap-4 lg:grid-cols-2">
                         <form method="GET" action="{{ route('admin.registrations.print-batch') }}" target="_blank"
                               class="flex flex-wrap items-end gap-3 rounded-md border border-gray-200 p-4">
@@ -244,9 +244,13 @@
                                         <span class="ml-2 rounded-full bg-violet-100 px-2 py-1 text-xs font-semibold text-violet-800">
                                             School Paper · 1 Phase
                                         </span>
-                                    @elseif ($contest->category->type === 'individual')
+                                    @elseif ($contest->category->type === 'individual' && count($contest->individualPhases()) > 1)
                                         <span class="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">
                                             Individual · 3 Phases
+                                        </span>
+                                    @elseif ($contest->category->type === 'individual')
+                                        <span class="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">
+                                            Individual · 1 Phase
                                         </span>
                                     @else
                                         <span class="ml-2 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800">

@@ -105,7 +105,7 @@ class EventWideJudgeAssignmentService
         $contest->loadMissing('category');
         // A locking read avoids a stale verification snapshot after waiting for the contest lock.
         $contest->setRelation('phaseVerifications', $contest->phaseVerifications()->lockForUpdate()->get());
-        $phases = $contest->category->type === 'individual' ? [1, 2, 3] : [null];
+        $phases = $contest->category->type === 'individual' ? $contest->individualPhases() : [null];
         $assignments = DB::table('contest_judge')->where('contest_id', $contest->id)->lockForUpdate()->get(['judge_id', 'phase']);
         $existing = $assignments->mapWithKeys(fn ($row): array => [$row->judge_id.'|'.($row->phase ?? 0) => true]);
         $added = [];

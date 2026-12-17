@@ -46,9 +46,8 @@
                     @forelse ($contests as $contest)
                         @php
                             $resultsVerified = $contest->category->type !== 'individual'
-                                || ($contest->isPhaseVerified(1)
-                                    && $contest->isPhaseVerified(2)
-                                    && $contest->isPhaseVerified(3));
+                                || collect($contest->individualPhases())
+                                    ->every(fn (int $phase): bool => $contest->isPhaseVerified($phase));
                             $encodedInCategory = $encodedCategoryIds->contains($contest->category_id);
                         @endphp
                         <article data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
@@ -57,7 +56,9 @@
                                 <p class="font-medium text-gray-900">
                                     {{ $contest->category->name }}
                                     @if ($contest->category->type === 'individual')
-                                        <span class="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">3 Phases</span>
+                                        <span class="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">
+                                            {{ count($contest->individualPhases()) }} Phase{{ count($contest->individualPhases()) === 1 ? '' : 's' }}
+                                        </span>
                                     @elseif ($contest->category->type === 'group')
                                         <span class="ml-2 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800">1 Phase</span>
                                     @else
@@ -124,7 +125,7 @@
                                                 Compare phase results
                                             </a>
                                         @endif
-                                        @foreach ([1, 2, 3] as $phase)
+                                        @foreach ($contest->individualPhases() as $phase)
                                             @php($verification = $contest->phaseVerifications->firstWhere('phase', $phase))
                                             @if ($verification)
                                                 <span class="rounded-md bg-green-100 px-3 py-2 text-xs font-medium text-green-800">
@@ -242,7 +243,7 @@
                 <section class="rounded-lg bg-white p-6 shadow-sm">
                     <h3 class="text-lg font-semibold text-gray-900">Print Blind Codes by Contest</h3>
                     <p class="mt-1 text-sm text-gray-600">
-                        Choose a contest and phase. Individual codes for all three phases are available without prior validation; group and school-paper contests use Phase 1. Codes are sorted by division. Stickers print two copies of each code on A4 sheets.
+                        Choose a contest and phase. Individual codes are available for each configured phase without prior validation; Mobile Journalism uses Phase 1 only. Group and school-paper contests use Phase 1. Codes are sorted by division. Stickers print two copies of each code on A4 sheets.
                     </p>
                     <div class="mt-4 grid gap-3 sm:grid-cols-2">
                         @foreach ($contests as $contest)
@@ -255,7 +256,7 @@
                                     <label class="text-sm text-gray-700">
                                         Phase
                                         <select name="phase" required class="mt-1 block rounded-md border-gray-300">
-                                            @foreach ($contest->category->type === 'individual' ? [1, 2, 3] : [1] as $phase)
+                                            @foreach ($contest->category->type === 'individual' ? $contest->individualPhases() : [1] as $phase)
                                                 <option value="{{ $phase }}">Phase {{ $phase }}</option>
                                             @endforeach
                                         </select>

@@ -6,8 +6,10 @@
                     {{ $contest->category->name }}
                     @if ($contest->category->type === 'school_paper')
                         · School Paper · 1 Phase
-                    @elseif ($contest->category->type === 'individual')
+                    @elseif ($contest->category->type === 'individual' && count($contest->individualPhases()) > 1)
                         · Individual · 3 Phases
+                    @elseif ($contest->category->type === 'individual')
+                        · Individual · 1 Phase
                     @else
                         · Group · 1 Phase
                     @endif
@@ -34,7 +36,7 @@
                     <label for="print-phase" class="sr-only">Phase</label>
                     <select id="print-phase" name="phase" required
                             class="rounded-md border-indigo-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                        @foreach ($contest->category->type === 'individual' ? [1, 2, 3] : [1] as $phase)
+                        @foreach ($contest->phaseCodePhases() as $phase)
                             <option value="{{ $phase }}"
                                     @disabled($contest->category->type === 'individual' && ! $contest->canPrintPhaseCodes($phase))>
                                 Phase {{ $phase }}{{ $contest->category->type === 'individual' && ! $contest->canPrintPhaseCodes($phase) ? ' (unavailable)' : '' }}
@@ -60,7 +62,7 @@
                             <label for="reassign-phase" class="block text-xs font-medium text-gray-700">Phase to reassign</label>
                             <select id="reassign-phase" name="phase" required
                                     class="block w-full rounded-md border-gray-300 text-sm shadow-sm">
-                                @foreach ($contest->category->type === 'individual' ? [1, 2, 3] : [1] as $phaseOption)
+                                @foreach ($contest->phaseCodePhases() as $phaseOption)
                                     <option value="{{ $phaseOption }}">Phase {{ $phaseOption }}</option>
                                 @endforeach
                             </select>

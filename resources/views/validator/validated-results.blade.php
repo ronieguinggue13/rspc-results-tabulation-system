@@ -31,6 +31,7 @@
         <p>{{ $sheet['judge'] }}@if ($sheet['phase'] !== null) · Phase {{ $sheet['phase'] }}@endif sheet encoders: {{ $sheet['encoders'] === [] ? 'Not recorded' : implode(', ', $sheet['encoders']) }}</p>
     @endforeach
     <p>Confidential: do not show to judges during blind judging.</p>
+    @php($additionalPhases = $contest->category->type === 'individual' ? array_slice($contest->individualPhases(), 1) : [])
     <table>
         <thead>
             <tr>
@@ -41,10 +42,9 @@
                 @else
                     <th>Division</th>
                     <th>Blind Code</th>
-                    @if ($contest->category->type === 'individual')
-                        <th>Phase 2 Blind Code</th>
-                        <th>Phase 3 Blind Code</th>
-                    @endif
+                    @foreach ($additionalPhases as $additionalPhase)
+                        <th>Phase {{ $additionalPhase }} Blind Code</th>
+                    @endforeach
                     <th>Contestant / Team</th>
                     <th>Rank Sum / Score</th>
                 @endif
@@ -61,16 +61,15 @@
                         <td>{{ $result->is_disqualified ? 'DQ' : ($result->needs_committee_decision ? 'Awaiting tie-breaker' : ($result->final_rank ?? '—')) }}</td>
                         <td>{{ $result->contestant->division?->code ?? '—' }}</td>
                         <td>{{ $result->contestant->pen_name }}</td>
-                        @if ($contest->category->type === 'individual')
-                            <td>{{ $result->contestant->phaseCodes->firstWhere('phase', 2)?->code ?? '—' }}</td>
-                            <td>{{ $result->contestant->phaseCodes->firstWhere('phase', 3)?->code ?? '—' }}</td>
-                        @endif
+                        @foreach ($additionalPhases as $additionalPhase)
+                            <td>{{ $result->contestant->phaseCodes->firstWhere('phase', $additionalPhase)?->code ?? '—' }}</td>
+                        @endforeach
                         <td>{{ $result->contestant->full_name }}</td>
                         <td>{{ $result->rank_sum ?? '—' }}</td>
                     @endif
                 </tr>
             @empty
-                <tr><td colspan="{{ $phase !== null ? 3 : ($contest->category->type === 'individual' ? 7 : 5) }}">No saved results.@if ($preliminary ?? false) Ask an administrator to recompute the contest tabulation.@endif</td></tr>
+                <tr><td colspan="{{ $phase !== null ? 3 : (5 + count($additionalPhases)) }}">No saved results.@if ($preliminary ?? false) Ask an administrator to recompute the contest tabulation.@endif</td></tr>
             @endforelse
         </tbody>
     </table>

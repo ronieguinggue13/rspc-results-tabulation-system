@@ -20,7 +20,7 @@ class PhaseResultsComparisonService
             ->groupBy('phase');
         $phases = [];
 
-        foreach ([1, 2, 3] as $phase) {
+        foreach ($contest->individualPhases() as $phase) {
             $verified = $contest->isPhaseVerified($phase);
             $verification = $contest->phaseVerifications->firstWhere('phase', $phase);
             $error = null;

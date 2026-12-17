@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Services\EventStandingDashboardService;
 use App\Services\Reports\ReportDataService;
 use App\Services\Tabulation\ContestTabulationService;
+use App\Services\Tabulation\PhaseCodeGenerator;
 use App\Services\Tabulation\RankSumTieDecisionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -101,6 +102,57 @@ class TabulationTest extends TestCase
             'contest_id' => $fixture['contest']->id,
             'rank' => 1,
             'points_awarded' => 10,
+        ]);
+    }
+
+    public function test_mobile_journalism_uses_only_phase_one_for_codes_scores_and_final_ranks(): void
+    {
+        $fixture = $this->createIndividualFixture();
+        Role::findOrCreate('registrar', 'web');
+        $contest = $fixture['contest'];
+        $contest->category->update(['name' => 'Mobile Journalism']);
+        $contest->refresh()->load('category');
+
+        $this->assertSame([1], $contest->individualPhases());
+        $this->assertSame([1], app(PhaseCodeGenerator::class)->generateForContest($contest)
+            ->pluck('phase')->unique()->values()->all());
+        $this->assertFalse($contest->canEnterPhaseScores(2));
+        $this->assertFalse($contest->canPrintPhaseCodes(2));
+
+        $judgeId = $contest->judges()->firstOrFail()->id;
+        $this->actingAs($fixture['admin'])
+            ->post(route('admin.assignments.update', $contest), ['judges' => [2 => [$judgeId]]])
+            ->assertSessionHasErrors('judges');
+        $this->get(route('admin.assignments.index'))
+            ->assertOk()->assertSee('Individual · 1 Phase')->assertDontSee('Individual · 3 Phases');
+
+        $this->actingAs($fixture['admin'])->get(route('admin.scores.edit', $contest))
+            ->assertOk()->assertSee('Phase 1')->assertDontSee('Phase 2')->assertDontSee('Phase 3');
+        $this->get(route('admin.tabulation.show', $contest))
+            ->assertOk()->assertSee('P1 score')->assertDontSee('P2 score')->assertDontSee('P3 score');
+
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $this->actingAs($validator)
+            ->get(route('validator.phase.preview', [$contest, 2]))
+            ->assertNotFound();
+
+        $this->actingAs($fixture['admin']);
+        app(ContestTabulationService::class)->recompute($contest);
+        $this->assertDatabaseHas('phase_results', [
+            'contest_id' => $contest->id,
+            'contestant_id' => $fixture['contestant_a']->id,
+            'phase' => 1,
+            'rank' => 1,
+        ]);
+        $this->assertDatabaseMissing('phase_results', ['contest_id' => $contest->id, 'phase' => 2]);
+        $this->assertDatabaseMissing('phase_results', ['contest_id' => $contest->id, 'phase' => 3]);
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id,
+            'contestant_id' => $fixture['contestant_a']->id,
+            'rank_sum' => 1,
+            'final_rank' => 1,
         ]);
     }
 

@@ -100,11 +100,10 @@ class ValidatorController extends Controller
                 }
 
                 if ($contest->category->type === 'individual') {
-                    if (! $contest->isPhaseVerified(1)
-                        || ! $contest->isPhaseVerified(2)
-                        || ! $contest->isPhaseVerified(3)) {
+                    if (! collect($contest->individualPhases())
+                        ->every(fn (int $phase): bool => $contest->isPhaseVerified($phase))) {
                         throw ValidationException::withMessages([
-                            'contest' => 'Verify all three phases before confirming and locking this contest.',
+                            'contest' => 'Verify all configured phases before confirming and locking this contest.',
                         ]);
                     }
                 }
@@ -251,7 +250,9 @@ class ValidatorController extends Controller
         try {
             DB::transaction(function () use ($contest, $phase, $tabulation): void {
                 $contest = Contest::query()->lockForUpdate()->findOrFail($contest->id);
-                if ($contest->category->type !== 'individual' || $phase < 1 || $phase > 3 || ! $contest->canVerifyPhase($phase)) {
+                if ($contest->category->type !== 'individual'
+                    || ! in_array($phase, $contest->individualPhases(), true)
+                    || ! $contest->canVerifyPhase($phase)) {
                     throw ValidationException::withMessages([
                         'phase' => 'Individual contest phases must be verified in order after each phase is complete.',
                     ]);
@@ -298,7 +299,7 @@ class ValidatorController extends Controller
             'reason' => ['required', 'string', 'max:1000'],
         ]);
 
-        if ($contest->category->type !== 'individual' || $phase < 1 || $phase > 3) {
+        if ($contest->category->type !== 'individual' || ! in_array($phase, $contest->individualPhases(), true)) {
             return back()->withErrors([
                 'phase' => 'Only verified individual contest phases can be retracted.',
             ]);
@@ -383,8 +384,7 @@ class ValidatorController extends Controller
     ): View|RedirectResponse {
         abort_unless(
             $contest->category->type === 'individual'
-                && $phase >= 1
-                && $phase <= 3
+                && in_array($phase, $contest->individualPhases(), true)
                 && $contest->canVerifyPhase($phase),
             404
         );
@@ -470,7 +470,11 @@ class ValidatorController extends Controller
 
     public function printPhaseResults(Contest $contest, int $phase, ScoreSheetEncoderService $encoders): View
     {
-        abort_unless($contest->category->type === 'individual' && $phase >= 1 && $phase <= 3, 404);
+        abort_unless(
+            $contest->category->type === 'individual'
+                && in_array($phase, $contest->individualPhases(), true),
+            404
+        );
         abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
 
         $verification = $contest->phaseVerifications()
