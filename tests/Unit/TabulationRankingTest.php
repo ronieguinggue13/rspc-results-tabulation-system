@@ -6,7 +6,6 @@ use App\Services\Tabulation\DisqualificationResolver;
 use App\Services\Tabulation\GroupRanker;
 use App\Services\Tabulation\PhaseRanker;
 use App\Services\Tabulation\RankSumCalculator;
-use App\Services\Tabulation\TieBreaker;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
@@ -150,7 +149,7 @@ class TabulationRankingTest extends TestCase
 
     public function test_rank_sum_uses_three_phase_example_and_tie_break_hierarchy(): void
     {
-        $calculator = new RankSumCalculator(new TieBreaker);
+        $calculator = new RankSumCalculator;
         $results = $calculator->calculate([
             'A' => [1 => 1, 2 => 2, 3 => 3],
             'B' => [1 => 2, 2 => 2, 3 => 4],
@@ -163,28 +162,31 @@ class TabulationRankingTest extends TestCase
         $this->assertSame(2, $byContestant['B']['final_rank']);
     }
 
-    public function test_rank_sum_tiebreak_prefers_more_phase_wins_before_phase_three_rank(): void
+    public function test_equal_rank_sums_require_a_decision_even_when_phase_ranks_differ(): void
     {
-        $results = (new RankSumCalculator(new TieBreaker))->calculate([
+        $results = (new RankSumCalculator)->calculate([
             'A' => [1 => 1, 2 => 3, 3 => 3],
             'B' => [1 => 2, 2 => 2, 3 => 3],
         ]);
         $byContestant = array_column($results, null, 'contestant_id');
 
-        $this->assertSame(1, $byContestant['A']['final_rank']);
-        $this->assertSame(2, $byContestant['B']['final_rank']);
+        $this->assertNull($byContestant['A']['final_rank']);
+        $this->assertNull($byContestant['B']['final_rank']);
+        $this->assertTrue($byContestant['A']['needs_committee_decision']);
+        $this->assertTrue($byContestant['B']['needs_committee_decision']);
     }
 
-    public function test_rank_sum_flags_only_ties_left_after_phase_three_tiebreak(): void
+    public function test_rank_sum_flags_all_entries_with_the_same_sum(): void
     {
-        $results = (new RankSumCalculator(new TieBreaker))->calculate([
+        $results = (new RankSumCalculator)->calculate([
             'A' => [1 => 1, 2 => 2, 3 => 3],
             'B' => [1 => 3, 2 => 2, 3 => 1],
             'C' => [1 => 1, 2 => 2, 3 => 3],
         ]);
         $byContestant = array_column($results, null, 'contestant_id');
 
-        $this->assertSame(1, $byContestant['B']['final_rank']);
+        $this->assertNull($byContestant['B']['final_rank']);
+        $this->assertTrue($byContestant['B']['needs_committee_decision']);
         $this->assertTrue($byContestant['A']['needs_committee_decision']);
         $this->assertTrue($byContestant['C']['needs_committee_decision']);
         $this->assertNull($byContestant['A']['final_rank']);

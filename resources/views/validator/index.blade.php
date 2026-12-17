@@ -20,6 +20,14 @@
 
             <form method="GET" action="{{ route('validator.index') }}" class="flex flex-wrap items-end gap-3 rounded-lg bg-white p-4 shadow-sm">
                 <x-contest-filters :levels="$levels" :media="$media" :level="$level" :medium="$medium" :code="$code" />
+                <label class="text-sm text-gray-700">Result status
+                    <select name="result_status" class="mt-1 block rounded-md border-gray-300 text-sm">
+                        <option value="">All statuses</option>
+                        <option value="awaiting" @selected($resultStatus === 'awaiting')>Awaiting verification</option>
+                        <option value="locked" @selected($resultStatus === 'locked')>Locked / print view not opened</option>
+                        <option value="print_opened" @selected($resultStatus === 'print_opened')>Confirmed results print view opened</option>
+                    </select>
+                </label>
                 <button class="rounded-md border border-gray-300 px-4 py-2 text-sm">Filter</button>
                 <a href="{{ route('validator.index') }}" class="px-2 py-2 text-sm text-indigo-700">Clear</a>
             </form>
@@ -30,6 +38,7 @@
                     <p class="mt-1 text-sm text-gray-600">
                         Confirmation recomputes the contest and adds individual/group results to the overall standings before locking.
                     </p>
+                    <p class="mt-1 text-xs text-gray-500">Print status records when the confirmed-results print view is opened, not whether printing was completed.</p>
                     <x-contest-type-filter x-model="contestType" />
                 </div>
                 <div class="divide-y divide-gray-200">
@@ -58,6 +67,17 @@
                                     {{ $contest->level }} / {{ $contest->language }} · {{ $contest->contestants_count }} entries
                                     · {{ ucfirst($contest->status) }}
                                 </p>
+                                @if (in_array($contest->status, ['locked', 'published'], true))
+                                    <p class="mt-1 text-xs text-gray-600">
+                                        @if ($contest->validator_confirmed_at && $contest->confirmed_results_printed_at)
+                                            Confirmed results print view opened · {{ $contest->confirmed_results_printed_at->toDayDateTimeString() }}
+                                        @else
+                                            Confirmed results print view not opened
+                                        @endif
+                                    </p>
+                                @else
+                                    <p class="mt-1 text-xs text-gray-600">Awaiting verification</p>
+                                @endif
                                 <details class="mt-2">
                                     <summary class="cursor-pointer text-sm font-medium text-indigo-700">View judge-sheet progress charts</summary>
                                     <div class="mt-3">
@@ -72,6 +92,12 @@
                                         <a href="{{ route('validator.results', $contest) }}" target="_blank" rel="noopener"
                                            class="mt-1 inline-block text-xs font-medium text-indigo-700 underline">Print confirmed results</a>
                                     @endif
+                                @endif
+                                @if (in_array($contest->category->type, ['individual', 'group'], true) && ! $encodedInCategory && ! in_array($contest->status, ['locked', 'published'], true))
+                                    <a href="{{ route('validator.ties', $contest) }}"
+                                       class="mt-2 inline-block rounded-md border border-amber-700 px-3 py-2 text-xs font-medium text-amber-700">
+                                        @if ($contest->pending_ties_count) Resolve rank-sum ties ({{ $contest->pending_ties_count }} entries) @else View tie decisions @endif
+                                    </a>
                                 @endif
                                 @if ($contest->category->type === 'individual')
                                     <div class="mt-4 flex flex-wrap gap-2">

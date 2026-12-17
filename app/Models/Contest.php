@@ -26,12 +26,14 @@ class Contest extends Model
         'status',
         'validator_confirmed_at',
         'validator_confirmed_by',
+        'confirmed_results_printed_at',
     ];
 
     protected function casts(): array
     {
         return [
             'validator_confirmed_at' => 'datetime',
+            'confirmed_results_printed_at' => 'datetime',
         ];
     }
 

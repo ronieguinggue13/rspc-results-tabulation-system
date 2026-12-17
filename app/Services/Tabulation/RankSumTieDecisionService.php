@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Services\Tabulation;
+
+use App\Models\AuditLog;
+use App\Models\Contest;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class RankSumTieDecisionService
+{
+    public function apply(Contest $contest, array $calculated): array
+    {
+        $fingerprint = $this->fingerprint($contest, $calculated);
+        $groups = collect($calculated)->where('needs_committee_decision', true)->groupBy('rank_sum');
+        $decisions = DB::table('rank_sum_tie_decisions')->where('contest_id', $contest->id)->get();
+
+        foreach ($decisions as $decision) {
+            $group = $groups->get((string) $decision->rank_sum, collect());
+            $ranks = json_decode($decision->ranks, true, flags: JSON_THROW_ON_ERROR);
+            $ids = $group->pluck('contestant_id')->map(fn ($id) => (string) $id)->sort()->values()->all();
+            $savedIds = array_map('strval', array_keys($ranks));
+            sort($savedIds);
+
+            if ($decision->fingerprint !== $fingerprint || $ids !== $savedIds || count($ids) < 2) {
+                DB::table('rank_sum_tie_decisions')->where('id', $decision->id)->delete();
+
+                continue;
+            }
+
+            foreach ($calculated as &$entry) {
+                if (isset($ranks[$entry['contestant_id']]) && $entry['needs_committee_decision']) {
+                    $entry['final_rank'] = (int) $ranks[$entry['contestant_id']];
+                    $entry['needs_committee_decision'] = false;
+                }
+            }
+            unset($entry);
+        }
+
+        return $calculated;
+    }
+
+    public function resolve(Contest $contest, int $rankSum, array $ranks, string $source, string $note, int $userId, string $ip, ContestTabulationService $tabulation): void
+    {
+        DB::transaction(function () use ($contest, $rankSum, $ranks, $source, $note, $userId, $ip, $tabulation): void {
+            $contest = Contest::query()->lockForUpdate()->findOrFail($contest->id);
+            if (in_array($contest->status, ['locked', 'published'], true)) {
+                throw ValidationException::withMessages(['contest' => 'Unlock the contest before resolving ties.']);
+            }
+
+            $tabulation->recompute($contest);
+            $results = $contest->finalResults()->get();
+            $group = $results->where('rank_sum', $rankSum)->where('needs_committee_decision', true);
+            $ids = $group->pluck('contestant_id')->map(fn ($id) => (string) $id)->sort()->values()->all();
+            $submittedIds = array_map('strval', array_keys($ranks));
+            sort($submittedIds);
+            $start = $results->where('is_disqualified', false)->filter(fn ($result): bool => $result->rank_sum < $rankSum)->count() + 1;
+            $values = array_map('intval', array_values($ranks));
+            sort($values);
+            if (count($ids) < 2 || $ids !== $submittedIds || $values !== range($start, $start + count($ids) - 1)) {
+                throw ValidationException::withMessages(['ranks' => 'Select each tied entry exactly once and assign the available ranks without duplicates. Results may have changed; refresh the page.']);
+            }
+
+            $calculated = $results->map(fn ($result): array => [
+                'contestant_id' => $result->contestant_id,
+                'rank_sum' => $result->rank_sum,
+                'is_disqualified' => $result->is_disqualified,
+            ])->all();
+            DB::table('rank_sum_tie_decisions')->updateOrInsert(
+                ['contest_id' => $contest->id, 'rank_sum' => $rankSum],
+                [
+                    'fingerprint' => $this->fingerprint($contest, $calculated),
+                    'ranks' => json_encode($ranks, JSON_THROW_ON_ERROR),
+                    'decision_source' => $source,
+                    'note' => $note,
+                    'user_id' => $userId,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]
+            );
+            $tabulation->recompute($contest);
+            AuditLog::create([
+                'user_id' => $userId, 'action' => 'resolved_rank_sum_tie',
+                'model' => Contest::class, 'model_id' => (string) $contest->id,
+                'old' => null, 'new' => ['rank_sum' => $rankSum, 'ranks' => $ranks, 'source' => $source, 'note' => $note],
+                'ip' => $ip,
+            ]);
+        });
+    }
+
+    public function reopen(Contest $contest, int $rankSum, int $userId, string $ip, ContestTabulationService $tabulation): void
+    {
+        DB::transaction(function () use ($contest, $rankSum, $userId, $ip, $tabulation): void {
+            $contest = Contest::query()->lockForUpdate()->findOrFail($contest->id);
+            if (in_array($contest->status, ['locked', 'published'], true)) {
+                throw ValidationException::withMessages(['contest' => 'Unlock the contest before reopening a tie decision.']);
+            }
+            $deleted = DB::table('rank_sum_tie_decisions')->where('contest_id', $contest->id)->where('rank_sum', $rankSum)->delete();
+            abort_if($deleted === 0, 404);
+            $tabulation->recompute($contest);
+            AuditLog::create([
+                'user_id' => $userId, 'action' => 'reopened_rank_sum_tie',
+                'model' => Contest::class, 'model_id' => (string) $contest->id,
+                'old' => ['rank_sum' => $rankSum], 'new' => null, 'ip' => $ip,
+            ]);
+        });
+    }
+
+    private function fingerprint(Contest $contest, array $calculated): string
+    {
+        $results = collect($calculated)->map(fn (array $entry): array => [
+            'contestant_id' => (int) $entry['contestant_id'],
+            'rank_sum' => $entry['rank_sum'] === null ? null : (int) $entry['rank_sum'],
+            'is_disqualified' => (bool) $entry['is_disqualified'],
+        ])->sortBy('contestant_id')->values()->all();
+
+        $scores = $contest->scores()->orderBy('id')->get(['id', 'contestant_id', 'judge_id', 'phase', 'criterion_id', 'raw_score'])->toArray();
+        $sheets = DB::table('judge_score_sheets')->where('contest_id', $contest->id)
+            ->orderBy('id')->get(['id', 'judge_id', 'phase_key', 'status'])->toArray();
+        $assignments = DB::table('contest_judge')->where('contest_id', $contest->id)
+            ->orderBy('judge_id')->orderBy('phase_key')->get(['judge_id', 'phase_key'])->toArray();
+        $penalties = $contest->finalResults()->whereNotNull('dq_reason')
+            ->orderBy('contestant_id')->get(['contestant_id', 'dq_reason'])->toArray();
+        $criteria = $contest->criteria()->orderBy('id')->get()->toArray();
+        if ($criteria === []) {
+            $criteria = $contest->category->criteria()->orderBy('id')->get()->toArray();
+        }
+
+        return hash('sha256', json_encode([$results, $scores, $sheets, $assignments, $penalties, $criteria], JSON_THROW_ON_ERROR));
+    }
+}

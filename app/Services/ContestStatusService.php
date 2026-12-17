@@ -34,7 +34,13 @@ class ContestStatusService
                 ]);
             }
 
-            $lockedContest->update(['status' => $newStatus]);
+            $changes = ['status' => $newStatus];
+            if ($oldStatus === 'locked' && $newStatus === 'ongoing') {
+                $changes['validator_confirmed_at'] = null;
+                $changes['validator_confirmed_by'] = null;
+                $changes['confirmed_results_printed_at'] = null;
+            }
+            $lockedContest->update($changes);
 
             AuditLog::create([
                 'user_id' => $userId,

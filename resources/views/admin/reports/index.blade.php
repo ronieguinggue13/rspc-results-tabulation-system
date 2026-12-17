@@ -16,6 +16,14 @@
                    class="mt-4 ml-2 inline-flex rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
                     Edit Masterlists
                 </a>
+                <a href="{{ route('admin.reports.top-five') }}" target="_blank"
+                   class="mt-4 ml-2 inline-flex rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
+                    Print Top 5 Results
+                </a>
+                <a href="{{ route('admin.reports.cliniquing') }}" target="_blank"
+                   class="mt-4 ml-2 inline-flex rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
+                    Print Enhancement Cliniquing List
+                </a>
                 <div class="mt-4 divide-y divide-gray-200">
                     @foreach ($contests as $contest)
                         <article data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"

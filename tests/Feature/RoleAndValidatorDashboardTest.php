@@ -16,6 +16,8 @@ use App\Models\PhaseCode;
 use App\Models\PhaseResult;
 use App\Models\Score;
 use App\Models\User;
+use App\Services\ContestStatusService;
+use App\Services\Tabulation\ContestTabulationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -23,6 +25,41 @@ use Tests\TestCase;
 class RoleAndValidatorDashboardTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_validator_filters_exclusive_result_stages_and_tracks_opened_confirmed_print_view(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        Role::findOrCreate('registrar', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $awaiting = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group', 'name' => 'AWAITING EVENT']), 'category')->create(['status' => 'ongoing']);
+        $locked = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group', 'name' => 'LOCKED EVENT']), 'category')->create([
+            'status' => 'locked', 'validator_confirmed_at' => now(), 'validator_confirmed_by' => $validator->id,
+        ]);
+        $unconfirmed = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group', 'name' => 'UNCONFIRMED EVENT']), 'category')->create(['status' => 'locked']);
+
+        $this->actingAs($registrar)->get(route('validator.results', $locked))->assertForbidden();
+        $this->assertNull($locked->fresh()->confirmed_results_printed_at);
+        $this->actingAs($validator)->get(route('validator.results', $awaiting))->assertNotFound();
+        $this->get(route('validator.index', ['result_status' => 'awaiting']))
+            ->assertOk()->assertSee('AWAITING EVENT')->assertDontSee('LOCKED EVENT')->assertDontSee('UNCONFIRMED EVENT');
+        $this->get(route('validator.index', ['result_status' => 'locked']))
+            ->assertSee('LOCKED EVENT')->assertSee('UNCONFIRMED EVENT')->assertDontSee('AWAITING EVENT');
+        $this->get(route('validator.results', $locked))->assertOk();
+        $this->assertNotNull($locked->fresh()->confirmed_results_printed_at);
+        $this->get(route('validator.index', ['result_status' => 'print_opened']))
+            ->assertSee('LOCKED EVENT')->assertSee('Confirmed results print view opened')->assertDontSee('UNCONFIRMED EVENT')->assertDontSee('AWAITING EVENT');
+        $this->get(route('validator.index', ['result_status' => 'locked']))
+            ->assertSee('UNCONFIRMED EVENT')->assertDontSee('LOCKED EVENT');
+
+        app(ContestStatusService::class)->change($locked->fresh(), 'unlock', $validator->id, '127.0.0.1');
+        $this->assertNull($locked->fresh()->confirmed_results_printed_at);
+        $this->assertNull($locked->fresh()->validator_confirmed_at);
+        $this->get(route('validator.results', $locked))->assertNotFound();
+        $this->get(route('validator.index', ['result_status' => 'awaiting']))->assertSee('LOCKED EVENT');
+    }
 
     public function test_validator_filters_contests_by_level_medium_and_blind_code(): void
     {
@@ -497,7 +534,11 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertSee('Confirmed Final Results')
             ->assertSee('Validator Ada')
             ->assertSee($contestant->full_name)
-            ->assertSee('ADN-001-E');
+            ->assertSee('ADN-001-E')
+            ->assertSee('Phase 2 Blind Code')
+            ->assertSee('Phase 3 Blind Code')
+            ->assertSee('ADN-001-P2')
+            ->assertSee('ADN-001-P3');
         $contest->update(['status' => 'ongoing']);
         $this->get(route('validator.results', $contest))->assertNotFound();
 
@@ -519,8 +560,7 @@ class RoleAndValidatorDashboardTest extends TestCase
             'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
         ]);
         $judge = Judge::factory()->create();
-        $division = Division::factory()->create();
-        $contestants = Contestant::factory()->count(2)->for($division)->for($contest)->create();
+        $contestants = Contestant::factory()->count(2)->for($contest)->create();
         foreach ([1, 2, 3] as $phase) {
             $contest->judges()->attach($judge->id, ['phase' => $phase]);
             JudgeScoreSheet::create([
@@ -545,6 +585,73 @@ class RoleAndValidatorDashboardTest extends TestCase
             ]);
         }
         $this->assertSame('ongoing', $contest->fresh()->status);
+        $this->get(route('validator.index'))->assertSee('Resolve rank-sum ties');
+        $this->get(route('validator.ties', $contest))->assertOk()->assertSee('Decision made by')->assertSee('Judge')->assertSee('Validator');
+        $url = route('validator.ties.resolve', [$contest, 3]);
+        $this->post($url, [
+            'decision_source' => 'judge', 'note' => 'Judge Ada decision',
+            'ranks' => [$contestants[0]->id => 1, $contestants[1]->id => 1],
+        ])->assertSessionHasErrors('ranks');
+        $this->post($url, [
+            'decision_source' => 'judge', 'note' => 'Judge Ada decision',
+            'ranks' => [$contestants[0]->id => 2, $contestants[1]->id => 1],
+        ])->assertSessionHas('status', 'Tie decision saved.');
+        $this->assertDatabaseHas('rank_sum_tie_decisions', ['contest_id' => $contest->id, 'decision_source' => 'judge']);
+        $this->assertDatabaseHas('final_results', ['contestant_id' => $contestants[0]->id, 'final_rank' => 2, 'needs_committee_decision' => false]);
+
+        Score::query()->where('contest_id', $contest->id)->where('phase', 1)->update(['raw_score' => 91]);
+        app(ContestTabulationService::class)->recompute($contest);
+        $this->assertDatabaseMissing('rank_sum_tie_decisions', ['contest_id' => $contest->id]);
+        $this->assertDatabaseHas('final_results', ['contestant_id' => $contestants[0]->id, 'final_rank' => null, 'needs_committee_decision' => true]);
+        $this->post($url, [
+            'decision_source' => 'validator', 'note' => 'Validator decision',
+            'ranks' => [$contestants[0]->id => 2, $contestants[1]->id => 1],
+        ])->assertSessionHas('status', 'Tie decision saved.');
+        $this->post(route('validator.confirm', $contest))->assertSessionHas('status');
+        $this->assertSame('locked', $contest->fresh()->status);
+        $this->assertDatabaseHas('final_results', ['contestant_id' => $contestants[0]->id, 'final_rank' => 2, 'needs_committee_decision' => false]);
+    }
+
+    public function test_group_rank_sum_ties_can_only_use_their_own_available_ranks(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')->create(['status' => 'ongoing']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'group_name' => 'General', 'name' => 'Content', 'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $judge = Judge::factory()->create();
+        $contest->judges()->attach($judge->id, ['phase' => null]);
+        JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'phase' => null, 'status' => 'submitted']);
+        $entries = Contestant::factory()->count(3)->for($contest)->create();
+        foreach ([100, 90, 90] as $index => $score) {
+            Score::create([
+                'contest_id' => $contest->id, 'contestant_id' => $entries[$index]->id,
+                'judge_id' => $judge->id, 'phase' => null, 'criterion_id' => $criterion->id, 'raw_score' => $score,
+            ]);
+        }
+        $this->actingAs($validator)->post(route('validator.confirm', $contest))->assertSessionHasErrors('contest');
+        $this->get(route('validator.ties', $contest))->assertOk()->assertSee('available ranks 2–3');
+        $url = route('validator.ties.resolve', [$contest, 2]);
+        $this->post($url, ['decision_source' => 'validator', 'note' => 'Decision', 'ranks' => [
+            $entries[1]->id => 1, $entries[2]->id => 2,
+        ]])->assertSessionHasErrors('ranks');
+        $this->post($url, ['decision_source' => 'validator', 'note' => 'Decision', 'ranks' => [
+            $entries[1]->id => 3, $entries[2]->id => 2,
+        ]])->assertSessionHas('status');
+        $this->get(route('validator.ties', $contest))->assertSee('Reopen decision');
+        $this->delete(route('validator.ties.reopen', [$contest, 2]))->assertSessionHas('status', 'Tie decision reopened.');
+        $this->assertDatabaseHas('final_results', ['contestant_id' => $entries[1]->id, 'final_rank' => null, 'needs_committee_decision' => true]);
+        $this->post($url, ['decision_source' => 'validator', 'note' => 'Corrected decision', 'ranks' => [
+            $entries[1]->id => 3, $entries[2]->id => 2,
+        ]])->assertSessionHas('status');
+        $this->post(route('validator.confirm', $contest))->assertSessionHas('status');
+        $this->assertDatabaseHas('final_results', ['contestant_id' => $entries[0]->id, 'final_rank' => 1]);
+        $this->assertDatabaseHas('final_results', ['contestant_id' => $entries[1]->id, 'final_rank' => 3]);
+        $this->post($url, ['decision_source' => 'validator', 'note' => 'Decision', 'ranks' => [
+            $entries[1]->id => 3, $entries[2]->id => 2,
+        ]])->assertSessionHasErrors('contest');
     }
 
     public function test_validator_cannot_verify_a_category_where_they_are_assigned_to_encode(): void
@@ -586,6 +693,10 @@ class RoleAndValidatorDashboardTest extends TestCase
             ->assertForbidden();
         $this->get(route('validator.phase.results', [$targetContest, 1]))
             ->assertForbidden();
+        $this->get(route('validator.ties', $targetContest))
+            ->assertForbidden();
+        $this->post(route('validator.ties.resolve', [$targetContest, 3]), [])
+            ->assertForbidden();
         $this->get(route('validator.results', $targetContest))
             ->assertForbidden();
 
@@ -593,6 +704,42 @@ class RoleAndValidatorDashboardTest extends TestCase
             'contest_id' => $targetContest->id,
             'phase' => 1,
         ]);
+    }
+
+    public function test_confirmed_individual_results_show_each_contestants_phase_codes_and_missing_codes(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $contest = Contest::factory()
+            ->for(ContestCategory::factory()->create(['type' => 'individual']), 'category')
+            ->create([
+                'status' => 'locked',
+                'validator_confirmed_at' => now(),
+                'validator_confirmed_by' => $validator->id,
+            ]);
+        foreach ([
+            ['rank' => 1, 'name' => 'FIRST LEARNER', 'pen' => 'BLIND-ONE', 'phase' => 2, 'code' => 'PHASE-TWO-ONE'],
+            ['rank' => 2, 'name' => 'SECOND LEARNER', 'pen' => 'BLIND-TWO', 'phase' => 3, 'code' => 'PHASE-THREE-TWO'],
+        ] as $entry) {
+            $contestant = Contestant::factory()->for($contest)->create(['full_name' => $entry['name'], 'pen_name' => $entry['pen']]);
+            FinalResult::create([
+                'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+                'rank_sum' => $entry['rank'], 'final_rank' => $entry['rank'],
+            ]);
+            PhaseCode::create([
+                'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+                'phase' => $entry['phase'], 'suffix' => $entry['rank'], 'code' => $entry['code'],
+            ]);
+        }
+
+        $this->actingAs($validator)->get(route('validator.results', $contest))
+            ->assertOk()
+            ->assertSeeInOrder([
+                'Phase 2 Blind Code', 'Phase 3 Blind Code',
+                'BLIND-ONE', 'PHASE-TWO-ONE', '—', 'FIRST LEARNER',
+                'BLIND-TWO', '—', 'PHASE-THREE-TWO', 'SECOND LEARNER',
+            ]);
     }
 
     public function test_confirmed_group_results_can_be_printed_only_by_authorized_roles(): void
@@ -619,7 +766,9 @@ class RoleAndValidatorDashboardTest extends TestCase
         $this->actingAs($validator)->get(route('validator.results', $contest))
             ->assertOk()
             ->assertSee('Group Validator')
-            ->assertSee('Broadcast Team');
+            ->assertSee('Broadcast Team')
+            ->assertDontSee('Phase 2 Blind Code')
+            ->assertDontSee('Phase 3 Blind Code');
         $this->get(route('validator.phase.results', [$contest, 1]))->assertNotFound();
 
         $registrar = User::factory()->create();
@@ -840,5 +989,15 @@ class RoleAndValidatorDashboardTest extends TestCase
                 'topFivePerformingDivisions',
                 fn (array $standings): bool => array_column($standings, 'division_code') === ['ADS', 'ADN']
             );
+
+        $this->get(route('dashboards.standings.print', 'individual'))
+            ->assertOk()->assertSee('Individual Events Standings')->assertSee('Agusan del Norte')
+            ->assertDontSee('Agusan del Sur')->assertDontSee('Bayugan City');
+        $this->get(route('dashboards.standings.print', 'group'))
+            ->assertOk()->assertSee('Group Events Standings')->assertSee('Agusan del Sur')
+            ->assertDontSee('Agusan del Norte')->assertDontSee('Bayugan City');
+        $this->get(route('dashboards.standings.print', 'combined'))
+            ->assertOk()->assertSee('Combined Individual &amp; Group Standings', false)
+            ->assertSee('Agusan del Norte')->assertSee('Agusan del Sur')->assertDontSee('Bayugan City');
     }
 }

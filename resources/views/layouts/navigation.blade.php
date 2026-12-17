@@ -33,6 +33,9 @@
                         <x-nav-link :href="route('dashboards.broadcast-special-awards')" :active="request()->routeIs('dashboards.broadcast-special-awards')">
                             {{ __('Broadcast Special Awards') }}
                         </x-nav-link>
+                        <x-nav-link :href="route('dashboards.publishing-special-awards')" :active="request()->routeIs('dashboards.publishing-special-awards')">
+                            {{ __('Publishing Special Awards') }}
+                        </x-nav-link>
                     @endhasanyrole
                     @hasanyrole('super_admin|RTWG_admin|validator')
                         <x-nav-link :href="route('validator.index')" :active="request()->routeIs('validator.*')">
@@ -145,6 +148,9 @@
             @if (Auth::user()->hasAnyRole(['super_admin', 'RTWG_admin', 'tabulator']))
                 <x-responsive-nav-link :href="route('dashboards.broadcast-special-awards')" :active="request()->routeIs('dashboards.broadcast-special-awards')">
                     {{ __('Broadcast Special Awards') }}
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('dashboards.publishing-special-awards')" :active="request()->routeIs('dashboards.publishing-special-awards')">
+                    {{ __('Publishing Special Awards') }}
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('dashboard.school-papers')" :active="request()->routeIs('dashboard.school-papers')">
                     {{ __('School Paper') }}

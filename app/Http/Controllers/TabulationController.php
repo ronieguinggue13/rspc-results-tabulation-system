@@ -3,12 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ChangeContestStatusRequest;
-use App\Http\Requests\UpdateTabulationTieRequest;
 use App\Jobs\RecomputeContestTabulation;
+use App\Models\AuditLog;
 use App\Models\Contest;
+use App\Models\Contestant;
 use App\Models\ContestCategory;
-use App\Models\FinalResult;
 use App\Models\JudgeScoreSheet;
+use App\Models\TeamMember;
 use App\Services\ContestStatusService;
 use App\Services\ScoreSheetEncoderService;
 use App\Services\Tabulation\ContestTabulationService;
@@ -61,7 +62,7 @@ class TabulationController extends Controller
         }
 
         $contestants = $contest->contestants()
-            ->with(['division', 'phaseCodes'])
+            ->with(['division', 'phaseCodes', 'teamMembers'])
             ->orderBy('id')
             ->get();
 
@@ -140,6 +141,42 @@ class TabulationController extends Controller
         ]);
     }
 
+    public function updateWinnerSelections(Request $request, Contest $contest, Contestant $contestant, ?TeamMember $teamMember = null): RedirectResponse
+    {
+        abort_unless($contestant->contest_id === $contest->id, 404);
+        abort_unless(
+            ($contest->category->type === 'individual' && $teamMember === null)
+            || ($contest->category->type === 'group' && $teamMember !== null && $teamMember->contestant_id === $contestant->id),
+            404
+        );
+        abort_unless($contestant->full_name !== 'NO ENTRY' && $contestant->finalResult()
+            ->where('is_disqualified', false)
+            ->where('final_rank', '>', 0)
+            ->exists(), 422, 'Only ranked, eligible winners can be selected.');
+
+        $validated = $request->validate([
+            'is_national_qualifier' => ['required', 'boolean'],
+            'is_in_enhancement_cliniquing' => ['required', 'boolean'],
+        ]);
+        $learner = $teamMember ?? $contestant;
+
+        DB::transaction(function () use ($request, $learner, $validated): void {
+            $old = $learner->only(array_keys($validated));
+            $learner->update($validated);
+            AuditLog::create([
+                'user_id' => $request->user()->id,
+                'action' => 'updated_winner_selections',
+                'model' => $learner::class,
+                'model_id' => $learner->id,
+                'old' => $old,
+                'new' => $learner->only(array_keys($validated)),
+                'ip' => (string) $request->ip(),
+            ]);
+        });
+
+        return back()->with('status', 'Winner selections saved.');
+    }
+
     public function recompute(Contest $contest): RedirectResponse
     {
         RecomputeContestTabulation::dispatch($contest->id);
@@ -158,44 +195,6 @@ class TabulationController extends Controller
         }
 
         return back()->with('status', 'Contest tabulation recomputed.');
-    }
-
-    public function updateTie(
-        UpdateTabulationTieRequest $request,
-        Contest $contest
-    ): RedirectResponse {
-        $validated = $request->validated();
-
-        DB::transaction(function () use ($contest, $validated): void {
-            $rankValues = array_values($validated['ranks']);
-            sort($rankValues);
-
-            if ($rankValues !== array_values(array_unique($rankValues))
-                || $rankValues !== range(1, count($rankValues))) {
-                throw ValidationException::withMessages([
-                    'ranks' => 'Final ranks must be a complete set of unique positive ranks.',
-                ]);
-            }
-
-            foreach ($validated['ranks'] as $contestantId => $rank) {
-                $result = FinalResult::query()
-                    ->where('contest_id', $contest->id)
-                    ->where('contestant_id', $contestantId)
-                    ->first();
-
-                if (! $result || ! $result->needs_committee_decision) {
-                    continue;
-                }
-
-                $result->update([
-                    'final_rank' => (int) $rank,
-                    'tiebreak_note' => $validated['tiebreak_note'],
-                    'needs_committee_decision' => false,
-                ]);
-            }
-        });
-
-        return back()->with('status', 'Committee tie-break decision saved.');
     }
 
     public function changeStatus(

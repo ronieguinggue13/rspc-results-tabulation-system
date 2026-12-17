@@ -6,8 +6,6 @@ use InvalidArgumentException;
 
 class RankSumCalculator
 {
-    public function __construct(private readonly TieBreaker $tieBreaker) {}
-
     public function calculate(array $phaseRanksByContestant, array $disqualifiedIds = []): array
     {
         $disqualified = array_fill_keys(array_map('strval', $disqualifiedIds), true);
@@ -37,14 +35,10 @@ class RankSumCalculator
             $rankSums[] = [
                 'contestant_id' => $contestantId,
                 'rank_sum' => array_sum($normalizedRanks),
-                'phase_ranks' => $normalizedRanks,
             ];
         }
 
-        usort($rankSums, function (array $first, array $second): int {
-            return $first['rank_sum'] <=> $second['rank_sum']
-                ?: $this->tieBreaker->compare($first['phase_ranks'], $second['phase_ranks']);
-        });
+        usort($rankSums, static fn (array $first, array $second): int => $first['rank_sum'] <=> $second['rank_sum']);
 
         $results = [];
         $nextRank = 1;
@@ -55,38 +49,17 @@ class RankSumCalculator
         }
 
         foreach ($rankGroups as $group) {
-            $index = 0;
-
-            while ($index < count($group)) {
-                $tiedEntries = [$group[$index]];
-                $nextIndex = $index + 1;
-
-                while (
-                    $nextIndex < count($group)
-                    && $this->tieBreaker->compare(
-                        $group[$index]['phase_ranks'],
-                        $group[$nextIndex]['phase_ranks']
-                    ) === 0
-                ) {
-                    $tiedEntries[] = $group[$nextIndex];
-                    $nextIndex++;
-                }
-
-                $needsCommitteeDecision = count($tiedEntries) > 1;
-
-                foreach ($tiedEntries as $entry) {
-                    $results[] = [
-                        'contestant_id' => $entry['contestant_id'],
-                        'rank_sum' => $entry['rank_sum'],
-                        'final_rank' => $needsCommitteeDecision ? null : $nextRank,
-                        'needs_committee_decision' => $needsCommitteeDecision,
-                        'is_disqualified' => false,
-                    ];
-                }
-
-                $nextRank += count($tiedEntries);
-                $index = $nextIndex;
+            $needsCommitteeDecision = count($group) > 1;
+            foreach ($group as $entry) {
+                $results[] = [
+                    'contestant_id' => $entry['contestant_id'],
+                    'rank_sum' => $entry['rank_sum'],
+                    'final_rank' => $needsCommitteeDecision ? null : $nextRank,
+                    'needs_committee_decision' => $needsCommitteeDecision,
+                    'is_disqualified' => false,
+                ];
             }
+            $nextRank += count($group);
         }
 
         foreach (array_keys($disqualified) as $contestantId) {

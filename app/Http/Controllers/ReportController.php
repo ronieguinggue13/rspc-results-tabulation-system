@@ -9,8 +9,8 @@ use App\Exports\OfficialResultsExport;
 use App\Exports\OverallStandingsExport;
 use App\Models\AuditLog;
 use App\Models\Contest;
-use App\Models\ContestCategory;
 use App\Models\Contestant;
+use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\Judge;
 use App\Models\PrintLog;
@@ -22,10 +22,11 @@ use App\Support\RoleTaskList;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Response;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -34,6 +35,52 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ReportController extends Controller
 {
+    public function topFive(): View
+    {
+        $contests = $this->rankedContests()
+            ->filter(fn (Contest $contest): bool => $contest->finalResults->contains(fn ($result): bool => $result->final_rank <= 5));
+
+        return view('reports.top-five', compact('contests'));
+    }
+
+    public function cliniquing(): View
+    {
+        $contests = $this->rankedContests();
+        $learners = collect();
+
+        foreach ($contests as $contest) {
+            foreach ($contest->finalResults as $result) {
+                $entry = $result->contestant;
+                if ($contest->category->type === 'individual' && $entry->is_in_enhancement_cliniquing) {
+                    $learners->push(['contest' => $contest, 'result' => $result, 'entry' => $entry, 'learner' => $entry]);
+                } elseif ($contest->category->type === 'group') {
+                    foreach ($entry->teamMembers->where('is_in_enhancement_cliniquing', true) as $member) {
+                        $learners->push(['contest' => $contest, 'result' => $result, 'entry' => $entry, 'learner' => $member]);
+                    }
+                }
+            }
+        }
+
+        return view('reports.cliniquing', compact('learners'));
+    }
+
+    private function rankedContests(): Collection
+    {
+        return Contest::query()
+            ->with([
+                'category',
+                'finalResults' => fn ($query) => $query
+                    ->where('is_disqualified', false)
+                    ->where('final_rank', '>', 0)
+                    ->whereHas('contestant', fn ($query) => $query->where('full_name', '!=', 'NO ENTRY'))
+                    ->orderBy('final_rank')->orderBy('id'),
+                'finalResults.contestant.division',
+                'finalResults.contestant.teamMembers',
+            ])
+            ->orderBy('category_id')->orderBy('level')->orderBy('language')->orderBy('id')
+            ->get();
+    }
+
     public function index(ReportDataService $reports): View
     {
         return view('admin.reports.index', [

@@ -37,6 +37,10 @@
                 @else
                     <th>Division</th>
                     <th>Blind Code</th>
+                    @if ($contest->category->type === 'individual')
+                        <th>Phase 2 Blind Code</th>
+                        <th>Phase 3 Blind Code</th>
+                    @endif
                     <th>Contestant / Team</th>
                     <th>Rank Sum / Score</th>
                 @endif
@@ -53,12 +57,16 @@
                         <td>{{ $result->is_disqualified ? 'DQ' : ($result->final_rank ?? '—') }}</td>
                         <td>{{ $result->contestant->division?->code ?? '—' }}</td>
                         <td>{{ $result->contestant->pen_name }}</td>
+                        @if ($contest->category->type === 'individual')
+                            <td>{{ $result->contestant->phaseCodes->firstWhere('phase', 2)?->code ?? '—' }}</td>
+                            <td>{{ $result->contestant->phaseCodes->firstWhere('phase', 3)?->code ?? '—' }}</td>
+                        @endif
                         <td>{{ $result->contestant->full_name }}</td>
                         <td>{{ $result->rank_sum ?? '—' }}</td>
                     @endif
                 </tr>
             @empty
-                <tr><td colspan="{{ $phase !== null ? 3 : 5 }}">No saved results.</td></tr>
+                <tr><td colspan="{{ $phase !== null ? 3 : ($contest->category->type === 'individual' ? 7 : 5) }}">No saved results.</td></tr>
             @endforelse
         </tbody>
     </table>

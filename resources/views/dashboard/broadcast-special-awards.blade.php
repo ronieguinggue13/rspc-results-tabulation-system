@@ -1,15 +1,21 @@
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight">Broadcast Special Awards Dashboard</h2>
+        <h2 class="font-semibold text-xl text-gray-800 leading-tight">{{ ! empty($publishing) ? 'Publishing Special Awards Dashboard' : 'Broadcast Special Awards Dashboard' }}</h2>
     </x-slot>
 
     <div class="py-8">
         <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+            <a href="{{ route(! empty($publishing) ? 'dashboards.publishing-special-awards.print' : 'dashboards.broadcast-special-awards.print') }}" target="_blank" rel="noopener"
+               class="inline-flex rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">Print special awards</a>
             <div class="rounded-lg bg-white p-5 text-sm text-gray-600 shadow-sm">
+                @if (! empty($publishing))
+                Awards use the average submitted score for the named criterion, separately per contest. Configure the exact named criterion to make an award available; general rubric scores are not substituted.
+                @else
                 Top 5 awards are ranked separately for each contest configuration. Anchor, News Presenter, and Reporter awards
                 use each member's individual scores and require uniquely numbered roles and scores from every submitted, assigned judge sheet;
                 older combined scores remain team-level only. Other individual awards use the matching role and team score.
                 Overall production uses the rubric's production-group subtotal. TV Best Director follows the final team rank.
+                @endif
             </div>
 
             @forelse ($contestAwards as $contestAward)
@@ -31,7 +37,7 @@
                                 </div>
                                 @if (! $award['configured'])
                                     <p class="px-4 py-4 text-sm text-amber-800">
-                                        The matching rubric criterion or group is not configured for this contest.
+                                        The matching rubric criterion or group is not configured for this contest.@if ($award['criterion_name']) Required: {{ $award['criterion_name'] }}.@endif
                                     </p>
                                 @elseif ($award['entries'] === [])
                                     <p class="px-4 py-4 text-sm text-gray-500">
@@ -81,7 +87,7 @@
                 </section>
             @empty
                 <div class="rounded-lg bg-white p-6 text-sm text-gray-600 shadow-sm">
-                    No radio or TV broadcasting contest configurations have been created.
+                    No {{ ! empty($publishing) ? 'publishing' : 'radio or TV broadcasting' }} contest configurations have been created.
                 </div>
             @endforelse
         </div>

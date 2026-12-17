@@ -22,6 +22,44 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_publishing_awards_use_only_matching_criteria_and_print_the_same_results(): void
+    {
+        Role::findOrCreate('tabulator', 'web');
+        $user = User::factory()->create();
+        $user->assignRole('tabulator');
+        $category = ContestCategory::factory()->create(['name' => 'Collaborative Desktop Publishing', 'type' => 'group']);
+        $contest = Contest::factory()->for($category, 'category')->create(['level' => 'Elementary', 'language' => 'English']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'name' => 'News Page', 'group_name' => 'Pages',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $judge = Judge::factory()->create();
+        $contest->judges()->attach($judge->id, ['phase' => null]);
+        JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'phase' => null, 'status' => 'submitted']);
+        $team = Contestant::factory()->for($contest)->create(['full_name' => 'PUBLISHING TEAM']);
+        Score::create([
+            'contest_id' => $contest->id, 'contestant_id' => $team->id,
+            'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'phase' => null, 'raw_score' => 88,
+        ]);
+        Contest::factory()->for(ContestCategory::factory()->create(['name' => 'Online Publishing', 'type' => 'group']), 'category')->create();
+
+        $this->actingAs($user)->get(route('dashboards.publishing-special-awards'))
+            ->assertOk()->assertSee('Publishing Special Awards Dashboard')->assertSee('PUBLISHING TEAM')
+            ->assertSee('Best Photos / Multimedia')->assertSee('Required: Photos / Multimedia')
+            ->assertViewHas('contestAwards', function (array $contests): bool {
+                $cdp = collect($contests)->first(fn ($item) => $item['contest']->category->name === 'Collaborative Desktop Publishing');
+                $awards = collect($cdp['awards'])->keyBy('title');
+                $this->assertSame(88.0, $awards['Best News Page (front page)']['entries'][0]['metric_value']);
+                $this->assertFalse($awards['Best Sports Page']['configured']);
+
+                return true;
+            });
+        $this->get(route('dashboards.publishing-special-awards.print'))
+            ->assertOk()->assertSee('PUBLISHING TEAM')->assertSee('88.00')->assertSee('Required: Sports Page');
+        $this->get(route('dashboards.broadcast-special-awards'))->assertDontSee('PUBLISHING TEAM');
+        $this->get(route('dashboards.broadcast-special-awards.print'))->assertOk()->assertDontSee('PUBLISHING TEAM');
+    }
+
     public function test_radio_awards_use_submitted_scores_and_matching_member_roles(): void
     {
         Role::findOrCreate('super_admin', 'web');
@@ -120,6 +158,8 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
 
                 return true;
             });
+        $this->get(route('dashboards.broadcast-special-awards.print'))
+            ->assertOk()->assertSee('Best Anchor')->assertSee('Team Alpha Anchor')->assertSee('90.00');
     }
 
     public function test_tv_director_awards_use_final_team_rank_separately_per_configuration(): void

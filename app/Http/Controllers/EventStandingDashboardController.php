@@ -12,6 +12,7 @@ class EventStandingDashboardController extends Controller
         return view('dashboard.event-standing', [
             'title' => 'Individual Events Dashboard',
             'event_label' => '3-Phase Individual Events',
+            'reportType' => 'individual',
             ...$dashboard->forIndividual(),
         ]);
     }
@@ -21,6 +22,7 @@ class EventStandingDashboardController extends Controller
         return view('dashboard.event-standing', [
             'title' => 'Group Events Dashboard',
             'event_label' => '1-Phase Group Events',
+            'reportType' => 'group',
             ...$dashboard->forGroup(),
         ]);
     }
@@ -30,7 +32,24 @@ class EventStandingDashboardController extends Controller
         return view('dashboard.event-standing', [
             'title' => 'Combined Individual & Group Overall Standings',
             'event_label' => 'Combined Overall Standings — School Paper Excluded',
+            'reportType' => 'combined',
             ...$dashboard->forCombined(),
+        ]);
+    }
+
+    public function report(string $type, EventStandingDashboardService $dashboard): View
+    {
+        [$title, $data] = match ($type) {
+            'individual' => ['Individual Events Standings', $dashboard->forIndividual()],
+            'group' => ['Group Events Standings', $dashboard->forGroup()],
+            'combined' => ['Combined Individual & Group Standings', $dashboard->forCombined()],
+            default => abort(404),
+        };
+
+        return view('dashboard.event-standing-report', [
+            ...$data,
+            'title' => $title,
+            'generatedAt' => now(),
         ]);
     }
 }

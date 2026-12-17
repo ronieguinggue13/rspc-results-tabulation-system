@@ -48,6 +48,15 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|tabulator'])
             ->name('combined');
         Route::get('/broadcast-special-awards', BroadcastSpecialAwardsDashboardController::class)
             ->name('broadcast-special-awards');
+        Route::get('/broadcast-special-awards/print', [BroadcastSpecialAwardsDashboardController::class, 'printBroadcast'])
+            ->name('broadcast-special-awards.print');
+        Route::get('/publishing-special-awards', [BroadcastSpecialAwardsDashboardController::class, 'publishing'])
+            ->name('publishing-special-awards');
+        Route::get('/publishing-special-awards/print', [BroadcastSpecialAwardsDashboardController::class, 'printPublishing'])
+            ->name('publishing-special-awards.print');
+        Route::get('/{type}/standings/print', [EventStandingDashboardController::class, 'report'])
+            ->whereIn('type', ['individual', 'group', 'combined'])
+            ->name('standings.print');
     });
 
 Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
@@ -58,6 +67,14 @@ Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
             ->name('index');
         Route::post('/contests/{contest}/confirm', [ValidatorController::class, 'confirm'])
             ->name('confirm');
+        Route::get('/contests/{contest}/ties', [ValidatorController::class, 'ties'])
+            ->name('ties');
+        Route::post('/contests/{contest}/ties/{rankSum}', [ValidatorController::class, 'resolveTie'])
+            ->whereNumber('rankSum')
+            ->name('ties.resolve');
+        Route::delete('/contests/{contest}/ties/{rankSum}', [ValidatorController::class, 'reopenTie'])
+            ->whereNumber('rankSum')
+            ->name('ties.reopen');
         Route::post('/contests/{contest}/phases/{phase}/verify', [ValidatorController::class, 'verifyPhase'])
             ->whereNumber('phase')
             ->name('phase.verify');
@@ -188,8 +205,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('tabulation.recompute');
         Route::post('/contests/{contest}/tabulation/recompute-now', [TabulationController::class, 'recomputeNow'])
             ->name('tabulation.recompute-now');
-        Route::post('/contests/{contest}/tabulation/tie', [TabulationController::class, 'updateTie'])
-            ->name('tabulation.tie');
+        Route::patch('/contests/{contest}/tabulation/contestants/{contestant}/selections/{teamMember?}', [TabulationController::class, 'updateWinnerSelections'])
+            ->name('tabulation.selections');
         Route::post('/contests/{contest}/status', [TabulationController::class, 'changeStatus'])
             ->name('contest.status');
         Route::get('/criteria', [CriterionController::class, 'index'])
@@ -214,6 +231,10 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('contestants.school-paper-offense');
         Route::get('/reports', [ReportController::class, 'index'])
             ->name('reports.index');
+        Route::get('/reports/top-five', [ReportController::class, 'topFive'])
+            ->name('reports.top-five');
+        Route::get('/reports/cliniquing', [ReportController::class, 'cliniquing'])
+            ->name('reports.cliniquing');
         Route::get('/reports/masterlists', [ReportController::class, 'masterlists'])
             ->name('reports.masterlists');
         Route::patch('/reports/masterlists/schools/merge', [ReportController::class, 'mergeSchools'])

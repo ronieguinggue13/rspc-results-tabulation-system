@@ -231,6 +231,7 @@ class ContestTabulationService
             $disqualifiedIds
         );
 
+        $calculated = app(RankSumTieDecisionService::class)->apply($contest, $calculated);
         $this->persistFinalResults($contest, $calculated);
         $this->persistOverallPoints($contest, $calculated);
     }
@@ -310,6 +311,15 @@ class ContestTabulationService
             'is_disqualified' => $entry['is_disqualified'],
         ], $ranked);
 
+        $counts = collect($calculated)->where('is_disqualified', false)->countBy('rank_sum');
+        foreach ($calculated as &$entry) {
+            if (! $entry['is_disqualified'] && $counts[$entry['rank_sum']] > 1) {
+                $entry['final_rank'] = null;
+                $entry['needs_committee_decision'] = true;
+            }
+        }
+        unset($entry);
+        $calculated = app(RankSumTieDecisionService::class)->apply($contest, $calculated);
         $this->persistFinalResults($contest, $calculated);
         $this->persistOverallPoints($contest, $calculated);
     }

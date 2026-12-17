@@ -13,6 +13,7 @@ use App\Services\JudgeSheetProgressService;
 use App\Services\ScoreSheetEncoderService;
 use App\Services\Tabulation\ContestTabulationService;
 use App\Services\Tabulation\PhaseResultsComparisonService;
+use App\Services\Tabulation\RankSumTieDecisionService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -28,16 +29,24 @@ class ValidatorController extends Controller
             'level' => ['nullable', 'string', 'max:255'],
             'medium' => ['nullable', 'string', 'max:255'],
             'code' => ['nullable', 'string', 'max:255'],
+            'result_status' => ['nullable', 'in:awaiting,locked,print_opened'],
         ]);
         $level = $validated['level'] ?? '';
         $medium = $validated['medium'] ?? '';
         $code = trim($validated['code'] ?? '');
+        $resultStatus = $validated['result_status'] ?? '';
         $levels = Contest::query()->whereNotNull('level')->distinct()->orderBy('level')->pluck('level');
         $media = Contest::query()->whereNotNull('language')->distinct()->orderBy('language')->pluck('language');
         $contests = Contest::query()
             ->with(['category', 'validator', 'phaseVerifications.verifier'])
             ->withCount('contestants')
+            ->withCount(['finalResults as pending_ties_count' => fn ($query) => $query->where('needs_committee_decision', true)])
             ->filterLevelMediumCode($level, $medium, $code)
+            ->when($resultStatus === 'awaiting', fn ($query) => $query->whereNotIn('status', ['locked', 'published']))
+            ->when($resultStatus === 'locked', fn ($query) => $query->whereIn('status', ['locked', 'published'])
+                ->where(fn ($query) => $query->whereNull('validator_confirmed_at')->orWhereNull('confirmed_results_printed_at')))
+            ->when($resultStatus === 'print_opened', fn ($query) => $query->whereIn('status', ['locked', 'published'])
+                ->whereNotNull('validator_confirmed_at')->whereNotNull('confirmed_results_printed_at'))
             ->orderBy('status')
             ->orderBy('category_id')
             ->get();
@@ -63,6 +72,7 @@ class ValidatorController extends Controller
             'level' => $level,
             'medium' => $medium,
             'code' => $code,
+            'resultStatus' => $resultStatus,
             'levels' => $levels,
             'media' => $media,
         ]);
@@ -106,6 +116,7 @@ class ValidatorController extends Controller
                 $contest->update([
                     'validator_confirmed_at' => now(),
                     'validator_confirmed_by' => auth()->id(),
+                    'confirmed_results_printed_at' => null,
                 ]);
 
                 $statusService->change(
@@ -133,11 +144,47 @@ class ValidatorController extends Controller
 
         if (! $confirmed) {
             return back()->withErrors([
-                'contest' => 'Committee tie-break decisions must be resolved before validator confirmation.',
+                'contest' => 'Rank-sum tie decisions must be resolved before validator confirmation.',
             ]);
         }
 
         return back()->with('status', 'Validator confirmed the results and locked the contest.');
+    }
+
+    public function ties(Contest $contest): View
+    {
+        abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
+        abort_unless(in_array($contest->category->type, ['individual', 'group'], true), 404);
+        $results = $contest->finalResults()->with(['contestant.phaseCodes', 'contestant.phaseResults'])
+            ->where('is_disqualified', false)->orderBy('rank_sum')->orderBy('contestant_id')->get();
+        $ties = $results->where('needs_committee_decision', true)->groupBy('rank_sum');
+        $decisions = DB::table('rank_sum_tie_decisions')->where('contest_id', $contest->id)->orderBy('rank_sum')->get();
+
+        return view('validator.ties', compact('contest', 'results', 'ties', 'decisions'));
+    }
+
+    public function resolveTie(Request $request, Contest $contest, int $rankSum, RankSumTieDecisionService $decisions, ContestTabulationService $tabulation): RedirectResponse
+    {
+        abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
+        abort_unless(in_array($contest->category->type, ['individual', 'group'], true), 404);
+        $validated = $request->validate([
+            'decision_source' => ['required', 'in:judge,validator'],
+            'note' => ['required', 'string', 'max:2000'],
+            'ranks' => ['required', 'array', 'min:2'],
+            'ranks.*' => ['required', 'integer', 'min:1'],
+        ]);
+        $decisions->resolve($contest, $rankSum, $validated['ranks'], $validated['decision_source'], $validated['note'], (int) $request->user()->id, (string) $request->ip(), $tabulation);
+
+        return to_route('validator.ties', $contest)->with('status', 'Tie decision saved.');
+    }
+
+    public function reopenTie(Request $request, Contest $contest, int $rankSum, RankSumTieDecisionService $decisions, ContestTabulationService $tabulation): RedirectResponse
+    {
+        abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
+        abort_unless(in_array($contest->category->type, ['individual', 'group'], true), 404);
+        $decisions->reopen($contest, $rankSum, (int) $request->user()->id, (string) $request->ip(), $tabulation);
+
+        return to_route('validator.ties', $contest)->with('status', 'Tie decision reopened.');
     }
 
     public function verifyPhase(
@@ -373,28 +420,33 @@ class ValidatorController extends Controller
     public function printFinalResults(Contest $contest, ScoreSheetEncoderService $encoders): View
     {
         abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
-        abort_unless(
-            $contest->validator_confirmed_at && in_array($contest->status, ['locked', 'published'], true),
-            404
-        );
 
-        $contest->load('validator');
-        $results = $contest->finalResults()
-            ->with('contestant.division')
-            ->orderByRaw('CASE WHEN final_rank IS NULL THEN 1 ELSE 0 END')
-            ->orderBy('final_rank')
-            ->orderBy('contestant_id')
-            ->get();
+        return DB::transaction(function () use ($contest, $encoders): View {
+            $contest = Contest::query()->lockForUpdate()->findOrFail($contest->id);
+            abort_unless(
+                $contest->validator_confirmed_at && in_array($contest->status, ['locked', 'published'], true),
+                404
+            );
+            $contest->load('validator');
+            $results = $contest->finalResults()
+                ->with(['contestant.division', 'contestant.phaseCodes'])
+                ->orderByRaw('CASE WHEN final_rank IS NULL THEN 1 ELSE 0 END')
+                ->orderBy('final_rank')
+                ->orderBy('contestant_id')
+                ->get();
+            $sheetEncoders = collect($encoders->forContest($contest))
+                ->filter(fn (array $sheet): bool => $sheet['status'] === 'submitted');
+            $contest->update(['confirmed_results_printed_at' => now()]);
 
-        return view('validator.validated-results', [
-            'contest' => $contest,
-            'phase' => null,
-            'results' => $results,
-            'validator' => $contest->validator,
-            'validatedAt' => $contest->validator_confirmed_at,
-            'sheetEncoders' => collect($encoders->forContest($contest))
-                ->filter(fn (array $sheet): bool => $sheet['status'] === 'submitted'),
-        ]);
+            return view('validator.validated-results', [
+                'contest' => $contest,
+                'phase' => null,
+                'results' => $results,
+                'validator' => $contest->validator,
+                'validatedAt' => $contest->validator_confirmed_at,
+                'sheetEncoders' => $sheetEncoders,
+            ]);
+        });
     }
 
     public function printBlindCodes(Request $request): View

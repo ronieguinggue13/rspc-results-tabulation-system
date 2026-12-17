@@ -30,12 +30,16 @@ class Contestant extends Model
         'school_paper_name',
         'school_head',
         'station_name',
+        'is_national_qualifier',
+        'is_in_enhancement_cliniquing',
     ];
 
     protected function casts(): array
     {
         return [
             'absent_at' => 'datetime',
+            'is_national_qualifier' => 'boolean',
+            'is_in_enhancement_cliniquing' => 'boolean',
         ];
     }
 

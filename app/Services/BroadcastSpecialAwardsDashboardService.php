@@ -103,12 +103,37 @@ class BroadcastSpecialAwardsDashboardService
                 'criterion_group' => 'Overall Newscast',
             ],
         ],
+        'Collaborative Desktop Publishing' => [
+            ['title' => 'Best News Page (front page)', 'scope' => 'Team', 'source' => 'criterion', 'criterion' => 'News Page'],
+            ['title' => 'Best Editorial / Opinion Page', 'scope' => 'Team', 'source' => 'criterion', 'criterion' => 'Editorial / Opinion Page'],
+            ['title' => 'Best Feature Page', 'scope' => 'Team', 'source' => 'criterion', 'criterion' => 'Feature Page'],
+            ['title' => 'Best Sports Page', 'scope' => 'Team', 'source' => 'criterion', 'criterion' => 'Sports Page'],
+            ['title' => 'Best Layout and Page Design', 'scope' => 'Team', 'source' => 'criterion', 'criterion' => 'Layout and Page Design'],
+        ],
+        'Online Publishing' => [
+            ['title' => 'Best News Page', 'scope' => 'Team', 'source' => 'criterion', 'criterion' => 'News Page'],
+            ['title' => 'Best Feature Page', 'scope' => 'Team', 'source' => 'criterion', 'criterion' => 'Feature Page'],
+            ['title' => 'Best Editorial / Opinion Page', 'scope' => 'Team', 'source' => 'criterion', 'criterion' => 'Editorial / Opinion Page'],
+            ['title' => 'Best Sports Page', 'scope' => 'Team', 'source' => 'criterion', 'criterion' => 'Sports Page'],
+            ['title' => 'Best Webpage / Frontpage Design & Layout', 'scope' => 'Team', 'source' => 'criterion', 'criterion' => 'Webpage / Frontpage Design & Layout'],
+            ['title' => 'Best Photos / Multimedia', 'scope' => 'Team', 'source' => 'criterion', 'criterion' => 'Photos / Multimedia'],
+        ],
     ];
 
     public function dashboard(): array
     {
+        return $this->forCategories(['Radio Script Writing & Broadcasting', 'TV Script Writing & Broadcasting']);
+    }
+
+    public function publishing(): array
+    {
+        return $this->forCategories(['Collaborative Desktop Publishing', 'Online Publishing']);
+    }
+
+    private function forCategories(array $names): array
+    {
         $contests = Contest::query()
-            ->whereHas('category', fn ($query) => $query->whereIn('name', array_keys(self::AWARDS)))
+            ->whereHas('category', fn ($query) => $query->whereIn('name', $names))
             ->with([
                 'category.criteria',
                 'criteria',
@@ -253,6 +278,7 @@ class BroadcastSpecialAwardsDashboardService
                 ? 'Final team rank'
                 : ($source === 'group_subtotal' ? 'Subtotal' : 'Average score'),
             'configured' => $configured,
+            'criterion_name' => $definition['criterion'] ?? null,
             'entries' => $entries,
         ];
     }

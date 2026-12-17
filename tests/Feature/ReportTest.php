@@ -18,6 +18,100 @@ class ReportTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_admin_can_save_winner_selections_for_individuals_and_team_members(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        Role::findOrCreate('judge', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $individual = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'individual']), 'category')->create();
+        $group = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')->create();
+        $person = Contestant::factory()->for($individual)->create(['full_name' => 'INDIVIDUAL WINNER']);
+        $team = Contestant::factory()->for($group)->create();
+        $member = TeamMember::factory()->for($team, 'contestant')->create(['name' => 'TEAM WINNER']);
+        $otherMember = TeamMember::factory()->create();
+        foreach ([$person, $team] as $entry) {
+            FinalResult::create([
+                'contest_id' => $entry->contest_id, 'contestant_id' => $entry->id,
+                'rank_sum' => 3, 'final_rank' => 1, 'is_disqualified' => false,
+            ]);
+        }
+        $selection = ['is_national_qualifier' => 1, 'is_in_enhancement_cliniquing' => 1];
+        $personRoute = route('admin.tabulation.selections', [$individual, $person]);
+        $memberRoute = route('admin.tabulation.selections', [$group, $team, $member]);
+
+        $this->actingAs($judge)->patch($personRoute, $selection)->assertForbidden();
+        $this->actingAs($admin)->get(route('admin.tabulation.show', $individual))
+            ->assertOk()->assertSee('INDIVIDUAL WINNER')->assertSee('National qualifier');
+        $this->get(route('admin.tabulation.show', $group))->assertOk()->assertSee('TEAM WINNER');
+        $this->patch($personRoute, $selection)->assertRedirect();
+        $this->patch($memberRoute, $selection)->assertRedirect();
+        $this->assertTrue($person->fresh()->is_national_qualifier);
+        $this->assertTrue($member->fresh()->is_in_enhancement_cliniquing);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'updated_winner_selections', 'model_id' => $member->id]);
+        $this->patch(route('admin.tabulation.selections', [$group, $team, $otherMember]), $selection)->assertNotFound();
+        $this->patch(route('admin.tabulation.selections', [$group, $team]), $selection)->assertNotFound();
+        $this->patch($personRoute, ['is_national_qualifier' => 'invalid', 'is_in_enhancement_cliniquing' => 1])->assertSessionHasErrors('is_national_qualifier');
+        $this->patch($personRoute, ['is_national_qualifier' => 0, 'is_in_enhancement_cliniquing' => 0])->assertRedirect();
+        $this->assertFalse($person->fresh()->is_in_enhancement_cliniquing);
+        $team->finalResult->update(['is_disqualified' => true]);
+        $this->patch($memberRoute, $selection)->assertStatus(422);
+    }
+
+    public function test_printable_winner_reports_include_top_five_and_selected_eligible_learners(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $individual = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']),
+            'category'
+        )->create(['status' => 'ongoing']);
+        $group = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Group Event']),
+            'category'
+        )->create(['status' => 'published']);
+        foreach ([1 => 'FIRST LEARNER', 5 => 'FIFTH LEARNER', 6 => 'SIXTH LEARNER'] as $rank => $name) {
+            $entry = Contestant::factory()->for($individual)->create([
+                'full_name' => $name, 'is_in_enhancement_cliniquing' => $rank === 6,
+            ]);
+            FinalResult::create([
+                'contest_id' => $individual->id, 'contestant_id' => $entry->id,
+                'rank_sum' => $rank, 'final_rank' => $rank, 'is_disqualified' => false,
+            ]);
+        }
+        $tie = Contestant::factory()->for($individual)->create(['full_name' => 'TIED FIFTH LEARNER']);
+        FinalResult::create([
+            'contest_id' => $individual->id, 'contestant_id' => $tie->id,
+            'rank_sum' => 5, 'final_rank' => 5, 'is_disqualified' => false,
+        ]);
+        $team = Contestant::factory()->for($group)->create(['full_name' => 'WINNING TEAM']);
+        TeamMember::factory()->for($team, 'contestant')->create([
+            'name' => 'SELECTED MEMBER', 'school' => 'MEMBER SCHOOL', 'is_in_enhancement_cliniquing' => true,
+        ]);
+        TeamMember::factory()->for($team, 'contestant')->create(['name' => 'UNSELECTED MEMBER']);
+        FinalResult::create([
+            'contest_id' => $group->id, 'contestant_id' => $team->id,
+            'rank_sum' => 1, 'final_rank' => 1, 'is_disqualified' => false,
+        ]);
+        $dq = Contestant::factory()->for($individual)->create(['full_name' => 'DQ LEARNER', 'is_in_enhancement_cliniquing' => true]);
+        FinalResult::create([
+            'contest_id' => $individual->id, 'contestant_id' => $dq->id,
+            'rank_sum' => 2, 'final_rank' => 2, 'is_disqualified' => true,
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.reports.top-five'))
+            ->assertOk()->assertSee('News Writing')->assertSee('Group Event')
+            ->assertSee('FIRST LEARNER')->assertSee('FIFTH LEARNER')->assertSee('TIED FIFTH LEARNER')->assertSee('SELECTED MEMBER')
+            ->assertDontSee('SIXTH LEARNER')->assertDontSee('DQ LEARNER')->assertSee('Ongoing');
+        $this->get(route('admin.reports.cliniquing'))
+            ->assertOk()->assertSee('SELECTED MEMBER')->assertSee('MEMBER SCHOOL')->assertSee('SIXTH LEARNER')
+            ->assertDontSee('UNSELECTED MEMBER')->assertDontSee('DQ LEARNER');
+        $this->get(route('admin.reports.index'))->assertSee('Print Top 5 Results')->assertSee('Print Enhancement Cliniquing List');
+    }
+
     public function test_admin_can_open_reports_and_download_official_excel(): void
     {
         Role::findOrCreate('super_admin', 'web');

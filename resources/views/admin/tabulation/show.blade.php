@@ -281,7 +281,7 @@
                                 <td class="whitespace-nowrap px-4 py-3 text-right">
                                     {{ $final?->final_rank ?? '—' }}
                                     @if ($final?->needs_committee_decision)
-                                        <span class="ml-1 text-xs font-semibold text-amber-700">Committee</span>
+                                        <span class="ml-1 text-xs font-semibold text-amber-700">Tie decision required</span>
                                     @endif
                                 </td>
                             </tr>
@@ -290,38 +290,44 @@
                 </table>
             </div>
 
+            @if (in_array($contest->category->type, ['individual', 'group'], true))
+                <section class="mb-6 rounded-lg bg-white p-6 shadow-sm">
+                    <h3 class="font-semibold text-gray-900">Winner selections</h3>
+                    <p class="mt-1 text-sm text-gray-600">Select national qualifiers and learners included in enhancement cliniquing. Save each learner separately.</p>
+                    <div class="mt-4 space-y-3">
+                        @foreach ($contestants as $contestant)
+                            @php
+                                $result = $finalResults->get($contestant->id);
+                                $learners = $contest->category->type === 'group' ? $contestant->teamMembers : collect([$contestant]);
+                            @endphp
+                            @if ($contestant->full_name !== 'NO ENTRY' && $result && ! $result->is_disqualified && $result->final_rank > 0)
+                                @foreach ($learners as $learner)
+                                    <form method="POST" action="{{ route('admin.tabulation.selections', ['contest' => $contest, 'contestant' => $contestant, 'teamMember' => $contest->category->type === 'group' ? $learner : null]) }}"
+                                          class="flex flex-wrap items-center gap-4 rounded-md border border-gray-200 p-3 text-sm">
+                                        @csrf
+                                        @method('PATCH')
+                                        <span class="font-medium text-gray-900">{{ $learner->name ?? $learner->full_name }} · {{ $contestant->division->code }} · Rank {{ $result->final_rank }}</span>
+                                        <input type="hidden" name="is_national_qualifier" value="0">
+                                        <label><input type="checkbox" name="is_national_qualifier" value="1" @checked($learner->is_national_qualifier)> National qualifier</label>
+                                        <input type="hidden" name="is_in_enhancement_cliniquing" value="0">
+                                        <label><input type="checkbox" name="is_in_enhancement_cliniquing" value="1" @checked($learner->is_in_enhancement_cliniquing)> Enhancement cliniquing</label>
+                                        <button type="submit" class="rounded-md bg-indigo-700 px-3 py-2 font-medium text-white">Save</button>
+                                    </form>
+                                @endforeach
+                            @endif
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+
             @php
                 $tiedResults = $finalResults->filter(fn ($result): bool => $result->needs_committee_decision);
             @endphp
             @if ($tiedResults->isNotEmpty())
-                <form method="POST" action="{{ route('admin.tabulation.tie', $contest) }}"
-                      class="rounded-lg bg-white p-6 shadow-sm">
-                    @csrf
-                    <h3 class="font-semibold text-gray-900">Committee tie-break</h3>
-                    <p class="mt-1 text-sm text-gray-600">Assign one unique final rank to each tied entry.</p>
-                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                        @foreach ($tiedResults as $contestantId => $result)
-                            @php
-                                $contestant = $contestants->firstWhere('id', $contestantId);
-                            @endphp
-                            <label class="block text-sm text-gray-700">
-                                {{ $contestant?->pen_name ?? "Entry {$contestantId}" }}
-                                <input type="number" name="ranks[{{ $contestantId }}]"
-                                       value="{{ old("ranks.{$contestantId}", $result->final_rank) }}"
-                                       min="1" required
-                                       class="mt-1 block w-full rounded-md border-gray-300">
-                            </label>
-                        @endforeach
-                    </div>
-                    <label class="mt-4 block text-sm text-gray-700">
-                        Committee decision / tiebreak note
-                        <textarea name="tiebreak_note" rows="3" required
-                                  class="mt-1 block w-full rounded-md border-gray-300">{{ old('tiebreak_note', $tiedResults->first()->tiebreak_note) }}</textarea>
-                    </label>
-                    <button type="submit" class="mt-4 rounded-md bg-amber-700 px-4 py-2 text-sm font-medium text-white">
-                        Save committee decision
-                    </button>
-                </form>
+                <section class="rounded-lg bg-white p-6 shadow-sm">
+                    <h3 class="font-semibold text-gray-900">Rank-sum tie decisions required</h3>
+                    <a href="{{ route('validator.ties', $contest) }}" class="mt-2 inline-block text-sm font-medium text-indigo-700">Resolve rank-sum ties</a>
+                </section>
             @endif
         </div>
     </div>

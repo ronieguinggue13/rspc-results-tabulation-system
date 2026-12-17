@@ -20,12 +20,16 @@ class TeamMember extends Model
         'absence_reason',
         'absent_at',
         'absent_by',
+        'is_national_qualifier',
+        'is_in_enhancement_cliniquing',
     ];
 
     protected function casts(): array
     {
         return [
             'absent_at' => 'datetime',
+            'is_national_qualifier' => 'boolean',
+            'is_in_enhancement_cliniquing' => 'boolean',
         ];
     }
 
