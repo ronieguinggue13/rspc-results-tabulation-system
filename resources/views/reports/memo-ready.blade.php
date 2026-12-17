@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Memo-ready Results</title>
+    <title>Official Results</title>
     <style>
         @page { size: A4 landscape; margin: 12mm; }
         body { font-family: Georgia, serif; color: #111; }
@@ -23,7 +23,7 @@
 <body>
     <button class="print-button" type="button" onclick="window.print()">Print</button>
     <h1>Regional Schools Press Conference</h1>
-    <h2>Memo-ready Results</h2>
+    <h2>Official Results</h2>
     <p>Top 3 individual, top 5 group, and top 10 school-paper placements are listed for each level and medium. Tied placements are included.</p>
     @forelse ($contests as $contest)
         @php
@@ -34,6 +34,67 @@
                 default => 0,
             };
             $results = $contest->finalResults->where('final_rank', '<=', $limit);
+            $rows = [];
+
+            foreach ($results as $result) {
+                $entry = $result->contestant;
+
+                if ($contest->category->type === 'group') {
+                    foreach ($entry->teamMembers as $member) {
+                        $rows[] = [
+                            'rank' => $result->final_rank,
+                            'name' => $member->name,
+                            'role' => $member->role,
+                            'gender' => $member->gender,
+                            'school' => $member->school ?: $entry->school,
+                            'division' => $entry->division?->code ?? '—',
+                            'coach' => $entry->coach,
+                        ];
+                    }
+                } elseif ($contest->category->type === 'school_paper') {
+                    $rows[] = [
+                        'rank' => $result->final_rank,
+                        'paper' => $entry->school_paper_name,
+                        'adviser' => $entry->coach,
+                        'school' => $entry->school,
+                        'division' => $entry->division?->code ?? '—',
+                        'school_head' => $entry->school_head,
+                    ];
+                }
+            }
+
+            $mergedColumns = match ($contest->category->type) {
+                'group' => ['rank', 'school', 'division', 'coach'],
+                'school_paper' => ['rank', 'division', 'adviser', 'school'],
+                default => [],
+            };
+            $rowspans = array_fill(0, count($rows), []);
+
+            foreach ($mergedColumns as $column) {
+                $start = 0;
+                while ($start < count($rows)) {
+                    $value = mb_strtolower(trim((string) ($rows[$start][$column] ?? '')));
+                    $end = $start + 1;
+
+                    if ($value !== '') {
+                        while (
+                            $end < count($rows)
+                            && mb_strtolower(trim((string) ($rows[$end][$column] ?? ''))) === $value
+                        ) {
+                            $end++;
+                        }
+                    }
+
+                    if ($end - $start > 1) {
+                        $rowspans[$start][$column] = $end - $start;
+                        for ($rowIndex = $start + 1; $rowIndex < $end; $rowIndex++) {
+                            $rowspans[$rowIndex][$column] = 0;
+                        }
+                    }
+
+                    $start = $end;
+                }
+            }
         @endphp
         @if ($results->isNotEmpty())
             <section>
@@ -58,9 +119,9 @@
                         @endif
                     </thead>
                     <tbody>
-                        @foreach ($results as $result)
-                            @php $entry = $result->contestant; @endphp
-                            @if ($contest->category->type === 'individual')
+                        @if ($contest->category->type === 'individual')
+                            @foreach ($results as $result)
+                                @php $entry = $result->contestant; @endphp
                                 <tr>
                                     <td>{{ $result->final_rank }}</td>
                                     <td>{{ $entry->full_name }}</td>
@@ -70,29 +131,59 @@
                                     <td>{{ $entry->coach }}</td>
                                     <td>{{ $entry->school_paper_name }}</td>
                                 </tr>
-                            @elseif ($contest->category->type === 'group')
-                                @foreach ($entry->teamMembers as $member)
-                                    <tr>
-                                        <td>{{ $result->final_rank }}</td>
-                                        <td>{{ $member->name }}</td>
-                                        <td>{{ $member->role }}</td>
-                                        <td>{{ $member->gender }}</td>
-                                        <td>{{ $member->school ?: $entry->school }}</td>
-                                        <td>{{ $entry->division->code }}</td>
-                                        <td>{{ $entry->coach }}</td>
-                                    </tr>
-                                @endforeach
-                            @else
+                            @endforeach
+                        @elseif ($contest->category->type === 'group')
+                            @foreach ($rows as $rowIndex => $row)
+                                @php
+                                    $rankSpan = $rowspans[$rowIndex]['rank'] ?? 1;
+                                    $schoolSpan = $rowspans[$rowIndex]['school'] ?? 1;
+                                    $divisionSpan = $rowspans[$rowIndex]['division'] ?? 1;
+                                    $coachSpan = $rowspans[$rowIndex]['coach'] ?? 1;
+                                @endphp
                                 <tr>
-                                    <td>{{ $result->final_rank }}</td>
-                                    <td>{{ $entry->school_paper_name }}</td>
-                                    <td>{{ $entry->coach }}</td>
-                                    <td>{{ $entry->school }}</td>
-                                    <td>{{ $entry->division->code }}</td>
-                                    <td>{{ $entry->school_head }}</td>
+                                    @if ($rankSpan !== 0)
+                                        <td @if ($rankSpan > 1) rowspan="{{ $rankSpan }}" @endif>{{ $row['rank'] }}</td>
+                                    @endif
+                                    <td>{{ $row['name'] }}</td>
+                                    <td>{{ $row['role'] }}</td>
+                                    <td>{{ $row['gender'] }}</td>
+                                    @if ($schoolSpan !== 0)
+                                        <td @if ($schoolSpan > 1) rowspan="{{ $schoolSpan }}" @endif>{{ $row['school'] }}</td>
+                                    @endif
+                                    @if ($divisionSpan !== 0)
+                                        <td @if ($divisionSpan > 1) rowspan="{{ $divisionSpan }}" @endif>{{ $row['division'] }}</td>
+                                    @endif
+                                    @if ($coachSpan !== 0)
+                                        <td @if ($coachSpan > 1) rowspan="{{ $coachSpan }}" @endif>{{ $row['coach'] }}</td>
+                                    @endif
                                 </tr>
-                            @endif
-                        @endforeach
+                            @endforeach
+                        @elseif ($contest->category->type === 'school_paper')
+                            @foreach ($rows as $rowIndex => $row)
+                                @php
+                                    $rankSpan = $rowspans[$rowIndex]['rank'] ?? 1;
+                                    $divisionSpan = $rowspans[$rowIndex]['division'] ?? 1;
+                                    $adviserSpan = $rowspans[$rowIndex]['adviser'] ?? 1;
+                                    $schoolSpan = $rowspans[$rowIndex]['school'] ?? 1;
+                                @endphp
+                                <tr>
+                                    @if ($rankSpan !== 0)
+                                        <td @if ($rankSpan > 1) rowspan="{{ $rankSpan }}" @endif>{{ $row['rank'] }}</td>
+                                    @endif
+                                    <td>{{ $row['paper'] }}</td>
+                                    @if ($adviserSpan !== 0)
+                                        <td @if ($adviserSpan > 1) rowspan="{{ $adviserSpan }}" @endif>{{ $row['adviser'] }}</td>
+                                    @endif
+                                    @if ($schoolSpan !== 0)
+                                        <td @if ($schoolSpan > 1) rowspan="{{ $schoolSpan }}" @endif>{{ $row['school'] }}</td>
+                                    @endif
+                                    @if ($divisionSpan !== 0)
+                                        <td @if ($divisionSpan > 1) rowspan="{{ $divisionSpan }}" @endif>{{ $row['division'] }}</td>
+                                    @endif
+                                    <td>{{ $row['school_head'] }}</td>
+                                </tr>
+                            @endforeach
+                        @endif
                     </tbody>
                 </table>
             </section>

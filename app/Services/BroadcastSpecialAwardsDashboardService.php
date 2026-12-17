@@ -380,12 +380,19 @@ class BroadcastSpecialAwardsDashboardService
         string $metricLabel
     ): array {
         $result = $contestant->finalResult;
+        $teamSchools = $contestant->teamMembers
+            ->map(fn (TeamMember $teamMember): string => trim((string) ($teamMember->school ?: $contestant->school)))
+            ->filter(fn (string $school): bool => $school !== '')
+            ->unique(fn (string $school): string => mb_strtolower($school))
+            ->values()
+            ->all();
 
         return [
             'name' => $member?->name ?? $contestant->full_name,
             'team_name' => $contestant->full_name,
             'role' => $member?->role,
             'school' => $member?->school ?: $contestant->school,
+            'team_schools' => $teamSchools,
             'division' => $contestant->division?->code ?? '—',
             'metric_label' => $metricLabel,
             'metric_value' => $teamRank ?? $score,

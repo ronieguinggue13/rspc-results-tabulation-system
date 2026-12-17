@@ -69,7 +69,12 @@
                                                             <td class="px-3 py-2">{{ $entry['role'] }}</td>
                                                         @endif
                                                         <td class="px-3 py-2">{{ $entry['school'] ?: '—' }}</td>
-                                                        <td class="px-3 py-2">{{ $entry['division'] }}</td>
+                                                        <td class="px-3 py-2">
+                                                            {{ $entry['division'] }}
+                                                            @if ($entry['team_schools'] !== [])
+                                                                <div class="mt-1 text-xs text-gray-500">Composite schools: {{ implode(', ', $entry['team_schools']) }}</div>
+                                                            @endif
+                                                        </td>
                                                         <td class="px-3 py-2">
                                                             {{ $award['metric_label'] === 'Final team rank'
                                                                 ? (int) $entry['metric_value']

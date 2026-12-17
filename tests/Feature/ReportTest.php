@@ -159,6 +159,14 @@ class ReportTest extends TestCase
                 'gender' => 'Male',
                 'school' => 'Member School',
             ]);
+            if ($rank === 1) {
+                $entry->teamMembers()->create([
+                    'name' => 'Group Member Rank 1 Second',
+                    'role' => 'Editor',
+                    'gender' => 'Female',
+                    'school' => 'Member School',
+                ]);
+            }
             FinalResult::create([
                 'contest_id' => $groupContest->id,
                 'contestant_id' => $entry->id,
@@ -175,7 +183,7 @@ class ReportTest extends TestCase
         foreach (range(1, 11) as $rank) {
             $entry = Contestant::factory()->for($division)->for($paperContest)->create([
                 'school_paper_name' => "Paper Rank {$rank}",
-                'coach' => "Adviser Rank {$rank}",
+                'coach' => 'Adviser One; Adviser Two',
                 'school' => 'Paper School',
                 'school_head' => 'School Principal',
             ]);
@@ -190,6 +198,9 @@ class ReportTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.reports.memo-ready'))
             ->assertOk()
+            ->assertSee('Official Results')
+            ->assertSee('rowspan="2"', false)
+            ->assertSee('rowspan="10"', false)
             ->assertSee('Individual English Rank 3')
             ->assertSee('Individual Filipino Rank 3')
             ->assertDontSee('Individual English Rank 4')

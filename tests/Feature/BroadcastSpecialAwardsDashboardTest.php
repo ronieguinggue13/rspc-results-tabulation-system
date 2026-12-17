@@ -142,6 +142,11 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
             ]);
             $teams[] = $team;
         }
+        $teams[0]->teamMembers()->create([
+            'name' => 'Team Alpha Photographer',
+            'school' => 'Composite School',
+            'role' => 'Photographer',
+        ]);
 
         $this->actingAs($admin)
             ->get(route('dashboards.broadcast-special-awards'))
@@ -154,12 +159,14 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
                 $this->assertCount(2, $entries);
                 $this->assertSame($teams[0]->full_name.' Anchor', $entries[0]['name']);
                 $this->assertSame(90.0, $entries[0]['metric_value']);
+                $this->assertSame(['Team Alpha School', 'Composite School'], $entries[0]['team_schools']);
                 $this->assertSame(80.0, $entries[1]['metric_value']);
 
                 return true;
             });
         $this->get(route('dashboards.broadcast-special-awards.print'))
-            ->assertOk()->assertSee('Best Anchor')->assertSee('Team Alpha Anchor')->assertSee('90.00');
+            ->assertOk()->assertSee('Best Anchor')->assertSee('Team Alpha Anchor')->assertSee('90.00')
+            ->assertSee('Composite schools: Team Alpha School, Composite School');
     }
 
     public function test_tv_director_awards_use_final_team_rank_separately_per_configuration(): void

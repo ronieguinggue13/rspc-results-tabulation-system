@@ -35,7 +35,13 @@
                                 <tr>
                                     <td>{{ $entry['award_rank'] }}</td><td>{{ $entry['name'] }}</td>
                                     <td>{{ $award['scope'] === 'Team' ? '—' : $entry['team_name'].' / '.$entry['role'] }}</td>
-                                    <td>{{ $entry['school'] ?: '—' }}</td><td>{{ $entry['division'] }}</td>
+                                    <td>{{ $entry['school'] ?: '—' }}</td>
+                                    <td>
+                                        {{ $entry['division'] }}
+                                        @if ($entry['team_schools'] !== [])
+                                            <div>Composite schools: {{ implode(', ', $entry['team_schools']) }}</div>
+                                        @endif
+                                    </td>
                                     <td>{{ $award['metric_label'] === 'Final team rank' ? (int) $entry['metric_value'] : number_format((float) $entry['metric_value'], 2) }}</td>
                                 </tr>
                             @empty
