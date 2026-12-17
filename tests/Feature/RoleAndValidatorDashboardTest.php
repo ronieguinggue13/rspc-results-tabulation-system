@@ -223,6 +223,61 @@ class RoleAndValidatorDashboardTest extends TestCase
         $this->get(route('validator.index', ['result_status' => 'awaiting']))->assertSee('LOCKED EVENT');
     }
 
+    public function test_validator_can_print_last_saved_ranking_before_lock_without_confirming_it(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        Role::findOrCreate('registrar', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $contest = Contest::factory()
+            ->for(ContestCategory::factory()->create(['type' => 'individual']), 'category')
+            ->create(['status' => 'ongoing']);
+        $first = Contestant::factory()->for($contest)->create(['full_name' => 'First Learner']);
+        $tied = Contestant::factory()->for($contest)->create(['full_name' => 'Tied Learner']);
+        FinalResult::create([
+            'contest_id' => $contest->id, 'contestant_id' => $first->id,
+            'rank_sum' => 3, 'final_rank' => 1,
+        ]);
+        FinalResult::create([
+            'contest_id' => $contest->id, 'contestant_id' => $tied->id,
+            'rank_sum' => 6, 'final_rank' => null, 'needs_committee_decision' => true,
+        ]);
+
+        $url = route('validator.ranking.print', $contest);
+        $this->actingAs($validator)->get(route('validator.index'))
+            ->assertOk()->assertSee($url)->assertSee('Print preliminary final ranking');
+        $this->get($url)->assertOk()
+            ->assertSee('Preliminary Final Ranking')
+            ->assertSee('last saved ranking and may be outdated')
+            ->assertSeeInOrder(['First Learner', 'Awaiting tie-breaker', 'Tied Learner'])
+            ->assertDontSee('Confirmed Final Results')
+            ->assertDontSee('Validated by:')
+            ->assertDontSee("Validator's signature");
+        $this->assertNull($contest->fresh()->confirmed_results_printed_at);
+        $this->assertNull($contest->fresh()->validator_confirmed_at);
+        $this->assertDatabaseCount('final_results', 2);
+        $this->assertDatabaseHas('final_results', ['contestant_id' => $tied->id, 'needs_committee_decision' => true]);
+
+        $empty = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')
+            ->create(['status' => 'draft']);
+        $this->get(route('validator.ranking.print', $empty))
+            ->assertOk()->assertSee('No saved results.')->assertSee('Ask an administrator to recompute');
+
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $this->actingAs($registrar)->get($url)->assertForbidden();
+
+        $judge = Judge::factory()->create(['user_id' => $validator->id]);
+        $contest->judges()->attach($judge, ['phase' => 1]);
+        $this->actingAs($validator)->get(route('validator.index'))->assertDontSee($url);
+        $this->get($url)->assertForbidden();
+
+        $contest->judges()->detach($judge);
+        $contest->update(['status' => 'locked']);
+        $this->get($url)->assertNotFound();
+        $this->assertNull($contest->fresh()->confirmed_results_printed_at);
+    }
+
     public function test_validator_filters_contests_by_level_medium_and_blind_code(): void
     {
         Role::findOrCreate('validator', 'web');
@@ -571,7 +626,7 @@ class RoleAndValidatorDashboardTest extends TestCase
 
         $this->actingAs($judgeUser)
             ->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 2]))
-            ->assertForbidden();
+            ->assertOk();
 
         $this->actingAs($validator)
             ->post(route('validator.phase.verify', [$contest, 3]))

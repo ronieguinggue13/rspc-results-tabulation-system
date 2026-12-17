@@ -29,9 +29,9 @@ class JudgeScoreSheetService
             ]);
         }
 
-        if ($phase !== null && ! $contest->canScorePhase($phase)) {
+        if ($phase !== null && ! $contest->canEnterPhaseScores($phase)) {
             throw ValidationException::withMessages([
-                'phase' => 'This phase is verified, not yet available, or the contest is locked.',
+                'phase' => 'This phase is verified, invalid, or the contest is locked.',
             ]);
         }
 

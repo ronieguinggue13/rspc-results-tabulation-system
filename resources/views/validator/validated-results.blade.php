@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Validated Results</title>
+    <title>{{ ($preliminary ?? false) ? 'Preliminary Final Ranking' : 'Validated Results' }}</title>
     <style>
         body { font-family: Georgia, serif; color: #111; margin: 24px; }
         h1, h2 { text-align: center; }
@@ -21,8 +21,12 @@
     <button class="print-button" type="button" onclick="window.print()">Print</button>
     <h1>Regional Schools Press Conference</h1>
     <h2>{{ $contest->category->name }} · {{ $contest->level }} · {{ $contest->language }}</h2>
-    <h2>{{ $phase !== null ? "Validated Phase {$phase} Results" : 'Confirmed Final Results' }}</h2>
-    <p>Validated by: {{ $validator?->name ?? 'Unknown validator' }} · {{ $validatedAt->toDayDateTimeString() }}</p>
+    <h2>{{ ($preliminary ?? false) ? 'Preliminary Final Ranking' : ($phase !== null ? "Validated Phase {$phase} Results" : 'Confirmed Final Results') }}</h2>
+    @if ($preliminary ?? false)
+        <p><strong>Unconfirmed: this is the last saved ranking and may be outdated. It does not recompute scores or confirm results.</strong></p>
+    @else
+        <p>Validated by: {{ $validator?->name ?? 'Unknown validator' }} · {{ $validatedAt->toDayDateTimeString() }}</p>
+    @endif
     @foreach ($sheetEncoders as $sheet)
         <p>{{ $sheet['judge'] }}@if ($sheet['phase'] !== null) · Phase {{ $sheet['phase'] }}@endif sheet encoders: {{ $sheet['encoders'] === [] ? 'Not recorded' : implode(', ', $sheet['encoders']) }}</p>
     @endforeach
@@ -66,10 +70,12 @@
                     @endif
                 </tr>
             @empty
-                <tr><td colspan="{{ $phase !== null ? 3 : ($contest->category->type === 'individual' ? 7 : 5) }}">No saved results.</td></tr>
+                <tr><td colspan="{{ $phase !== null ? 3 : ($contest->category->type === 'individual' ? 7 : 5) }}">No saved results.@if ($preliminary ?? false) Ask an administrator to recompute the contest tabulation.@endif</td></tr>
             @endforelse
         </tbody>
     </table>
-    <p class="signature"><span>{{ $validator?->name ?? 'Validator' }}<br>Validator's signature over printed name</span></p>
+    @unless ($preliminary ?? false)
+        <p class="signature"><span>{{ $validator?->name ?? 'Validator' }}<br>Validator's signature over printed name</span></p>
+    @endunless
 </body>
 </html>

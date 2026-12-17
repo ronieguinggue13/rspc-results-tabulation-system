@@ -41,7 +41,7 @@
                                 @foreach ($phases as $phaseOption)
                                     <option value="{{ $phaseOption['phase'] }}"
                                             @selected($phase == $phaseOption['phase'])>
-                                        Phase {{ $phaseOption['phase'] }}@if ($contest->isPhaseVerified($phaseOption['phase'])) (verified; retract to edit)@elseif (! $phaseOption['available']) (previous phase must be verified)@endif
+                                        Phase {{ $phaseOption['phase'] }}@if ($contest->isPhaseVerified($phaseOption['phase'])) (verified; retract to edit)@elseif (! $phaseOption['available']) (unavailable)@endif
                                     </option>
                                 @endforeach
                             </select>
@@ -80,7 +80,7 @@
                             @elseif ($contest->isPhaseVerified($phase))
                                 This phase is verified. Retract its validation before editing scores.
                             @else
-                                This phase is not open for encoding yet. Verify the previous phase first.
+                                This phase is not available for encoding.
                             @endif
                         </p>
                     @endunless

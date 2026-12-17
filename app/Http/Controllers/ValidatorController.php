@@ -251,7 +251,7 @@ class ValidatorController extends Controller
         try {
             DB::transaction(function () use ($contest, $phase, $tabulation): void {
                 $contest = Contest::query()->lockForUpdate()->findOrFail($contest->id);
-                if ($contest->category->type !== 'individual' || $phase < 1 || $phase > 3 || ! $contest->canScorePhase($phase)) {
+                if ($contest->category->type !== 'individual' || $phase < 1 || $phase > 3 || ! $contest->canVerifyPhase($phase)) {
                     throw ValidationException::withMessages([
                         'phase' => 'Individual contest phases must be verified in order after each phase is complete.',
                     ]);
@@ -385,7 +385,7 @@ class ValidatorController extends Controller
             $contest->category->type === 'individual'
                 && $phase >= 1
                 && $phase <= 3
-                && $contest->canScorePhase($phase),
+                && $contest->canVerifyPhase($phase),
             404
         );
         abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
@@ -505,12 +505,6 @@ class ValidatorController extends Controller
                 404
             );
             $contest->load('validator');
-            $results = $contest->finalResults()
-                ->with(['contestant.division', 'contestant.phaseCodes'])
-                ->orderByRaw('CASE WHEN final_rank IS NULL THEN 1 ELSE 0 END')
-                ->orderBy('final_rank')
-                ->orderBy('contestant_id')
-                ->get();
             $sheetEncoders = collect($encoders->forContest($contest))
                 ->filter(fn (array $sheet): bool => $sheet['status'] === 'submitted');
             $contest->update(['confirmed_results_printed_at' => now()]);
@@ -518,12 +512,39 @@ class ValidatorController extends Controller
             return view('validator.validated-results', [
                 'contest' => $contest,
                 'phase' => null,
-                'results' => $results,
+                'results' => $this->finalResultsForPrinting($contest),
                 'validator' => $contest->validator,
                 'validatedAt' => $contest->validator_confirmed_at,
                 'sheetEncoders' => $sheetEncoders,
             ]);
         });
+    }
+
+    public function printPreliminaryRanking(Contest $contest, ScoreSheetEncoderService $encoders): View
+    {
+        abort_if($this->hasEncodedInCategory($contest, (int) auth()->id()), 403);
+        abort_if(in_array($contest->status, ['locked', 'published'], true), 404);
+
+        return view('validator.validated-results', [
+            'contest' => $contest,
+            'phase' => null,
+            'results' => $this->finalResultsForPrinting($contest),
+            'validator' => null,
+            'validatedAt' => null,
+            'sheetEncoders' => collect($encoders->forContest($contest))
+                ->filter(fn (array $sheet): bool => $sheet['status'] === 'submitted'),
+            'preliminary' => true,
+        ]);
+    }
+
+    private function finalResultsForPrinting(Contest $contest): Collection
+    {
+        return $contest->finalResults()
+            ->with(['contestant.division', 'contestant.phaseCodes'])
+            ->orderByRaw('CASE WHEN final_rank IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('final_rank')
+            ->orderBy('contestant_id')
+            ->get();
     }
 
     public function printBlindCodes(Request $request): View
@@ -557,7 +578,7 @@ class ValidatorController extends Controller
         if (
             $contest->category->type === 'individual'
             && ! $contest->isPhaseVerified($phase)
-            && ! $contest->canScorePhase($phase)
+            && ! $contest->canVerifyPhase($phase)
         ) {
             abort(404, 'Blind-code stickers are not available before the previous phase is verified.');
         }

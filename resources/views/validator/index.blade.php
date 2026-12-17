@@ -102,6 +102,10 @@
                                            class="mt-2 inline-block rounded-md border border-indigo-700 px-3 py-2 text-xs font-medium text-indigo-700">Print confirmed results</a>
                                     @endif
                                 @endif
+                                @if (! $encodedInCategory && ! in_array($contest->status, ['locked', 'published'], true))
+                                    <a href="{{ route('validator.ranking.print', $contest) }}" target="_blank" rel="noopener"
+                                       class="mt-2 inline-block rounded-md border border-indigo-700 px-3 py-2 text-xs font-medium text-indigo-700">Print preliminary final ranking</a>
+                                @endif
                                 @if (in_array($contest->category->type, ['individual', 'group'], true) && ! $encodedInCategory && ! in_array($contest->status, ['locked', 'published'], true))
                                     <a href="{{ route('validator.ties', $contest) }}"
                                        class="mt-2 inline-block rounded-md border border-amber-700 px-3 py-2 text-xs font-medium text-amber-700">
@@ -155,7 +159,7 @@
                                                         </form>
                                                     </details>
                                                 @endif
-                                            @elseif (! $encodedInCategory && $contest->canScorePhase($phase))
+                                            @elseif (! $encodedInCategory && $contest->canVerifyPhase($phase))
                                                 <a href="{{ route('validator.phase.preview', [$contest, $phase]) }}"
                                                    class="rounded-md border border-gray-400 px-3 py-2 text-xs font-medium text-gray-700">
                                                     Preview Phase {{ $phase }} Scores

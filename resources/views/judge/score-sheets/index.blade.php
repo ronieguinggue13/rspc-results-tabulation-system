@@ -65,14 +65,8 @@
                                        href="{{ route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => $phase]) }}">
                                         {{ $assignment['sheet_status'] === 'submitted' ? 'View sheet' : 'Open sheet' }}
                                     </a>
-                                @elseif ($phase !== null && ! $assignment['phase_available'])
-                                    <span class="text-sm text-amber-700">
-                                        @if ($contest->isPhaseVerified($phase))
-                                            Verified and locked
-                                        @else
-                                            Waiting for Phase {{ $phase - 1 }} verification
-                                        @endif
-                                    </span>
+                                @elseif ($phase !== null && $contest->isPhaseVerified($phase))
+                                    <span class="text-sm text-amber-700">Verified and locked</span>
                                 @else
                                     <span class="text-sm text-gray-500">Locked</span>
                                 @endif

@@ -6,6 +6,7 @@ use App\Exports\JudgeScoreSheetExport;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
+use App\Models\ContestPhaseVerification;
 use App\Models\Criterion;
 use App\Models\Division;
 use App\Models\Judge;
@@ -160,6 +161,64 @@ class JudgeScoreSheetTest extends TestCase
             'contest_id' => $fixture['contest']->id,
             'judge_id' => $fixture['judge']->id,
             'raw_score' => 90,
+        ]);
+    }
+
+    public function test_assigned_judge_can_score_later_phases_without_previous_verification(): void
+    {
+        $fixture = $this->createFixture();
+        $contest = $fixture['contest'];
+        $contestant = $fixture['contestant'];
+        $criterion = $fixture['criterion'];
+        $judge = $fixture['judge'];
+
+        foreach ([2, 3] as $phase) {
+            $contest->judges()->attach($judge->id, ['phase' => $phase]);
+            PhaseCode::create([
+                'contest_id' => $contest->id,
+                'contestant_id' => $contestant->id,
+                'phase' => $phase,
+                'suffix' => 1,
+                'code' => "BLIND-P{$phase}",
+            ]);
+        }
+
+        $this->actingAs($fixture['judge_user'])
+            ->get(route('judge.score-sheets.index'))
+            ->assertOk()
+            ->assertSee(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 2]))
+            ->assertSee(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 3]))
+            ->assertDontSee('Waiting for Phase');
+
+        foreach ([2 => 'draft', 3 => 'submit'] as $phase => $action) {
+            $this->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => $phase]))
+                ->assertOk()->assertSee("BLIND-P{$phase}")->assertDontSee($contestant->full_name);
+            $this->post(route('judge.score-sheets.update', ['contest' => $contest, 'phase' => $phase]), [
+                'action' => $action,
+                'scores' => [$contestant->id => [$criterion->id => 80 + $phase]],
+            ])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('scores', [
+                'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+                'judge_id' => $judge->id, 'phase' => $phase, 'raw_score' => 80 + $phase,
+            ]);
+        }
+        $this->assertDatabaseCount('contest_phase_verifications', 0);
+
+        ContestPhaseVerification::create([
+            'contest_id' => $contest->id,
+            'phase' => 2,
+            'verified_by' => User::factory()->create()->id,
+            'verified_at' => now(),
+        ]);
+        $this->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 2]))->assertForbidden();
+        $this->post(route('judge.score-sheets.update', ['contest' => $contest, 'phase' => 2]), [
+            'action' => 'draft', 'scores' => [$contestant->id => [$criterion->id => 10]],
+        ])->assertForbidden();
+
+        $contest->update(['status' => 'locked']);
+        $this->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 3]))->assertForbidden();
+        $this->assertDatabaseHas('scores', [
+            'contest_id' => $contest->id, 'judge_id' => $judge->id, 'phase' => 2, 'raw_score' => 82,
         ]);
     }
 

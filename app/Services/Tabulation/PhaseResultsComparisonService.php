@@ -35,7 +35,7 @@ class PhaseResultsComparisonService
                 ])->all();
             } elseif ($verifiedOnly) {
                 $error = 'Not verified; results are not included.';
-            } elseif (! $contest->canScorePhase($phase)) {
+            } elseif (! $contest->canVerifyPhase($phase)) {
                 $error = in_array($contest->status, ['locked', 'published'], true)
                     ? 'This phase is not verified and the contest is closed.'
                     : 'Available after Phase '.($phase - 1).' is verified.';

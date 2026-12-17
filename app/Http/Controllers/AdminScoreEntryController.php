@@ -23,7 +23,7 @@ class AdminScoreEntryController extends Controller
         $phases = $contest->category->type === 'individual'
             ? collect([1, 2, 3])->map(fn (int $phase): array => [
                 'phase' => $phase,
-                'available' => $contest->canScorePhase($phase),
+                'available' => $contest->canEnterPhaseScores($phase),
             ])
             : [null];
 
@@ -95,7 +95,7 @@ class AdminScoreEntryController extends Controller
 
         $canEditScores = $selectedJudge !== null
             && ! in_array($contest->status, ['locked', 'published'], true)
-            && ($phase === null || $contest->canScorePhase($phase));
+            && ($phase === null || $contest->canEnterPhaseScores($phase));
 
         return view('admin.scores.edit', [
             'contest' => $contest,
@@ -126,9 +126,9 @@ class AdminScoreEntryController extends Controller
             return back()->withErrors(['phase' => 'Individual contests require a phase.'])->withInput();
         }
 
-        if ($phase !== null && ! $contest->canScorePhase((int) $phase)) {
+        if ($phase !== null && ! $contest->canEnterPhaseScores((int) $phase)) {
             return back()->withErrors([
-                'phase' => 'This phase is verified, not yet available, or the contest is locked.',
+                'phase' => 'This phase is verified, invalid, or the contest is locked.',
             ])->withInput();
         }
 

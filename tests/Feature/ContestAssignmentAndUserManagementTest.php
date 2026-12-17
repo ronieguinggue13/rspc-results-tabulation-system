@@ -365,7 +365,7 @@ class ContestAssignmentAndUserManagementTest extends TestCase
         ]);
     }
 
-    public function test_admin_score_entry_cannot_bypass_phase_verification_gate(): void
+    public function test_admin_can_enter_later_phase_scores_before_prior_verification_but_not_after_phase_verification(): void
     {
         foreach (['super_admin', 'judge'] as $role) {
             Role::findOrCreate($role, 'web');
@@ -405,18 +405,19 @@ class ContestAssignmentAndUserManagementTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.scores.update', $contest), $payload)
-            ->assertSessionHasErrors('phase');
+            ->assertSessionHas('status', 'Admin score entry saved.');
 
         ContestPhaseVerification::query()->create([
             'contest_id' => $contest->id,
-            'phase' => 1,
+            'phase' => 2,
             'verified_by' => $admin->id,
             'verified_at' => now(),
         ]);
 
+        $payload['scores'][$contestant->id][$criterion->id] = 50;
         $this->actingAs($admin)
             ->post(route('admin.scores.update', $contest), $payload)
-            ->assertSessionHas('status', 'Admin score entry saved.');
+            ->assertSessionHasErrors('phase');
 
         $this->assertDatabaseHas('scores', [
             'contest_id' => $contest->id,
