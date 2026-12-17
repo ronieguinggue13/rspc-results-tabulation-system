@@ -43,6 +43,23 @@ class ReportController extends Controller
         return view('reports.top-five', compact('contests'));
     }
 
+    public function memoReady(): View
+    {
+        $contests = $this->rankedContests()
+            ->filter(function (Contest $contest): bool {
+                $limit = match ($contest->category->type) {
+                    'individual' => 3,
+                    'group' => 5,
+                    'school_paper' => 10,
+                    default => 0,
+                };
+
+                return $contest->finalResults->contains(fn ($result): bool => $result->final_rank <= $limit);
+            });
+
+        return view('reports.memo-ready', compact('contests'));
+    }
+
     public function cliniquing(): View
     {
         $contests = $this->rankedContests();

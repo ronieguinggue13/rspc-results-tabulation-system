@@ -113,6 +113,110 @@ class ReportTest extends TestCase
         $this->get(route('admin.reports.index'))->assertSee('Print Top 5 Results')->assertSee('Print Enhancement Cliniquing List');
     }
 
+    public function test_memo_ready_report_uses_category_limits_per_medium_and_requested_headings(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $division = Division::factory()->create(['code' => 'ADN']);
+        $individualCategory = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']);
+
+        foreach (['English', 'Filipino'] as $medium) {
+            $contest = Contest::factory()->for($individualCategory, 'category')->create([
+                'level' => 'Elementary',
+                'language' => $medium,
+            ]);
+            foreach ([1, 2, 3, 4] as $rank) {
+                $entry = Contestant::factory()->for($division)->for($contest)->create([
+                    'full_name' => "Individual {$medium} Rank {$rank}",
+                    'gender' => 'Female',
+                    'school' => 'Individual School',
+                    'coach' => 'Individual Coach',
+                    'school_paper_name' => 'Individual Paper',
+                ]);
+                FinalResult::create([
+                    'contest_id' => $contest->id,
+                    'contestant_id' => $entry->id,
+                    'rank_sum' => $rank,
+                    'final_rank' => $rank,
+                    'is_disqualified' => false,
+                ]);
+            }
+        }
+
+        $groupContest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Group Reporting']),
+            'category'
+        )->create(['level' => 'Secondary', 'language' => 'English']);
+        foreach ([1, 2, 3, 4, 5, 6] as $rank) {
+            $entry = Contestant::factory()->for($division)->for($groupContest)->create([
+                'school' => 'Group School',
+                'coach' => 'Group Coach',
+            ]);
+            TeamMember::factory()->for($entry, 'contestant')->create([
+                'name' => "Group Member Rank {$rank}",
+                'role' => 'Reporter',
+                'gender' => 'Male',
+                'school' => 'Member School',
+            ]);
+            FinalResult::create([
+                'contest_id' => $groupContest->id,
+                'contestant_id' => $entry->id,
+                'rank_sum' => $rank,
+                'final_rank' => $rank,
+                'is_disqualified' => false,
+            ]);
+        }
+
+        $paperContest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'school_paper', 'name' => 'School Paper']),
+            'category'
+        )->create(['level' => 'Secondary', 'language' => 'Filipino']);
+        foreach (range(1, 11) as $rank) {
+            $entry = Contestant::factory()->for($division)->for($paperContest)->create([
+                'school_paper_name' => "Paper Rank {$rank}",
+                'coach' => "Adviser Rank {$rank}",
+                'school' => 'Paper School',
+                'school_head' => 'School Principal',
+            ]);
+            FinalResult::create([
+                'contest_id' => $paperContest->id,
+                'contestant_id' => $entry->id,
+                'rank_sum' => $rank,
+                'final_rank' => $rank,
+                'is_disqualified' => false,
+            ]);
+        }
+
+        $this->actingAs($admin)->get(route('admin.reports.memo-ready'))
+            ->assertOk()
+            ->assertSee('Individual English Rank 3')
+            ->assertSee('Individual Filipino Rank 3')
+            ->assertDontSee('Individual English Rank 4')
+            ->assertDontSee('Individual Filipino Rank 4')
+            ->assertSee('Group Member Rank 5')
+            ->assertDontSee('Group Member Rank 6')
+            ->assertSee('Paper Rank 10')
+            ->assertDontSee('Paper Rank 11')
+            ->assertSee('Complete Name')
+            ->assertSee('Gender')
+            ->assertSee('School')
+            ->assertSee('Division')
+            ->assertSee('Coach')
+            ->assertSee('School Paper')
+            ->assertSee('Role/Task')
+            ->assertSee('School Paper Adviser')
+            ->assertSee('School Principal/Head')
+            ->assertSee('Individual Coach')
+            ->assertSee('Individual Paper')
+            ->assertSee('Member School')
+            ->assertSee('Group Coach')
+            ->assertSee('Reporter')
+            ->assertSee('School Principal');
+
+        $this->get(route('admin.reports.index'))->assertSee('Memo-ready Results');
+    }
+
     public function test_admin_can_open_reports_and_download_official_excel(): void
     {
         Role::findOrCreate('super_admin', 'web');

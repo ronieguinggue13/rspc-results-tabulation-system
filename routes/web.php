@@ -248,6 +248,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('reports.index');
         Route::get('/reports/top-five', [ReportController::class, 'topFive'])
             ->name('reports.top-five');
+        Route::get('/reports/memo-ready', [ReportController::class, 'memoReady'])
+            ->name('reports.memo-ready');
         Route::get('/reports/cliniquing', [ReportController::class, 'cliniquing'])
             ->name('reports.cliniquing');
         Route::get('/reports/masterlists', [ReportController::class, 'masterlists'])
