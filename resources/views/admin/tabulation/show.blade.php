@@ -161,7 +161,7 @@
                                   class="grid gap-3 rounded-md border border-gray-200 p-4 sm:grid-cols-4">
                                 @csrf
                                 <div>
-                                    <p class="text-sm font-medium text-gray-900">{{ $contestant->pen_name }}</p>
+                                    <p class="text-sm font-medium text-gray-900">{{ $contestant->phaseCodes->firstWhere('phase', 1)?->code ?? $contestant->pen_name }}</p>
                                     @if ($timeRecord)
                                         <p class="text-xs text-gray-500">Deduction: {{ $timeRecord->deduction_points }} points</p>
                                     @endif
@@ -249,7 +249,9 @@
                             @php
                                 $blindCode = $contest->category->type === 'individual'
                                     ? ($contestant->phaseCodes->first()?->code ?? $contestant->pen_name)
-                                    : $contestant->pen_name;
+                                    : ($contest->category->type === 'group'
+                                        ? ($contestant->phaseCodes->firstWhere('phase', 1)?->code ?? $contestant->pen_name)
+                                        : $contestant->pen_name);
                                 $final = $finalResults->get($contestant->id);
                             @endphp
                             <tr>
