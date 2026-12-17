@@ -11,6 +11,7 @@ use App\Models\Judge;
 use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -577,5 +578,108 @@ class ReportTest extends TestCase
             'id' => $groupEntry->id,
             'coach' => 'Coach Updated',
         ]);
+    }
+
+    public function test_masterlist_school_merge_updates_group_member_schools(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')->create();
+        $team = Contestant::factory()->for($contest)->create(['school' => 'Team School']);
+        $first = TeamMember::factory()->for($team, 'contestant')->create(['school' => 'Member School A']);
+        $second = TeamMember::factory()->for($team, 'contestant')->create(['school' => 'Member School B']);
+
+        $this->actingAs($admin)->patch(route('admin.reports.masterlists.schools.merge'), [
+            'schools' => ['Member School A', 'Member School B'], 'canonical_name' => 'Unified School',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('Unified School', $first->fresh()->school);
+        $this->assertSame('Unified School', $second->fresh()->school);
+        $this->assertSame('Team School', $team->fresh()->school);
+        $this->get(route('admin.reports.masterlists'))
+            ->assertOk()->assertDontSee('Member School A')->assertDontSee('Member School B')->assertSee('Unified School');
+    }
+
+    public function test_masterlist_school_rename_updates_group_member_schools(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')->create();
+        $team = Contestant::factory()->for($contest)->create(['school' => 'Team School']);
+        $member = TeamMember::factory()->for($team, 'contestant')->create(['school' => 'Old Member School']);
+        $otherTeam = Contestant::factory()->for($contest)->create(['school' => 'Old Member School']);
+        $explicitMember = TeamMember::factory()->for($otherTeam, 'contestant')->create(['school' => 'Old Member School']);
+        $fallbackMember = TeamMember::factory()->for($otherTeam, 'contestant')->create(['school' => null]);
+
+        $this->actingAs($admin)->patch(route('admin.reports.masterlists.update', 'school'), [
+            'old_name' => 'Old Member School', 'new_name' => 'New Member School',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('New Member School', $member->fresh()->school);
+        $this->assertSame('Team School', $team->fresh()->school);
+        $this->assertSame('New Member School', $otherTeam->fresh()->school);
+        $this->assertSame('New Member School', $explicitMember->fresh()->school);
+        $this->assertNull($fallbackMember->fresh()->school);
+        $this->get(route('admin.reports.masterlists'))->assertOk()
+            ->assertDontSee('Old Member School')->assertSee('New Member School');
+    }
+
+    public function test_masterlist_name_matching_uses_database_case_normalization(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'individual']), 'category')->create();
+        $first = Contestant::factory()->for($contest)->create([
+            'school' => 'ESPAÑA SCHOOL', 'full_name' => 'PEÑA', 'coach' => 'SEÑOR',
+        ]);
+        $second = Contestant::factory()->for($contest)->create(['school' => 'OTHER SCHOOL']);
+        $pdo = DB::connection()->getPdo();
+        $pdo->sqliteCreateFunction('lower', 'mb_strtolower', 1);
+
+        try {
+            $this->actingAs($admin)->patch(route('admin.reports.masterlists.schools.merge'), [
+                'schools' => ['ESPAÑA SCHOOL', 'OTHER SCHOOL'], 'canonical_name' => 'MERGED SCHOOL',
+            ])->assertSessionHasNoErrors();
+            $this->patch(route('admin.reports.masterlists.update', 'learner'), [
+                'old_name' => 'PEÑA', 'new_name' => 'RENAMED LEARNER',
+            ])->assertSessionHasNoErrors();
+            $this->patch(route('admin.reports.masterlists.update', 'coach'), [
+                'old_name' => 'SEÑOR', 'new_name' => 'RENAMED COACH',
+            ])->assertSessionHasNoErrors();
+        } finally {
+            $pdo->sqliteCreateFunction('lower', 'strtolower', 1);
+        }
+
+        $this->assertSame('MERGED SCHOOL', $first->fresh()->school);
+        $this->assertSame('MERGED SCHOOL', $second->fresh()->school);
+        $this->assertSame('RENAMED LEARNER', $first->fresh()->full_name);
+        $this->assertSame('RENAMED COACH', $first->fresh()->coach);
+    }
+
+    public function test_masterlist_school_paper_rename_matches_group_member_school(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')->create();
+        $team = Contestant::factory()->for($contest)->create([
+            'school' => 'Team School', 'school_paper_name' => 'Old Paper',
+        ]);
+        TeamMember::factory()->for($team, 'contestant')->create(['school' => 'Member School']);
+        $other = Contestant::factory()->for($contest)->create([
+            'school' => 'Unrelated School', 'school_paper_name' => 'Old Paper',
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.reports.masterlists'))->assertOk()
+            ->assertViewHas('masterlists', fn (array $lists): bool => collect($lists['school_papers'])
+                ->contains(fn (array $paper): bool => $paper['school'] === 'Member School' && $paper['name'] === 'Old Paper'));
+        $this->patch(route('admin.reports.masterlists.update', 'school-paper'), [
+            'school' => 'Member School', 'old_name' => 'Old Paper', 'new_name' => 'New Paper',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('New Paper', $team->fresh()->school_paper_name);
+        $this->assertSame('Old Paper', $other->fresh()->school_paper_name);
     }
 }

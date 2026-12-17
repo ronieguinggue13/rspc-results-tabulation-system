@@ -67,6 +67,8 @@ Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
             ->name('index');
         Route::post('/contests/{contest}/confirm', [ValidatorController::class, 'confirm'])
             ->name('confirm');
+        Route::post('/contests/{contest}/publish', [ValidatorController::class, 'publish'])
+            ->name('publish');
         Route::post('/contests/{contest}/unlock', [ValidatorController::class, 'unlock'])
             ->name('unlock');
         Route::get('/contests/{contest}/ties', [ValidatorController::class, 'ties'])
@@ -222,18 +224,20 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('criteria.index');
         Route::post('/categories/{category}/criteria', [CriterionController::class, 'update'])
             ->name('criteria.update');
-        Route::get('/settings', [AdminSettingController::class, 'index'])
-            ->name('settings.index');
-        Route::post('/settings/placement-points', [AdminSettingController::class, 'updatePlacementPoints'])
-            ->name('settings.placement-points');
-        Route::post('/settings/users', [AdminSettingController::class, 'storeUser'])
-            ->name('settings.users.store');
-        Route::put('/settings/users/{user}', [AdminSettingController::class, 'updateUser'])
-            ->name('settings.users.update');
-        Route::post('/settings/users/{user}/events', [AdminSettingController::class, 'assignJudgeEvents'])
-            ->name('settings.users.events');
-        Route::delete('/settings/users/{user}', [AdminSettingController::class, 'destroyUser'])
-            ->name('settings.users.destroy');
+        Route::middleware('role:super_admin')->group(function () {
+            Route::get('/settings', [AdminSettingController::class, 'index'])
+                ->name('settings.index');
+            Route::post('/settings/placement-points', [AdminSettingController::class, 'updatePlacementPoints'])
+                ->name('settings.placement-points');
+            Route::post('/settings/users', [AdminSettingController::class, 'storeUser'])
+                ->name('settings.users.store');
+            Route::put('/settings/users/{user}', [AdminSettingController::class, 'updateUser'])
+                ->name('settings.users.update');
+            Route::post('/settings/users/{user}/events', [AdminSettingController::class, 'assignJudgeEvents'])
+                ->name('settings.users.events');
+            Route::delete('/settings/users/{user}', [AdminSettingController::class, 'destroyUser'])
+                ->name('settings.users.destroy');
+        });
         Route::post('/contests/{contest}/contestants/{contestant}/penalty', [ContestantPenaltyController::class, 'update'])
             ->name('contestants.penalty');
         Route::post('/contestants/{contestant}/school-paper-offenses', [SchoolPaperOffenseController::class, 'store'])

@@ -62,8 +62,9 @@
     <main>
         @php($slideIndex = 0)
         @forelse ($contests as $contest)
-            @foreach ([3 => 'Third Place', 2 => 'Second Place', 1 => 'First Place'] as $rank => $place)
-                @php($winners = $contest->finalResults->where('final_rank', $rank))
+            @php($rankGroups = $contest->finalResults->groupBy('final_rank')->sortKeys(SORT_NUMERIC))
+            @foreach ($rankGroups->reverse() as $rank => $winners)
+                @php($place = match ((int) $rank) { 1 => 'First Place', 2 => 'Second Place', 3 => 'Third Place', default => 'Rank '.$rank })
                 @if ($winners->isNotEmpty())
                     <section class="slide" data-contest-id="{{ $contest->id }}" data-place="{{ $rank }}" aria-label="{{ $contest->category->name }} - {{ $place }}" @if ($slideIndex++ > 0) hidden @endif>
                         <div class="conference">Regional Schools Press Conference</div>
@@ -84,8 +85,8 @@
                 <p class="configuration">{{ $contest->level }} · {{ $contest->language }}</p>
                 <h2 class="place">Congratulations to our winners</h2>
                 <div class="recap">
-                    @foreach ([1 => 'First Place', 2 => 'Second Place', 3 => 'Third Place'] as $rank => $place)
-                        @php($winners = $contest->finalResults->where('final_rank', $rank))
+                    @foreach ($rankGroups as $rank => $winners)
+                        @php($place = match ((int) $rank) { 1 => 'First Place', 2 => 'Second Place', 3 => 'Third Place', default => 'Rank '.$rank })
                         @if ($winners->isNotEmpty())
                             <div class="recap-place">
                                 <h3>{{ $place }}</h3>
@@ -102,7 +103,7 @@
         @empty
             <div class="empty">
                 <h1>Winners Presentation</h1>
-                <p>No published top-three results are available yet.</p>
+                <p>No published ranked results are available yet.</p>
             </div>
         @endforelse
     </main>

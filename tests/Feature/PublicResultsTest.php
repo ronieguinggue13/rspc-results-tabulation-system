@@ -20,7 +20,7 @@ class PublicResultsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_presentation_reveals_published_top_three_in_reverse_order_then_recap(): void
+    public function test_presentation_reveals_all_published_ranks_in_reverse_order_then_recap(): void
     {
         $this->actingAsPresenter();
         $category = ContestCategory::factory()->create(['name' => 'News Writing', 'type' => 'individual']);
@@ -38,12 +38,17 @@ class PublicResultsTest extends TestCase
             [$contest, 'Winner Three', 3, false],
             [$contest, 'Tied Third', 3, false],
             [$contest, 'Fourth Place', 4, false],
+            [$contest, 'Eleventh Place', 11, false],
+            [$contest, 'NO ENTRY', 12, false],
             [$contest, 'Disqualified', 1, true],
             [$draft, 'Unpublished Winner', 1, false],
         ] as [$event, $name, $rank, $disqualified]) {
             $entry = Contestant::factory()->for($division)->for($event)->create([
                 'full_name' => $name,
                 'school' => 'Example School',
+                'coach' => 'Example Adviser',
+                'school_head' => 'Example School Head',
+                'school_paper_name' => 'Example Paper',
             ]);
             FinalResult::factory()->create([
                 'contest_id' => $event->id,
@@ -58,23 +63,28 @@ class PublicResultsTest extends TestCase
             ->assertSee('Winner One')
             ->assertSee('Tied Third')
             ->assertSee('Example School')
+            ->assertSee('Example Adviser')
+            ->assertSee('Example School Head')
+            ->assertSee('Example Paper')
             ->assertSee('Example Division')
-            ->assertDontSee('Fourth Place')
+            ->assertSee('Fourth Place')
+            ->assertSee('Eleventh Place')
+            ->assertDontSee('NO ENTRY')
             ->assertDontSee('Disqualified')
             ->assertDontSee('Unpublished Winner');
 
         $document = new DOMDocument;
         @$document->loadHTML($response->getContent());
         $slides = (new DOMXPath($document))->query('//section[contains(concat(" ", normalize-space(@class), " "), " slide ")]');
-        $this->assertSame(4, $slides->length);
-        $this->assertSame(['3', '2', '1', 'recap'], array_map(
+        $this->assertSame(6, $slides->length);
+        $this->assertSame(['11', '4', '3', '2', '1', 'recap'], array_map(
             fn ($slide) => $slide->getAttribute('data-place'),
             iterator_to_array($slides)
         ));
         $this->assertFalse($slides->item(0)->hasAttribute('hidden'));
         $this->assertTrue($slides->item(2)->hasAttribute('hidden'));
-        $this->assertStringContainsString('Tied Third', $slides->item(0)->textContent);
-        $this->assertStringContainsString('Winner One', $slides->item(3)->textContent);
+        $this->assertStringContainsString('Tied Third', $slides->item(2)->textContent);
+        $this->assertStringContainsString('Winner One', $slides->item(5)->textContent);
     }
 
     public function test_presentation_includes_group_members_and_handles_no_published_results(): void
@@ -82,7 +92,7 @@ class PublicResultsTest extends TestCase
         $this->actingAsPresenter();
         $this->get(route('public.results.presentation'))
             ->assertOk()
-            ->assertSee('No published top-three results are available yet.');
+            ->assertSee('No published ranked results are available yet.');
 
         $category = ContestCategory::factory()->create(['type' => 'group']);
         $contest = Contest::factory()->for($category, 'category')->create(['status' => 'published']);
@@ -102,6 +112,28 @@ class PublicResultsTest extends TestCase
             ->assertSee('Division Team')
             ->assertSee('Team Member')
             ->assertSee('Member School');
+    }
+
+    public function test_presentation_excludes_school_paper_entries_without_a_saved_rank(): void
+    {
+        $this->actingAsPresenter();
+        $category = ContestCategory::factory()->create(['type' => 'school_paper']);
+        $contest = Contest::factory()->for($category, 'category')->create(['status' => 'published']);
+
+        foreach ([['Saved Rank', 5], ['Unranked Paper', null]] as [$name, $rank]) {
+            $entry = Contestant::factory()->for($contest)->create(['full_name' => $name]);
+            FinalResult::factory()->create([
+                'contest_id' => $contest->id,
+                'contestant_id' => $entry->id,
+                'rank_sum' => 80,
+                'final_rank' => $rank,
+            ]);
+        }
+
+        $this->get(route('public.results.presentation'))
+            ->assertOk()
+            ->assertSee('Saved Rank')
+            ->assertDontSee('Unranked Paper');
     }
 
     public function test_public_results_lists_only_published_contests(): void

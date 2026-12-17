@@ -87,10 +87,11 @@ class ValidatorController extends Controller
     public function confirm(
         Contest $contest,
         ContestTabulationService $tabulation,
-        ContestStatusService $statusService
+        ContestStatusService $statusService,
+        RankSumTieDecisionService $tieDecisions
     ): RedirectResponse {
         try {
-            $confirmed = DB::transaction(function () use ($contest, $tabulation, $statusService): bool {
+            $confirmed = DB::transaction(function () use ($contest, $tabulation, $statusService, $tieDecisions): bool {
                 $contest = Contest::query()->lockForUpdate()->findOrFail($contest->id);
                 if ($this->hasEncodedInCategory($contest, (int) auth()->id())) {
                     throw ValidationException::withMessages([
@@ -108,7 +109,14 @@ class ValidatorController extends Controller
                     }
                 }
 
+                $previousResults = $contest->finalResults()->get();
+                $previousDecisionSums = DB::table('rank_sum_tie_decisions')
+                    ->where('contest_id', $contest->id)->pluck('rank_sum')->all();
                 $tabulation->recompute($contest);
+                $tieDecisions->retainExistingRanks(
+                    $contest, $previousResults, $previousDecisionSums,
+                    (int) auth()->id(), (string) request()->ip(), $tabulation
+                );
 
                 $pendingTies = FinalResult::query()
                     ->where('contest_id', $contest->id)
@@ -155,6 +163,29 @@ class ValidatorController extends Controller
         }
 
         return back()->with('status', 'Validator confirmed the results and locked the contest.');
+    }
+
+    public function publish(Request $request, Contest $contest, ContestStatusService $statusService): RedirectResponse
+    {
+        abort_if($this->hasEncodedInCategory($contest, (int) $request->user()->id), 403);
+        $request->validate(['confirmed' => ['required', 'accepted']]);
+
+        try {
+            DB::transaction(function () use ($contest, $statusService, $request): void {
+                $contest = Contest::query()->lockForUpdate()->findOrFail($contest->id);
+                if ($contest->status !== 'locked' || $contest->validator_confirmed_at === null) {
+                    throw ValidationException::withMessages([
+                        'contest' => 'Only confirmed and locked results can be published to the presenter.',
+                    ]);
+                }
+
+                $statusService->change($contest, 'publish', (int) $request->user()->id, (string) $request->ip());
+            });
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors());
+        }
+
+        return back()->with('status', 'Contest results published to the presenter. Public access remains closed.');
     }
 
     public function unlock(Request $request, Contest $contest, ContestStatusService $statusService): RedirectResponse

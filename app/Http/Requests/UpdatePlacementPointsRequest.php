@@ -8,7 +8,7 @@ class UpdatePlacementPointsRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->hasAnyRole(['super_admin', 'RTWG_admin']) ?? false;
+        return $this->user()?->hasRole('super_admin') ?? false;
     }
 
     public function rules(): array

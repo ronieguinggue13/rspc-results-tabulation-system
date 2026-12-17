@@ -130,22 +130,30 @@ class ReportController extends Controller
         }
 
         $canonicalName = trim($validated['canonical_name']);
-        $affected = DB::transaction(function () use ($request, $selectedSchools, $selectedSchoolNames, $canonicalName): int {
-            $contestants = Contestant::query()
-                ->whereIn(DB::raw('LOWER(TRIM(school))'), $selectedSchools);
-            $entryCount = $contestants->count();
+        $affected = DB::transaction(function () use ($request, $selectedSchoolNames, $canonicalName): int {
+            $matchingSchools = static function ($query) use ($selectedSchoolNames): void {
+                foreach ($selectedSchoolNames as $name) {
+                    $query->orWhereRaw('LOWER(TRIM(school)) = LOWER(?)', [$name]);
+                }
+            };
+            $contestants = Contestant::query()->where($matchingSchools);
+            $teamMembers = TeamMember::query()
+                ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'))
+                ->where($matchingSchools);
+            $entryCount = $contestants->count() + $teamMembers->count();
 
             if ($entryCount === 0) {
                 throw ValidationException::withMessages([
-                    'schools' => 'The selected schools have no registered entries to merge.',
+                    'schools' => 'The selected schools have no matching registrations or team members to merge.',
                 ]);
             }
 
             $contestants->update(['school' => $canonicalName]);
+            $teamMembers->update(['school' => $canonicalName]);
             AuditLog::create([
                 'user_id' => $request->user()->id,
                 'action' => 'merged_school_masterlist_entries',
-                'model' => Contestant::class,
+                'model' => Contestant::class.' / '.TeamMember::class,
                 'model_id' => $canonicalName,
                 'old' => ['schools' => $selectedSchoolNames],
                 'new' => ['school' => $canonicalName, 'updated_entries' => $entryCount],
@@ -156,7 +164,7 @@ class ReportController extends Controller
         });
 
         return to_route('admin.reports.masterlists')
-            ->with('status', $affected.' registration(s) merged under '.$canonicalName.'.');
+            ->with('status', $affected.' registration or team member record(s) merged under '.$canonicalName.'.');
     }
 
     public function updateMasterlist(Request $request, string $kind): RedirectResponse
@@ -194,15 +202,15 @@ class ReportController extends Controller
         $affected = DB::transaction(function () use ($request, $kind, $validated, $oldName, $newName): int {
             if ($kind === 'learner') {
                 $contestants = Contestant::query()
-                    ->whereRaw('LOWER(TRIM(full_name)) = ?', [strtolower($oldName)])
+                    ->whereRaw('LOWER(TRIM(full_name)) = LOWER(?)', [$oldName])
                     ->whereHas('contest.category', fn ($category) => $category->where('type', '!=', 'group'));
                 $teamMembers = TeamMember::query()
-                    ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($oldName)])
+                    ->whereRaw('LOWER(TRIM(name)) = LOWER(?)', [$oldName])
                     ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'));
                 $affected = $contestants->count() + $teamMembers->count();
             } elseif ($kind === 'coach') {
                 $contestants = Contestant::query()
-                    ->whereRaw('LOWER(TRIM(coach)) = ?', [strtolower($oldName)])
+                    ->whereRaw('LOWER(TRIM(coach)) = LOWER(?)', [$oldName])
                     ->whereHas('contest.category', fn ($category) => $category->where('type', '!=', 'group'));
                 $matchingGroupEntries = Contestant::query()
                     ->whereHas('contest.category', fn ($category) => $category->where('type', 'group'))
@@ -220,14 +228,24 @@ class ReportController extends Controller
                 $contestants = Contestant::query();
 
                 if ($kind === 'school') {
-                    $contestants->whereRaw('LOWER(TRIM(school)) = ?', [strtolower($oldName)]);
+                    $contestants->whereRaw('LOWER(TRIM(school)) = LOWER(?)', [$oldName]);
+                    $teamMembers = TeamMember::query()
+                        ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'))
+                        ->whereRaw('LOWER(TRIM(school)) = LOWER(?)', [$oldName]);
                 } elseif ($kind === 'school-paper') {
+                    $school = trim($validated['school']);
                     $contestants
-                        ->whereRaw('LOWER(TRIM(school)) = ?', [strtolower(trim($validated['school']))])
-                        ->whereRaw('LOWER(TRIM(school_paper_name)) = ?', [strtolower($oldName)]);
+                        ->where(function ($query) use ($school): void {
+                            $query->whereRaw('LOWER(TRIM(school)) = LOWER(?)', [$school])
+                                ->orWhere(function ($group) use ($school): void {
+                                    $group->whereHas('contest.category', fn ($category) => $category->where('type', 'group'))
+                                        ->whereHas('teamMembers', fn ($members) => $members->whereRaw('LOWER(TRIM(school)) = LOWER(?)', [$school]));
+                                });
+                        })
+                        ->whereRaw('LOWER(TRIM(school_paper_name)) = LOWER(?)', [$oldName]);
                 }
 
-                $affected = $contestants->count();
+                $affected = $contestants->count() + ($kind === 'school' ? $teamMembers->count() : 0);
             }
 
             if ($affected === 0) {
@@ -268,7 +286,10 @@ class ReportController extends Controller
                     'school-paper' => 'school_paper_name',
                 };
                 $contestants->update([$column => $newName]);
-                $model = Contestant::class;
+                if ($kind === 'school') {
+                    $teamMembers->update(['school' => $newName]);
+                }
+                $model = $kind === 'school' ? Contestant::class.' / '.TeamMember::class : Contestant::class;
             }
 
             $oldValues = ['name' => $oldName];

@@ -4,11 +4,62 @@ namespace App\Services\Tabulation;
 
 use App\Models\AuditLog;
 use App\Models\Contest;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class RankSumTieDecisionService
 {
+    public function retainExistingRanks(
+        Contest $contest,
+        Collection $previousResults,
+        array $previousDecisionSums,
+        int $userId,
+        string $ip,
+        ContestTabulationService $tabulation
+    ): void {
+        $results = $contest->finalResults()->get();
+        $groups = $results->where('needs_committee_decision', true)->groupBy('rank_sum');
+        $previousDecisionSums = array_map('intval', $previousDecisionSums);
+
+        foreach ($groups as $rankSum => $group) {
+            if (in_array((int) $rankSum, $previousDecisionSums, true)) {
+                continue;
+            }
+
+            $previous = $previousResults->where('is_disqualified', false)
+                ->filter(fn ($result): bool => $result->rank_sum !== null && (float) $result->rank_sum === (float) $rankSum);
+            $ids = $group->pluck('contestant_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $previousIds = $previous->pluck('contestant_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            if (count($ids) < 2 || $ids !== $previousIds) {
+                continue;
+            }
+
+            $ranks = [];
+            foreach ($previous as $result) {
+                $rank = $result->final_rank;
+                if (! is_numeric($rank) || (float) $rank !== (float) (int) $rank || (int) $rank < 1) {
+                    continue 2;
+                }
+                $ranks[$result->contestant_id] = (int) $rank;
+            }
+
+            $start = $results->where('is_disqualified', false)
+                ->filter(fn ($result): bool => $result->rank_sum !== null && $result->rank_sum < $rankSum)->count() + 1;
+            $assignedRanks = array_values($ranks);
+            sort($assignedRanks);
+            if ($assignedRanks !== range($start, $start + count($ids) - 1)) {
+                continue;
+            }
+
+            $this->resolve(
+                $contest, (int) $rankSum, $ranks, 'validator',
+                'Previously assigned distinct ranks retained during confirmation.',
+                $userId, $ip, $tabulation
+            );
+        }
+    }
+
     public function apply(Contest $contest, array $calculated, bool $discardStale = true): array
     {
         $fingerprint = $this->fingerprint($contest, $calculated);

@@ -46,7 +46,7 @@ class PublicResultsController extends Controller
                 'category',
                 'finalResults' => fn ($query) => $query
                     ->where('is_disqualified', false)
-                    ->whereBetween('final_rank', [1, 3])
+                    ->where('final_rank', '>', 0)
                     ->whereHas('contestant', fn ($contestant) => $contestant->where('full_name', '!=', 'NO ENTRY'))
                     ->orderBy('final_rank')
                     ->orderBy('id'),

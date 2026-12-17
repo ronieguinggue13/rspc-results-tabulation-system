@@ -816,6 +816,71 @@ class RoleAndValidatorDashboardTest extends TestCase
         ]])->assertSessionHasErrors('contest');
     }
 
+    public function test_validator_can_confirm_existing_distinct_ranks_and_publish_to_presenter(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        Role::findOrCreate('presenter', 'web');
+        Role::findOrCreate('registrar', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        [$contest, $entries] = $this->rankedGroupFixture();
+
+        $this->actingAs($validator)->post(route('validator.publish', $contest), ['confirmed' => 1])
+            ->assertSessionHasErrors('contest');
+        $this->post(route('validator.confirm', $contest))->assertSessionHasNoErrors();
+        $this->assertSame('locked', $contest->fresh()->status);
+        $this->assertDatabaseHas('final_results', [
+            'contestant_id' => $entries[1]->id, 'rank_sum' => 5, 'final_rank' => 2, 'needs_committee_decision' => false,
+        ]);
+        $this->assertDatabaseHas('final_results', [
+            'contestant_id' => $entries[2]->id, 'rank_sum' => 5, 'final_rank' => 3, 'needs_committee_decision' => false,
+        ]);
+        $this->assertDatabaseHas('rank_sum_tie_decisions', [
+            'contest_id' => $contest->id, 'rank_sum' => 5, 'decision_source' => 'validator', 'user_id' => $validator->id,
+        ]);
+        $this->get(route('validator.index'))->assertOk()
+            ->assertSee('Print confirmed results')->assertSee('Publish to winners presenter');
+        $this->get(route('validator.results', $contest))->assertOk()->assertSee('Confirmed Final Results');
+
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $this->actingAs($registrar)->post(route('validator.publish', $contest), ['confirmed' => 1])->assertForbidden();
+        $this->actingAs($validator)->post(route('validator.publish', $contest), [])->assertSessionHasErrors('confirmed');
+        $this->post(route('validator.publish', $contest), ['confirmed' => 1])->assertSessionHasNoErrors();
+        $this->assertSame('published', $contest->fresh()->status);
+        $this->assertFalse($contest->fresh()->public_results_open);
+        $presenter = User::factory()->create();
+        $presenter->assignRole('presenter');
+        $this->actingAs($presenter)->get(route('public.results.presentation'))->assertOk()->assertSee($entries[1]->full_name);
+        $this->actingAs($registrar)->get(route('public.results.show', $contest))->assertNotFound();
+
+        $this->actingAs($validator)->post(route('validator.unlock', $contest), ['reason' => 'Review scores'])->assertSessionHasNoErrors();
+        $this->post(route('validator.unlock', $contest), ['reason' => 'Review scores'])->assertSessionHasNoErrors();
+        Score::query()->where('contest_id', $contest->id)->where('contestant_id', $entries[1]->id)
+            ->where('raw_score', 90)->update(['raw_score' => 91]);
+        $this->post(route('validator.confirm', $contest))->assertSessionHasErrors('contest');
+        $this->assertSame('ongoing', $contest->fresh()->status);
+        $this->assertDatabaseHas('final_results', [
+            'contestant_id' => $entries[1]->id, 'final_rank' => null, 'needs_committee_decision' => true,
+        ]);
+    }
+
+    public function test_validator_does_not_retain_duplicate_or_out_of_range_ranks(): void
+    {
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        [$contest, $entries] = $this->rankedGroupFixture();
+        $entries[2]->finalResult->update(['final_rank' => 2]);
+
+        $this->actingAs($validator)->post(route('validator.confirm', $contest))->assertSessionHasErrors('contest');
+        $this->assertSame('ongoing', $contest->fresh()->status);
+        $this->assertDatabaseHas('final_results', [
+            'contestant_id' => $entries[1]->id, 'final_rank' => null, 'needs_committee_decision' => true,
+        ]);
+        $this->assertDatabaseMissing('rank_sum_tie_decisions', ['contest_id' => $contest->id]);
+    }
+
     public function test_validator_cannot_verify_a_category_where_they_are_assigned_to_encode(): void
     {
         Role::findOrCreate('validator', 'web');
@@ -1161,5 +1226,38 @@ class RoleAndValidatorDashboardTest extends TestCase
         $this->get(route('dashboards.standings.print', 'combined'))
             ->assertOk()->assertSee('Combined Individual &amp; Group Standings', false)
             ->assertSee('Agusan del Norte')->assertSee('Agusan del Sur')->assertDontSee('Bayugan City');
+    }
+
+    private function rankedGroupFixture(): array
+    {
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')
+            ->create(['status' => 'ongoing']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'group_name' => 'General', 'name' => 'Content',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $entries = Contestant::factory()->count(3)->for($contest)->create();
+        foreach ([[100, 90, 80], [100, 80, 90]] as $scores) {
+            $judge = Judge::factory()->create();
+            $contest->judges()->attach($judge);
+            JudgeScoreSheet::create([
+                'contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'submitted',
+            ]);
+            foreach ($entries as $index => $entry) {
+                Score::create([
+                    'contest_id' => $contest->id, 'contestant_id' => $entry->id,
+                    'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'raw_score' => $scores[$index],
+                ]);
+            }
+        }
+        foreach ($entries as $index => $entry) {
+            FinalResult::create([
+                'contest_id' => $contest->id, 'contestant_id' => $entry->id,
+                'rank_sum' => $index === 0 ? 2 : 5, 'final_rank' => $index + 1,
+                'needs_committee_decision' => false,
+            ]);
+        }
+
+        return [$contest, $entries];
     }
 }

@@ -99,7 +99,7 @@
                                     </p>
                                     @if (in_array($contest->status, ['locked', 'published'], true) && ! $encodedInCategory)
                                         <a href="{{ route('validator.results', $contest) }}" target="_blank" rel="noopener"
-                                           class="mt-1 inline-block text-xs font-medium text-indigo-700 underline">Print confirmed results</a>
+                                           class="mt-2 inline-block rounded-md border border-indigo-700 px-3 py-2 text-xs font-medium text-indigo-700">Print confirmed results</a>
                                     @endif
                                 @endif
                                 @if (in_array($contest->category->type, ['individual', 'group'], true) && ! $encodedInCategory && ! in_array($contest->status, ['locked', 'published'], true))
@@ -191,7 +191,19 @@
                                     <span class="text-sm text-amber-700">Verify all phases before locking.</span>
                                 @endif
                             @elseif (in_array($contest->status, ['locked', 'published'], true) && ! $encodedInCategory)
-                                <details class="w-full sm:max-w-sm">
+                                <div class="w-full space-y-3 sm:max-w-sm">
+                                @if ($contest->status === 'locked' && $contest->validator_confirmed_at)
+                                    <form method="POST" action="{{ route('validator.publish', $contest) }}">
+                                        @csrf
+                                        <input type="hidden" name="confirmed" value="1">
+                                        <button type="submit"
+                                                onclick="return confirm('Publish these confirmed results to the presenter? Public access remains closed.')"
+                                                class="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white">
+                                            Publish to winners presenter
+                                        </button>
+                                    </form>
+                                @endif
+                                <details>
                                     <summary class="cursor-pointer rounded-md border border-red-700 px-4 py-2 text-sm font-medium text-red-700">
                                         {{ $contest->status === 'published' ? 'Unpublish contest' : 'Unlock contest' }}
                                     </summary>
@@ -213,6 +225,7 @@
                                         </button>
                                     </form>
                                 </details>
+                                </div>
                             @endif
                         </article>
                     @empty

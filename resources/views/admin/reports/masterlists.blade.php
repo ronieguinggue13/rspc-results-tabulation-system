@@ -23,7 +23,7 @@
 
             <section class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">Schools</h3>
-                <p class="mt-1 text-sm text-gray-600">Select spelling variants and enter the name to keep. All selected registrations will be reassigned to that school name.</p>
+                <p class="mt-1 text-sm text-gray-600">Select spelling variants and enter the name to keep. Matching registrations and group members will be reassigned to that school name.</p>
                 <form id="merge-schools" method="POST" action="{{ route('admin.reports.masterlists.schools.merge') }}">
                     @csrf
                     @method('PATCH')
@@ -86,7 +86,7 @@
 
             <section class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">School papers</h3>
-                <p class="mt-1 text-sm text-gray-600">Renaming a school paper updates its registered entries for that school.</p>
+                <p class="mt-1 text-sm text-gray-600">Renaming a school paper updates its registered entries for that school. For group entries, the paper name is shared by the whole team.</p>
                 <div class="mt-4 overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
                         <thead class="bg-gray-50 text-xs uppercase text-gray-600">

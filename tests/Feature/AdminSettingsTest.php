@@ -45,4 +45,29 @@ class AdminSettingsTest extends TestCase
             ->assertSee('Placement points updated')
             ->assertSee('Audit log');
     }
+
+    public function test_settings_are_available_only_to_super_admins(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        Role::findOrCreate('RTWG_admin', 'web');
+        $rtwg = User::factory()->create();
+        $rtwg->assignRole('RTWG_admin');
+        $target = User::factory()->create();
+
+        $this->actingAs($rtwg)->get(route('dashboard'))
+            ->assertOk()->assertDontSee(route('admin.settings.index'))
+            ->assertSee(route('admin.tabulation.index'));
+        $this->get(route('admin.settings.index'))->assertForbidden();
+        $this->post(route('admin.settings.placement-points'))->assertForbidden();
+        $this->post(route('admin.settings.users.store'))->assertForbidden();
+        $this->put(route('admin.settings.users.update', $target))->assertForbidden();
+        $this->post(route('admin.settings.users.events', $target))->assertForbidden();
+        $this->delete(route('admin.settings.users.destroy', $target))->assertForbidden();
+
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->get(route('dashboard'))
+            ->assertOk()->assertSee(route('admin.settings.index'));
+        $this->get(route('admin.settings.index'))->assertOk();
+    }
 }
