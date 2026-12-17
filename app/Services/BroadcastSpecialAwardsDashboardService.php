@@ -6,8 +6,8 @@ use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\Criterion;
 use App\Models\TeamMember;
-use App\Support\ScoreComponents;
 use App\Support\RoleTaskList;
+use App\Support\ScoreComponents;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -140,6 +140,7 @@ class BroadcastSpecialAwardsDashboardService
                 'contestants.division',
                 'contestants.teamMembers',
                 'contestants.finalResult',
+                'specialAwardPublications',
             ])
             ->orderBy('category_id')
             ->orderBy('level')
@@ -149,6 +150,13 @@ class BroadcastSpecialAwardsDashboardService
         return [
             'contestAwards' => $contests->map(fn (Contest $contest): array => $this->contestAwards($contest))->all(),
         ];
+    }
+
+    public function awardsForContest(Contest $contest): array
+    {
+        $contest->loadMissing(['category.criteria', 'criteria', 'contestants.division', 'contestants.teamMembers', 'contestants.finalResult']);
+
+        return $this->contestAwards($contest)['awards'];
     }
 
     private function contestAwards(Contest $contest): array

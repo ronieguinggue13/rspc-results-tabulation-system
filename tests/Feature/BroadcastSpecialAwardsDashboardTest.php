@@ -22,6 +22,103 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_awards_are_published_individually_to_presenters_and_public_access_is_separate(): void
+    {
+        foreach (['super_admin', 'tabulator', 'presenter'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $tabulator = User::factory()->create();
+        $tabulator->assignRole('tabulator');
+        $presenter = User::factory()->create();
+        $presenter->assignRole('presenter');
+        $category = ContestCategory::factory()->create(['name' => 'Collaborative Desktop Publishing', 'type' => 'group']);
+        $contest = Contest::factory()->for($category, 'category')->create(['status' => 'ongoing']);
+        $judge = Judge::factory()->create();
+        $contest->judges()->attach($judge, ['phase' => null]);
+        JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'submitted']);
+        $team = Contestant::factory()->for($contest)->create(['full_name' => 'Award Winner']);
+        foreach (['News Page', 'Sports Page'] as $name) {
+            $criterion = Criterion::create([
+                'contest_id' => $contest->id, 'name' => $name, 'group_name' => 'Pages',
+                'weight_percent' => 50, 'max_points' => 50, 'sort' => 1,
+            ]);
+            Score::create([
+                'contest_id' => $contest->id, 'contestant_id' => $team->id,
+                'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'raw_score' => 40,
+            ]);
+        }
+        $url = route('admin.special-awards.publication', $contest);
+        $payload = ['award_title' => 'Best News Page (front page)', 'action' => 'publish', 'confirmed' => 1];
+        $this->actingAs($tabulator)->post($url, $payload)->assertForbidden();
+        $this->actingAs($admin)->post($url, $payload)->assertSessionHasErrors('award');
+        $contest->update(['status' => 'locked']);
+        $this->post($url, [...$payload, 'award_title' => 'Best Feature Page'])->assertSessionHasErrors('award');
+        $this->get(route('dashboards.publishing-special-awards'))->assertOk()->assertSee('Publish to presenters');
+        $this->post($url, $payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('special_award_publications', [
+            'contest_id' => $contest->id, 'award_title' => $payload['award_title'], 'public_access' => false,
+        ]);
+        $this->post($url, $payload)->assertSessionHasErrors('award');
+        $team->update(['full_name' => 'Changed after publication']);
+        $this->actingAs($presenter)->get(route('public.results.index'))->assertOk()
+            ->assertSee($payload['award_title'])->assertSee('Award Winner')->assertDontSee('Best Sports Page')
+            ->assertDontSee('Changed after publication');
+        $this->get(route('public.results.presentation'))->assertOk()->assertSee($payload['award_title'])->assertSee('Award Winner');
+        auth()->logout();
+        $this->get(route('public.results.index'))->assertOk()->assertDontSee($payload['award_title']);
+        $this->get(route('public.results.presentation'))->assertRedirect();
+
+        $this->actingAs($admin)->post($url, [...$payload, 'action' => 'open'])->assertSessionHasNoErrors();
+        auth()->logout();
+        $this->get(route('public.results.index'))->assertOk()->assertSee($payload['award_title'])
+            ->assertSee('Award Winner')->assertDontSee('Best Sports Page');
+        $this->actingAs($admin)->post($url, [...$payload, 'action' => 'close'])->assertSessionHasNoErrors();
+        auth()->logout();
+        $this->get(route('public.results.index'))->assertDontSee($payload['award_title']);
+        $this->actingAs($presenter)->get(route('public.results.index'))->assertSee($payload['award_title']);
+        $this->actingAs($admin)->post($url, [...$payload, 'action' => 'unpublish'])->assertSessionHasNoErrors();
+        $this->actingAs($presenter)->get(route('public.results.presentation'))->assertDontSee($payload['award_title']);
+
+        $this->actingAs($admin)->post($url, $payload)->assertSessionHasNoErrors();
+        $this->post(route('admin.contest.status', $contest), ['action' => 'unlock', 'confirmed' => 1])->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('special_award_publications', ['contest_id' => $contest->id]);
+        $this->actingAs($presenter)->get(route('public.results.index'))->assertDontSee($payload['award_title']);
+        $contest->update(['status' => 'locked']);
+        $this->get(route('public.results.index'))->assertDontSee($payload['award_title']);
+    }
+
+    public function test_broadcast_award_can_be_published_independently_for_a_locked_contest(): void
+    {
+        Role::findOrCreate('RTWG_admin', 'web');
+        Role::findOrCreate('presenter', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('RTWG_admin');
+        $presenter = User::factory()->create();
+        $presenter->assignRole('presenter');
+        $category = ContestCategory::factory()->create(['name' => 'Radio Script Writing & Broadcasting', 'type' => 'group']);
+        $contest = Contest::factory()->for($category, 'category')->create(['status' => 'locked']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'name' => 'Script', 'group_name' => 'Overall Production',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $judge = Judge::factory()->create();
+        $contest->judges()->attach($judge, ['phase' => null]);
+        JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'submitted']);
+        $team = Contestant::factory()->for($contest)->create(['full_name' => 'Broadcast Team']);
+        Score::create([
+            'contest_id' => $contest->id, 'contestant_id' => $team->id,
+            'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'raw_score' => 88,
+        ]);
+        $this->actingAs($admin)->get(route('dashboards.broadcast-special-awards'))->assertOk()->assertSee('Publish to presenters');
+        $this->post(route('admin.special-awards.publication', $contest), [
+            'award_title' => 'Best Script / Best in Scriptwriting', 'action' => 'publish', 'confirmed' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($presenter)->get(route('public.results.presentation'))
+            ->assertOk()->assertSee('Best Script / Best in Scriptwriting')->assertSee('Broadcast Team');
+    }
+
     public function test_publishing_awards_use_only_matching_criteria_and_print_the_same_results(): void
     {
         Role::findOrCreate('tabulator', 'web');

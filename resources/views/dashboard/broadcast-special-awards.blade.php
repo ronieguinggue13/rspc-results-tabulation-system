@@ -5,6 +5,18 @@
 
     <div class="py-8">
         <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+            @if (session('status'))
+                <div class="rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</div>
+            @endif
+            @if ($errors->any())
+                <div class="rounded-md bg-red-50 p-4 text-sm text-red-800">
+                    <ul class="list-disc pl-5">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
             <a href="{{ route(! empty($publishing) ? 'dashboards.publishing-special-awards.print' : 'dashboards.broadcast-special-awards.print') }}" target="_blank" rel="noopener"
                class="inline-flex rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">Print special awards</a>
             <div class="rounded-lg bg-white p-5 text-sm text-gray-600 shadow-sm">
@@ -30,10 +42,49 @@
 
                     <div class="grid gap-4 lg:grid-cols-2">
                         @foreach ($contestAward['awards'] as $award)
+                            @php($publication = $contest->specialAwardPublications->firstWhere('award_title', $award['title']))
                             <article class="overflow-hidden rounded-md border border-gray-200">
                                 <div class="bg-gray-50 px-4 py-3">
                                     <h4 class="font-semibold text-gray-900">{{ $award['title'] }}</h4>
                                     <p class="mt-1 text-xs text-gray-600">{{ $award['scope'] }} · {{ $award['metric_label'] }}</p>
+                                    <p class="mt-1 text-xs text-gray-600">
+                                        {{ $publication ? ($publication->public_access ? 'Published · Public access open' : 'Published · Presenter only') : 'Not published' }}
+                                    </p>
+                                    @if ($publication)
+                                        <p class="mt-1 text-xs text-gray-500">The published results are a snapshot. Unpublish and publish again to refresh them.</p>
+                                    @endif
+                                    @role('super_admin|RTWG_admin')
+                                        <div class="mt-2 flex flex-wrap gap-2">
+                                            @if (! $publication)
+                                                @if (in_array($contest->status, ['locked', 'published'], true) && $award['configured'] && $award['entries'] !== [])
+                                                    <form method="POST" action="{{ route('admin.special-awards.publication', $contest) }}">
+                                                        @csrf
+                                                        <input type="hidden" name="award_title" value="{{ $award['title'] }}">
+                                                        <input type="hidden" name="action" value="publish">
+                                                        <input type="hidden" name="confirmed" value="1">
+                                                        <button type="submit" onclick="return confirm('Publish this award to presenters? Public access remains closed.')" class="rounded-md bg-indigo-700 px-3 py-1 text-xs font-medium text-white">Publish to presenters</button>
+                                                    </form>
+                                                @else
+                                                    <span class="text-xs text-gray-500">A locked contest and eligible award entries are required to publish.</span>
+                                                @endif
+                                            @else
+                                                <form method="POST" action="{{ route('admin.special-awards.publication', $contest) }}">
+                                                    @csrf
+                                                    <input type="hidden" name="award_title" value="{{ $award['title'] }}">
+                                                    <input type="hidden" name="action" value="{{ $publication->public_access ? 'close' : 'open' }}">
+                                                    <input type="hidden" name="confirmed" value="1">
+                                                    <button type="submit" onclick="return confirm('Change public access for this award?')" class="rounded-md border border-indigo-700 px-3 py-1 text-xs font-medium text-indigo-700">{{ $publication->public_access ? 'Close public access' : 'Open public access' }}</button>
+                                                </form>
+                                                <form method="POST" action="{{ route('admin.special-awards.publication', $contest) }}">
+                                                    @csrf
+                                                    <input type="hidden" name="award_title" value="{{ $award['title'] }}">
+                                                    <input type="hidden" name="action" value="unpublish">
+                                                    <input type="hidden" name="confirmed" value="1">
+                                                    <button type="submit" onclick="return confirm('Unpublish this award?')" class="rounded-md border border-red-700 px-3 py-1 text-xs font-medium text-red-700">Unpublish</button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    @endrole
                                 </div>
                                 @if (! $award['configured'])
                                     <p class="px-4 py-4 text-sm text-amber-800">

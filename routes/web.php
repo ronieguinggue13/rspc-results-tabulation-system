@@ -16,6 +16,7 @@ use App\Http\Controllers\PublicResultsController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SchoolPaperDashboardController;
 use App\Http\Controllers\SchoolPaperOffenseController;
+use App\Http\Controllers\SpecialAwardPublicationController;
 use App\Http\Controllers\TabulationController;
 use App\Http\Controllers\ValidatorController;
 use Illuminate\Support\Facades\Route;
@@ -222,6 +223,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('contest.status');
         Route::post('/contests/{contest}/public-results', [TabulationController::class, 'changePublicResultsAccess'])
             ->name('contest.public-results');
+        Route::post('/contests/{contest}/special-awards/publication', [SpecialAwardPublicationController::class, 'update'])
+            ->name('special-awards.publication');
         Route::get('/criteria', [CriterionController::class, 'index'])
             ->name('criteria.index');
         Route::post('/categories/{category}/criteria', [CriterionController::class, 'update'])

@@ -84,6 +84,11 @@ class Contest extends Model
         return $this->hasMany(Score::class);
     }
 
+    public function specialAwardPublications(): HasMany
+    {
+        return $this->hasMany(SpecialAwardPublication::class);
+    }
+
     public function phaseResults(): HasMany
     {
         return $this->hasMany(PhaseResult::class);

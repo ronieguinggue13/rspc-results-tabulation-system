@@ -58,6 +58,34 @@
             </div>
         </section>
 
+        @if ($specialAwards->isNotEmpty())
+            <section class="mt-6 overflow-hidden rounded-lg bg-white shadow-sm">
+                <div class="border-b border-gray-200 px-6 py-4">
+                    <h2 class="font-semibold">Special Awards</h2>
+                </div>
+                @foreach ($specialAwards as $publication)
+                    @php($award = $publication->award_data)
+                    <article class="border-b border-gray-200 px-6 py-4">
+                        <h3 class="font-semibold">{{ $award['title'] }}</h3>
+                        <p class="text-sm text-gray-600">{{ $publication->contest->category->name }} · {{ $publication->contest->level }} · {{ $publication->contest->language }}</p>
+                        @if ($isPresenter)
+                            <p class="text-xs text-gray-500">{{ $publication->public_access ? 'Public access open' : 'Presenter only' }}</p>
+                        @endif
+                        <ol class="mt-2 space-y-1 text-sm">
+                            @foreach ($award['entries'] as $entry)
+                                <li>
+                                    <strong>Rank {{ $entry['award_rank'] }}:</strong> {{ $entry['name'] }}
+                                    @if ($award['scope'] !== 'Team') · {{ $entry['team_name'] }} · {{ $entry['role'] }} @endif
+                                    · {{ $entry['school'] ?: '—' }} · {{ $entry['division'] }}
+                                    @if ($entry['team_schools'] !== []) · Composite schools: {{ implode(', ', $entry['team_schools']) }} @endif
+                                </li>
+                            @endforeach
+                        </ol>
+                    </article>
+                @endforeach
+            </section>
+        @endif
+
         @if ($standings !== [])
             <section class="mt-6 overflow-hidden rounded-lg bg-white shadow-sm">
                 <div class="border-b border-gray-200 px-6 py-4">

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Contest;
+use App\Models\SpecialAwardPublication;
 use App\Services\Reports\ReportDataService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 
 class PublicResultsController extends Controller
@@ -24,6 +26,7 @@ class PublicResultsController extends Controller
             'contests' => $contests,
             'standings' => $reports->standings(publicOnly: ! $isPresenter),
             'isPresenter' => $isPresenter,
+            'specialAwards' => $this->specialAwards($isPresenter),
         ]);
     }
 
@@ -60,6 +63,19 @@ class PublicResultsController extends Controller
             ->filter(fn (Contest $contest): bool => $contest->finalResults->isNotEmpty())
             ->values();
 
-        return view('public.results.presentation', compact('contests'));
+        $specialAwards = $this->specialAwards(true);
+
+        return view('public.results.presentation', compact('contests', 'specialAwards'));
+    }
+
+    private function specialAwards(bool $isPresenter): Collection
+    {
+        return SpecialAwardPublication::query()
+            ->whereHas('contest', fn ($query) => $query->whereIn('status', ['locked', 'published']))
+            ->when(! $isPresenter, fn ($query) => $query->where('public_access', true))
+            ->with('contest.category')
+            ->orderBy('contest_id')
+            ->orderBy('award_title')
+            ->get();
     }
 }

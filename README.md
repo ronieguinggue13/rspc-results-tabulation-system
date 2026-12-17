@@ -108,6 +108,8 @@ Collaborative Desktop Publishing score entry records Content, Technical, and Eth
 
 The individual, group, combined, broadcast-award, and publishing-award dashboards have printable reports using their current data, including unlocked contests. Publishing awards for Collaborative Desktop Publishing and Online Publishing use submitted team scores for the exact rubric criterion named on the dashboard. The default general-purpose rubrics do not provide these page-specific criteria, so awards without matching criteria are explicitly unavailable until appropriate criteria are configured; existing rubric scores are not substituted.
 
+Administrators can publish each configured special award with eligible entries from a locked contest to the presenter, then separately open or close public access. Publishing captures the current award results; unpublishing or unlocking the contest for editing removes the publication. Presenter and public results show only awards published to their respective audiences.
+
 The dashboard's printable standings report includes all seven categories and both division and publication rankings, with a blank validator signature line. It reflects current standings, including unlocked contests; printing or signing does not verify or lock results.
 
 Radio News Presenter and TV Reporter scoring requires the first three individual scores; the fourth is optional. The team criterion score averages all entered scores. Existing submitted sheets remain unchanged until edited and resubmitted.

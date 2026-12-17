@@ -44,12 +44,15 @@
 <body>
     <header class="toolbar">
         <a href="{{ route('public.results.index') }}">Published results</a>
-        @if ($contests->isNotEmpty())
+        @if ($contests->isNotEmpty() || $specialAwards->isNotEmpty())
             <label for="contest-select">
-                Jump to contest
+                Jump to contest or award
                 <select id="contest-select">
                     @foreach ($contests as $contest)
                         <option value="{{ $contest->id }}">{{ $contest->category->name }} · {{ \App\Models\ContestCategory::majorContestGroups()[$contest->category->type] ?? $contest->category->type }} · {{ $contest->level }} · {{ $contest->language }}</option>
+                    @endforeach
+                    @foreach ($specialAwards as $publication)
+                        <option value="award-{{ $publication->id }}">{{ $publication->award_title }} · {{ $publication->contest->category->name }} · {{ $publication->contest->level }} · {{ $publication->contest->language }}</option>
                     @endforeach
                 </select>
             </label>
@@ -62,7 +65,7 @@
     </header>
     <main>
         @php($slideIndex = 0)
-        @forelse ($contests as $contest)
+        @foreach ($contests as $contest)
             @php($rankGroups = $contest->finalResults->groupBy('final_rank')->sortKeys(SORT_NUMERIC))
             @php($contestType = \App\Models\ContestCategory::majorContestGroups()[$contest->category->type] ?? $contest->category->type)
             @foreach ($rankGroups->reverse() as $rank => $winners)
@@ -104,14 +107,41 @@
                     @endforeach
                 </div>
             </section>
-        @empty
+        @endforeach
+        @foreach ($specialAwards as $publication)
+            @php($award = $publication->award_data)
+            @foreach (array_reverse($award['entries']) as $entry)
+                <section class="slide" data-contest-id="award-{{ $publication->id }}" data-place="{{ $entry['award_rank'] }}" aria-label="{{ $award['title'] }} - Rank {{ $entry['award_rank'] }}" @if ($slideIndex++ > 0) hidden @endif>
+                    <div class="conference">Regional Schools Press Conference</div>
+                    <div class="category-label">Special Award</div>
+                    <h1 class="contest">{{ $award['title'] }}</h1>
+                    <p class="configuration">{{ $publication->contest->category->name }} · {{ $publication->contest->level }} · {{ $publication->contest->language }}</p>
+                    <h2 class="place">Rank {{ $entry['award_rank'] }}</h2>
+                    <div class="winners">
+                        <div class="winner">
+                            <div class="winner-name">{{ $entry['name'] }}</div>
+                            @if ($award['scope'] !== 'Team')
+                                <div class="winner-detail">{{ $entry['team_name'] }} · {{ $entry['role'] }}</div>
+                            @endif
+                            <div class="winner-detail">{{ $entry['school'] ?: '—' }}</div>
+                            <div class="winner-division">{{ $entry['division'] }}</div>
+                            @if ($entry['team_schools'] !== [])
+                                <div class="members">Composite schools: {{ implode(', ', $entry['team_schools']) }}</div>
+                            @endif
+                        </div>
+                    </div>
+                </section>
+            @endforeach
+        @endforeach
+        @if ($contests->isEmpty() && $specialAwards->isEmpty())
             <div class="empty">
                 <h1>Winners Presentation</h1>
                 <p>No published ranked results are available yet.</p>
+                <p>No special awards have been published.</p>
             </div>
-        @endforelse
+        @endif
     </main>
-    @if ($contests->isNotEmpty())
+    @if ($contests->isNotEmpty() || $specialAwards->isNotEmpty())
         <noscript><p class="empty">Enable JavaScript to navigate the presentation.</p></noscript>
         <script>
             const slides = [...document.querySelectorAll('.slide')];

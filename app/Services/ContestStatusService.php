@@ -37,6 +37,7 @@ class ContestStatusService
 
             $oldPublicAccess = $lockedContest->public_results_open;
             $changes = ['status' => $newStatus];
+            $revokedAwards = [];
             if ($oldStatus === 'published' || $newStatus === 'published') {
                 $changes['public_results_open'] = false;
             }
@@ -44,12 +45,17 @@ class ContestStatusService
                 $changes['validator_confirmed_at'] = null;
                 $changes['validator_confirmed_by'] = null;
                 $changes['confirmed_results_printed_at'] = null;
+                $revokedAwards = $lockedContest->specialAwardPublications()->pluck('award_title')->all();
+                $lockedContest->specialAwardPublications()->delete();
             }
             $lockedContest->update($changes);
 
             $newValues = ['status' => $newStatus];
             if ($reason !== null) {
                 $newValues['reason'] = $reason;
+            }
+            if ($revokedAwards !== []) {
+                $newValues['revoked_special_awards'] = $revokedAwards;
             }
 
             $oldValues = ['status' => $oldStatus];
