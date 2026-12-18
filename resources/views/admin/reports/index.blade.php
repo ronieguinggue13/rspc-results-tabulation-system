@@ -28,6 +28,10 @@
                    class="mt-4 ml-2 inline-flex rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
                     Print Enhancement Cliniquing List
                 </a>
+                <a href="{{ route('admin.reports.national-qualifiers') }}"
+                   class="mt-4 ml-2 inline-flex rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
+                    National Qualifier List
+                </a>
                 <div class="mt-4 divide-y divide-gray-200">
                     @foreach ($contests as $contest)
                         <article data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
@@ -37,6 +41,7 @@
                                 <p class="text-sm text-gray-600">{{ $contest->level }} / {{ $contest->language }}</p>
                             </div>
                             <div class="flex gap-3 text-sm">
+                                <a class="font-medium text-indigo-700" href="{{ route('admin.reports.contest.preview', $contest) }}">Preview</a>
                                 <a class="font-medium text-indigo-700" href="{{ route('admin.reports.contest.pdf', $contest) }}">PDF</a>
                                 <a class="font-medium text-indigo-700" href="{{ route('admin.reports.contest.xlsx', $contest) }}">Excel</a>
                                 <a class="font-medium text-indigo-700" target="_blank"

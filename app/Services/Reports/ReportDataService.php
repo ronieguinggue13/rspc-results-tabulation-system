@@ -36,6 +36,27 @@ class ReportDataService
         ];
     }
 
+    public function officialReportResults(Contest $contest): array
+    {
+        $results = $contest->finalResults()
+            ->with(['contestant.division', 'contestant.teamMembers', 'contestant.announcedRankOverride', 'contestant.phaseCodes'])
+            ->where('is_disqualified', false)
+            ->where('final_rank', '>', 0)
+            ->whereHas('contestant', fn ($query) => $query->where('full_name', '!=', 'NO ENTRY'))
+            ->get()
+            ->sortBy([
+                fn ($a, $b): int => ($a->contestant->announcedRankOverride?->rank ?? $a->final_rank)
+                    <=> ($b->contestant->announcedRankOverride?->rank ?? $b->final_rank),
+                fn ($a, $b): int => $a->id <=> $b->id,
+            ])->values();
+
+        return [
+            'contest' => $contest,
+            'results' => $results->filter(fn ($result): bool => ($result->contestant->announcedRankOverride?->rank ?? $result->final_rank) <= 5)->values(),
+            'allResults' => $results,
+        ];
+    }
+
     public function standings(bool $publicOnly = false): array
     {
         $contestResults = [];

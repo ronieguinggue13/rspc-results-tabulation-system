@@ -15,6 +15,8 @@ use App\Models\LearnerContestant;
 use App\Models\Score;
 use App\Models\TeamMember;
 use App\Models\User;
+use App\Exports\OfficialResultsExport;
+use App\Services\Reports\ReportDataService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -25,6 +27,96 @@ use Tests\TestCase;
 class ReportTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_official_preview_exports_and_super_admin_announced_rank_overrides(): void
+    {
+        foreach (['super_admin', 'RTWG_admin'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $rtwg = User::factory()->create();
+        $rtwg->assignRole('RTWG_admin');
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Group Reporting']), 'category'
+        )->create();
+        $entries = [];
+        foreach (range(1, 7) as $rank) {
+            $entry = Contestant::factory()->for($contest)->create(['full_name' => "TEAM {$rank}"]);
+            foreach ([1, 2] as $member) {
+                TeamMember::factory()->for($entry, 'contestant')->create(['name' => "TEAM {$rank} MEMBER {$member}", 'role' => 'Reporter']);
+            }
+            FinalResult::create([
+                'contest_id' => $contest->id, 'contestant_id' => $entry->id,
+                'rank_sum' => $rank, 'final_rank' => $rank, 'is_disqualified' => false,
+            ]);
+            $entries[$rank] = $entry;
+        }
+        $rankUrl = route('admin.reports.contest.rank', [$contest, $entries[6]]);
+        $this->actingAs($rtwg)->patch($rankUrl, ['announced_rank' => 1])->assertForbidden();
+        $this->actingAs($admin)->get(route('admin.reports.contest.preview', $contest))->assertOk()
+            ->assertSee('TEAM 1 MEMBER 1')->assertSee('TEAM 5 MEMBER 2')->assertDontSee('TEAM 6 MEMBER 1');
+        $this->patch($rankUrl, ['announced_rank' => 0])->assertSessionHasErrors('announced_rank');
+        $this->patch($rankUrl, ['announced_rank' => 1])->assertRedirect();
+        $this->assertSame(6, $entries[6]->fresh()->finalResult->final_rank);
+        $data = app(ReportDataService::class)->officialReportResults($contest);
+        $this->assertSame([1, 6, 2, 3, 4, 5], $data['results']->pluck('contestant_id')->map(
+            fn ($id) => array_search($id, array_map(fn ($entry) => $entry->id, $entries), true)
+        )->all());
+        $this->get(route('admin.reports.contest.preview', $contest))->assertOk()->assertSee('TEAM 6 MEMBER 1')->assertSee('TEAM 6 MEMBER 2');
+        $pdfHtml = view('reports.official-results', $data + [
+            'generatedAt' => now(), 'printedBy' => $admin->name, 'printStatus' => $contest->status,
+        ])->render();
+        $this->assertStringContainsString('TEAM 6 MEMBER 1', $pdfHtml);
+        $this->assertStringContainsString('TEAM 6 MEMBER 2', $pdfHtml);
+        $export = (new OfficialResultsExport($contest))->collection();
+        $this->assertCount(12, $export);
+        $this->assertSame(1, $export->firstWhere('complete_name', 'TEAM 6 MEMBER 1')['rank']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'updated_announced_rank', 'model_id' => (string) $entries[6]->id]);
+        $this->patch($rankUrl, ['announced_rank' => ''])->assertRedirect();
+        $this->assertDatabaseMissing('announced_rank_overrides', ['contestant_id' => $entries[6]->id]);
+        $this->get(route('admin.reports.contest.preview', $contest))->assertDontSee('TEAM 6 MEMBER 1');
+    }
+
+    public function test_national_qualifier_list_combines_selections_and_allows_super_admin_source_overrides(): void
+    {
+        foreach (['super_admin', 'RTWG_admin'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $rtwg = User::factory()->create();
+        $rtwg->assignRole('RTWG_admin');
+        $individual = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']), 'category'
+        )->create();
+        $winner = Contestant::factory()->for($individual)->create(['full_name' => 'AUTO QUALIFIER']);
+        FinalResult::create(['contest_id' => $individual->id, 'contestant_id' => $winner->id, 'final_rank' => 1, 'rank_sum' => 1]);
+        $group = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Group Event']), 'category'
+        )->create();
+        $team = Contestant::factory()->for($group)->create(['full_name' => 'TEAM']);
+        $member = TeamMember::factory()->for($team, 'contestant')->create([
+            'name' => 'MANUAL QUALIFIER', 'role' => 'Reporter', 'is_national_qualifier' => true,
+        ]);
+        TeamMember::factory()->for($team, 'contestant')->create(['name' => 'NOT QUALIFIED']);
+        FinalResult::create(['contest_id' => $group->id, 'contestant_id' => $team->id, 'final_rank' => 2, 'rank_sum' => 2]);
+        $roleUrl = route('admin.reports.qualifiers.role', [$group, $team, $member]);
+        $rankUrl = route('admin.reports.contest.rank', [$group, $team]);
+        $this->actingAs($rtwg)->get(route('admin.reports.national-qualifiers'))->assertOk()
+            ->assertSee('AUTO QUALIFIER')->assertSee('MANUAL QUALIFIER')->assertSee('Role / assigned task')
+            ->assertSee('Reporter')->assertDontSee('NOT QUALIFIED')->assertDontSee('Save role');
+        $this->patch($roleUrl, ['role' => 'Anchor 1'])->assertForbidden();
+        $this->actingAs($admin)->patch($roleUrl, ['role' => 'Anchor 1'])->assertRedirect();
+        $this->patch($rankUrl, ['announced_rank' => 4])->assertRedirect();
+        $this->assertSame('Anchor 1', $member->fresh()->role);
+        $this->assertSame(2, $team->fresh()->finalResult->final_rank);
+        $this->get(route('admin.reports.national-qualifiers'))->assertOk()
+            ->assertSee('Anchor 1')->assertSee('MANUAL QUALIFIER')->assertSee('Save rank');
+        $this->assertDatabaseHas('audit_logs', ['action' => 'updated_qualifier_role', 'model_id' => (string) $member->id]);
+        $other = TeamMember::factory()->create();
+        $this->patch(route('admin.reports.qualifiers.role', [$group, $team, $other]), ['role' => 'Anchor'])->assertNotFound();
+    }
 
     public function test_admin_can_save_winner_selections_for_individuals_and_team_members(): void
     {

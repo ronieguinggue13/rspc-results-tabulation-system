@@ -33,10 +33,17 @@
         <tbody>
             @foreach ($results as $result)
                 <tr>
-                    <td class="rank">{{ $result->final_rank }}</td>
+                    <td class="rank">{{ $result->contestant->announcedRankOverride?->rank ?? $result->final_rank }}</td>
                     <td>{{ $result->contestant->division->code }}</td>
-                    <td>{{ $result->contestant->pen_name }}</td>
-                    <td>{{ $result->contestant->full_name }}</td>
+                    <td>{{ $contest->category->type === 'group' ? ($result->contestant->phaseCodes->firstWhere('phase', 1)?->code ?? $result->contestant->pen_name) : $result->contestant->pen_name }}</td>
+                    <td>
+                        {{ $result->contestant->full_name }}
+                        @if ($contest->category->type === 'group')
+                            @foreach ($result->contestant->teamMembers as $member)
+                                <div>{{ $member->name }}@if ($member->role) — {{ $member->role }}@endif</div>
+                            @endforeach
+                        @endif
+                    </td>
                     <td>{{ $result->rank_sum }}</td>
                 </tr>
             @endforeach

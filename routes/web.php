@@ -262,6 +262,16 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('reports.cliniquing');
         Route::get('/reports/cliniquing.xlsx', [ReportController::class, 'cliniquingExcel'])
             ->name('reports.cliniquing.xlsx');
+        Route::get('/reports/national-qualifiers', [ReportController::class, 'nationalQualifiers'])
+            ->name('reports.national-qualifiers');
+        Route::get('/contests/{contest}/reports/official', [ReportController::class, 'contestPreview'])
+            ->name('reports.contest.preview');
+        Route::middleware('role:super_admin')->group(function () {
+            Route::patch('/contests/{contest}/reports/official/{contestant}/rank', [ReportController::class, 'updateAnnouncedRank'])
+                ->name('reports.contest.rank');
+            Route::patch('/contests/{contest}/reports/qualifiers/{contestant}/{teamMember}/role', [ReportController::class, 'updateQualifierRole'])
+                ->name('reports.qualifiers.role');
+        });
         Route::get('/reports/masterlists', [ReportController::class, 'masterlists'])
             ->name('reports.masterlists');
         Route::patch('/reports/masterlists/schools/merge', [ReportController::class, 'mergeSchools'])

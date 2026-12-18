@@ -8,6 +8,7 @@ use App\Exports\DivisionResultsExport;
 use App\Exports\JudgeScoreSheetExport;
 use App\Exports\OfficialResultsExport;
 use App\Exports\OverallStandingsExport;
+use App\Models\AnnouncedRankOverride;
 use App\Models\AuditLog;
 use App\Models\Contest;
 use App\Models\Contestant;
@@ -64,6 +65,36 @@ class ReportController extends Controller
             ]);
 
         return view('reports.memo-ready', compact('contests'));
+    }
+
+    public function nationalQualifiers(AutomaticLearnerSelectionService $automaticSelections): View
+    {
+        $contests = $this->rankedContests();
+        $automatic = $automaticSelections->forContests($contests);
+        $learners = collect();
+        foreach ($automatic['qualifiers'] as $row) {
+            $learner = $row['learner'];
+            $row['contestant']->loadMissing(['division', 'announcedRankOverride']);
+            $key = ($learner instanceof TeamMember ? 'member-' : 'contestant-').$learner->id;
+            $learners->put($key, [
+                'contest' => $row['contest'], 'entry' => $row['contestant'],
+                'learner' => $learner, 'result' => $row['contestant']->finalResult,
+            ]);
+        }
+        foreach ($contests as $contest) {
+            foreach ($contest->finalResults as $result) {
+                $entry = $result->contestant;
+                if ($contest->category->type === 'individual' && $entry->is_national_qualifier) {
+                    $learners->put('contestant-'.$entry->id, compact('contest', 'entry', 'result') + ['learner' => $entry]);
+                } elseif ($contest->category->type === 'group') {
+                    foreach ($entry->teamMembers->where('is_national_qualifier', true) as $member) {
+                        $learners->put('member-'.$member->id, compact('contest', 'entry', 'result') + ['learner' => $member]);
+                    }
+                }
+            }
+        }
+
+        return view('reports.national-qualifiers', ['learners' => $learners->values()]);
     }
 
     public function cliniquing(Request $request, AutomaticLearnerSelectionService $automaticSelections): View
@@ -131,6 +162,7 @@ class ReportController extends Controller
                     ->orderBy('final_rank')->orderBy('id'),
                 'finalResults.contestant.division',
                 'finalResults.contestant.learnerContestant',
+                'finalResults.contestant.announcedRankOverride',
                 'finalResults.contestant.teamMembers.learnerContestant',
             ])
             ->orderBy('category_id')->orderBy('level')->orderBy('language')->orderBy('id')
@@ -377,7 +409,7 @@ class ReportController extends Controller
         $printedByName = $printedBy?->name ?? 'Unknown account';
         $printStatus = $contest->status;
         $pdf = Pdf::loadView('reports.official-results', [
-            ...$reports->officialResults($contest),
+            ...$reports->officialReportResults($contest),
             'generatedAt' => $generatedAt,
             'printedBy' => $printedByName,
             'printStatus' => $printStatus,
@@ -398,6 +430,56 @@ class ReportController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename=official-results-contest-'.$contest->id.'.pdf',
         ]);
+    }
+
+    public function contestPreview(ReportDataService $reports, Contest $contest): View
+    {
+        return view('admin.reports.contest-preview', $reports->officialReportResults($contest));
+    }
+
+    public function updateAnnouncedRank(Request $request, Contest $contest, Contestant $contestant): RedirectResponse
+    {
+        abort_unless($contestant->contest_id === $contest->id, 404);
+        abort_unless($contestant->full_name !== 'NO ENTRY' && $contestant->finalResult()
+            ->where('is_disqualified', false)->where('final_rank', '>', 0)->exists(), 422, 'Only eligible ranked entries can have an announced rank.');
+        $validated = $request->validate(['announced_rank' => ['nullable', 'integer', 'min:1', 'max:100000']]);
+        $rank = isset($validated['announced_rank']) ? (int) $validated['announced_rank'] : null;
+
+        DB::transaction(function () use ($request, $contestant, $rank): void {
+            $contestant = Contestant::query()->lockForUpdate()->findOrFail($contestant->id);
+            $old = $contestant->announcedRankOverride?->rank;
+            if ($rank === null) {
+                $contestant->announcedRankOverride()->delete();
+            } else {
+                $contestant->announcedRankOverride()->updateOrCreate([], ['rank' => $rank]);
+            }
+            AuditLog::create([
+                'user_id' => $request->user()->id, 'action' => 'updated_announced_rank',
+                'model' => AnnouncedRankOverride::class, 'model_id' => (string) $contestant->id,
+                'old' => ['rank' => $old], 'new' => ['rank' => $rank], 'ip' => (string) $request->ip(),
+            ]);
+        });
+
+        return back()->with('status', 'Announced rank saved. Calculated rankings and qualification are unchanged.');
+    }
+
+    public function updateQualifierRole(Request $request, Contest $contest, Contestant $contestant, TeamMember $teamMember): RedirectResponse
+    {
+        abort_unless($contestant->contest_id === $contest->id && $teamMember->contestant_id === $contestant->id
+            && $contest->category->type === 'group', 404);
+        $validated = $request->validate(['role' => ['required', 'string', 'max:255']]);
+        DB::transaction(function () use ($request, $teamMember, $validated): void {
+            $member = TeamMember::query()->lockForUpdate()->findOrFail($teamMember->id);
+            $old = $member->role;
+            $member->update(['role' => trim($validated['role'])]);
+            AuditLog::create([
+                'user_id' => $request->user()->id, 'action' => 'updated_qualifier_role',
+                'model' => TeamMember::class, 'model_id' => (string) $member->id,
+                'old' => ['role' => $old], 'new' => ['role' => $member->role], 'ip' => (string) $request->ip(),
+            ]);
+        });
+
+        return back()->with('status', 'Team roster role updated. Special-award eligibility may change.');
     }
 
     public function contestExcel(Contest $contest): BinaryFileResponse
