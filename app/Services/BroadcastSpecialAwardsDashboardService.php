@@ -446,6 +446,8 @@ class BroadcastSpecialAwardsDashboardService
             ->all();
 
         return [
+            'contestant_id' => $contestant->id,
+            'team_member_id' => $member?->id,
             'name' => $member?->name ?? $contestant->full_name,
             'team_name' => $contestant->full_name,
             'role' => $member?->role,

@@ -5,9 +5,13 @@ namespace Tests\Feature;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
+use App\Models\Criterion;
 use App\Models\Division;
 use App\Models\FinalResult;
 use App\Models\Judge;
+use App\Models\JudgeScoreComponent;
+use App\Models\JudgeScoreSheet;
+use App\Models\Score;
 use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -83,6 +87,7 @@ class ReportTest extends TestCase
                 'rank_sum' => $rank, 'final_rank' => $rank, 'is_disqualified' => false,
             ]);
         }
+
         $tie = Contestant::factory()->for($individual)->create(['full_name' => 'TIED FIFTH LEARNER']);
         FinalResult::create([
             'contest_id' => $individual->id, 'contestant_id' => $tie->id,
@@ -847,5 +852,154 @@ class ReportTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->assertSame('New Paper', $team->fresh()->school_paper_name);
         $this->assertSame('Old Paper', $other->fresh()->school_paper_name);
+    }
+
+    public function test_qualifier_reports_automatically_include_rank_one_and_broadcast_special_award_learners(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $division = Division::factory()->create(['code' => 'ADN']);
+
+        $individual = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']),
+            'category'
+        )->create();
+        $individualWinner = Contestant::factory()->for($division)->for($individual)->create(['full_name' => 'AUTO INDIVIDUAL WINNER']);
+        FinalResult::create([
+            'contest_id' => $individual->id, 'contestant_id' => $individualWinner->id,
+            'rank_sum' => 3, 'final_rank' => 1, 'is_disqualified' => false,
+        ]);
+
+        $publishingWinners = [];
+        foreach (['Collaborative Desktop Publishing', 'Online Publishing'] as $name) {
+            $contest = Contest::factory()->for(
+                ContestCategory::factory()->create(['type' => 'group', 'name' => $name]),
+                'category'
+            )->create();
+            $team = Contestant::factory()->for($division)->for($contest)->create(['full_name' => $name.' WINNING TEAM']);
+            $member = TeamMember::factory()->for($team, 'contestant')->create(['name' => $name.' WINNING MEMBER']);
+            FinalResult::create([
+                'contest_id' => $contest->id, 'contestant_id' => $team->id,
+                'rank_sum' => 1, 'final_rank' => 1, 'is_disqualified' => false,
+            ]);
+            $publishingWinners[] = [$team, $member];
+        }
+
+        $radio = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Radio Script Writing & Broadcasting']),
+            'category'
+        )->create();
+        $criteria = [];
+        foreach ([
+            'Anchor' => 20,
+            'News Presenter' => 10,
+            'Technical Application' => 10,
+            'Infomercial' => 10,
+        ] as $name => $maximum) {
+            $criteria[$name] = Criterion::create([
+                'contest_id' => $radio->id, 'name' => $name, 'group_name' => 'General',
+                'weight_percent' => $maximum, 'max_points' => $maximum, 'sort' => count($criteria) + 1,
+            ]);
+        }
+        $judge = Judge::factory()->create();
+        $radio->judges()->attach($judge->id, ['phase' => null]);
+        $sheet = JudgeScoreSheet::create(['contest_id' => $radio->id, 'judge_id' => $judge->id, 'status' => 'submitted']);
+        $teams = [];
+        foreach ([
+            ['Radio Presenter Team', 18, [9.9, 9.8, 9.7, 9.6], 8, 8, 2],
+            ['Radio Anchor Team', 20, [], 7, 7, 3],
+            ['Radio Special Award Team', 10, [], 10, 10, 4],
+        ] as [$teamName, $anchorScore, $presenterScores, $technicalScore, $infomercialScore, $rank]) {
+            $team = Contestant::factory()->for($division)->for($radio)->create(['full_name' => $teamName]);
+            $teams[] = $team;
+            if ($presenterScores !== []) {
+                for ($position = 1; $position <= 2; $position++) {
+                    $member = TeamMember::factory()->for($team, 'contestant')->create([
+                        'name' => "{$teamName} Anchor {$position}", 'role' => "Anchor {$position}",
+                    ]);
+                    JudgeScoreComponent::create([
+                        'judge_score_sheet_id' => $sheet->id, 'contestant_id' => $team->id,
+                        'criterion_id' => $criteria['Anchor']->id, 'position' => $position,
+                        'raw_score' => $position === 1 ? $anchorScore : $anchorScore - 1,
+                    ]);
+                }
+                foreach ($presenterScores as $index => $score) {
+                    $position = $index + 1;
+                    TeamMember::factory()->for($team, 'contestant')->create([
+                        'name' => "{$teamName} Presenter {$position}", 'role' => "News Presenter {$position}",
+                    ]);
+                    JudgeScoreComponent::create([
+                        'judge_score_sheet_id' => $sheet->id, 'contestant_id' => $team->id,
+                        'criterion_id' => $criteria['News Presenter']->id, 'position' => $position, 'raw_score' => $score,
+                    ]);
+                }
+            } else {
+                TeamMember::factory()->for($team, 'contestant')->create([
+                    'name' => "{$teamName} Anchor", 'role' => 'Anchor 1',
+                ]);
+                JudgeScoreComponent::create([
+                    'judge_score_sheet_id' => $sheet->id, 'contestant_id' => $team->id,
+                    'criterion_id' => $criteria['Anchor']->id, 'position' => 1, 'raw_score' => $anchorScore,
+                ]);
+                JudgeScoreComponent::create([
+                    'judge_score_sheet_id' => $sheet->id, 'contestant_id' => $team->id,
+                    'criterion_id' => $criteria['Anchor']->id, 'position' => 2, 'raw_score' => $anchorScore,
+                ]);
+            }
+
+            if ($teamName === 'Radio Special Award Team') {
+                TeamMember::factory()->for($team, 'contestant')->create([
+                    'name' => "{$teamName} Technical Director", 'role' => 'Technical Director',
+                ]);
+            }
+            foreach ([
+                'Anchor' => $anchorScore,
+                'News Presenter' => array_sum($presenterScores) / max(count($presenterScores), 1),
+                'Technical Application' => $technicalScore,
+                'Infomercial' => $infomercialScore,
+            ] as $criterionName => $score) {
+                Score::create([
+                    'contest_id' => $radio->id, 'contestant_id' => $team->id, 'judge_id' => $judge->id,
+                    'criterion_id' => $criteria[$criterionName]->id, 'raw_score' => $score,
+                ]);
+            }
+            FinalResult::create([
+                'contest_id' => $radio->id, 'contestant_id' => $team->id,
+                'rank_sum' => $rank, 'final_rank' => $rank, 'is_disqualified' => false,
+            ]);
+        }
+
+        $response = $this->actingAs($admin)->get(route('admin.reports.top-five'))->assertOk()
+            ->assertSee('AUTO INDIVIDUAL WINNER')
+            ->assertSee('Collaborative Desktop Publishing WINNING MEMBER')
+            ->assertSee('Online Publishing WINNING MEMBER')
+            ->assertSee('Radio Presenter Team Presenter 1')
+            ->assertSee('Radio Presenter Team Presenter 4')
+            ->assertSee('Radio Anchor Team Anchor')
+            ->assertSee('Radio Special Award Team Technical Director');
+        $this->assertSame(
+            [
+                'Radio Anchor Team Anchor',
+                'Radio Presenter Team Presenter 1',
+                'Radio Presenter Team Presenter 2',
+                'Radio Presenter Team Presenter 3',
+                'Radio Presenter Team Presenter 4',
+                'Radio Special Award Team Anchor',
+                'Radio Special Award Team Technical Director',
+            ],
+            collect($response->viewData('automaticQualifiers'))
+                ->where('contest.id', $radio->id)
+                ->pluck('learner.name')->sort()->values()->all()
+        );
+        $this->actingAs($admin)->get(route('admin.reports.cliniquing'))->assertOk()
+            ->assertSee('AUTO INDIVIDUAL WINNER')
+            ->assertSee('Collaborative Desktop Publishing WINNING MEMBER')
+            ->assertSee('Online Publishing WINNING MEMBER')
+            ->assertSee('Radio Presenter Team Presenter 1')
+            ->assertSee('Radio Presenter Team Presenter 4')
+            ->assertSee('Radio Anchor Team Anchor')
+            ->assertSee('Radio Special Award Team Technical Director')
+            ->assertDontSee('is_national_qualifier">No');
     }
 }

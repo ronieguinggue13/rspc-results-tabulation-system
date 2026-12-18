@@ -351,15 +351,23 @@
                             @endphp
                             @if ($contestant->full_name !== 'NO ENTRY' && $result && ! $result->is_disqualified && $result->final_rank > 0)
                                 @foreach ($learners as $learner)
+                                    @php
+                                        $isAutomaticallySelected = $contest->category->type === 'individual'
+                                            ? isset($automaticSelections['contestants'][$contest->id][$learner->id])
+                                            : isset($automaticSelections['team_members'][$contest->id][$learner->id]);
+                                    @endphp
                                     <form method="POST" action="{{ route('admin.tabulation.selections', ['contest' => $contest, 'contestant' => $contestant, 'teamMember' => $contest->category->type === 'group' ? $learner : null]) }}"
                                           class="flex flex-wrap items-center gap-4 rounded-md border border-gray-200 p-3 text-sm">
                                         @csrf
                                         @method('PATCH')
                                         <span class="font-medium text-gray-900">{{ $learner->name ?? $learner->full_name }} · {{ $contestant->division->code }} · Rank {{ $result->final_rank }}</span>
                                         <input type="hidden" name="is_national_qualifier" value="0">
-                                        <label><input type="checkbox" name="is_national_qualifier" value="1" @checked($learner->is_national_qualifier)> National qualifier</label>
+                                        <label><input type="checkbox" name="is_national_qualifier" value="1" @checked($learner->is_national_qualifier || $isAutomaticallySelected) @disabled($isAutomaticallySelected)> National qualifier</label>
                                         <input type="hidden" name="is_in_enhancement_cliniquing" value="0">
-                                        <label><input type="checkbox" name="is_in_enhancement_cliniquing" value="1" @checked($learner->is_in_enhancement_cliniquing)> Enhancement cliniquing</label>
+                                        <label><input type="checkbox" name="is_in_enhancement_cliniquing" value="1" @checked($learner->is_in_enhancement_cliniquing || $isAutomaticallySelected) @disabled($isAutomaticallySelected)> Enhancement cliniquing</label>
+                                        @if ($isAutomaticallySelected)
+                                            <span class="text-xs text-green-700">Automatically included</span>
+                                        @endif
                                         <button type="submit" class="rounded-md bg-indigo-700 px-3 py-2 font-medium text-white">Save</button>
                                     </form>
                                 @endforeach

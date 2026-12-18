@@ -31,7 +31,11 @@
                     <thead><tr><th>Rank</th><th>Division</th><th>Entry / Learner-contestants</th><th>School</th><th>National qualifier</th><th>Enhancement cliniquing</th></tr></thead>
                     <tbody>
                         @foreach ($topFive as $result)
-                            @php $entry = $result->contestant; @endphp
+                            @php
+                                $entry = $result->contestant;
+                                $automaticContestants = $automaticSelections['contestants'][$contest->id] ?? [];
+                                $automaticMembers = $automaticSelections['team_members'][$contest->id] ?? [];
+                            @endphp
                             <tr>
                                 <td>{{ $result->final_rank }}</td>
                                 <td>{{ $entry->division->code }}</td>
@@ -43,13 +47,13 @@
                                 </td>
                                 <td>{{ $entry->school }}</td>
                                 <td>
-                                    @if ($contest->category->type === 'individual' && $entry->is_national_qualifier) Yes
-                                    @elseif ($contest->category->type === 'group') {{ $entry->teamMembers->where('is_national_qualifier', true)->pluck('name')->implode(', ') ?: '—' }}
+                                    @if ($contest->category->type === 'individual' && ($entry->is_national_qualifier || isset($automaticContestants[$entry->id]))) Yes
+                                    @elseif ($contest->category->type === 'group') {{ $entry->teamMembers->filter(fn ($member) => $member->is_national_qualifier || isset($automaticMembers[$member->id]))->pluck('name')->implode(', ') ?: '—' }}
                                     @else — @endif
                                 </td>
                                 <td>
-                                    @if ($contest->category->type === 'individual' && $entry->is_in_enhancement_cliniquing) Yes
-                                    @elseif ($contest->category->type === 'group') {{ $entry->teamMembers->where('is_in_enhancement_cliniquing', true)->pluck('name')->implode(', ') ?: '—' }}
+                                    @if ($contest->category->type === 'individual' && ($entry->is_in_enhancement_cliniquing || isset($automaticContestants[$entry->id]))) Yes
+                                    @elseif ($contest->category->type === 'group') {{ $entry->teamMembers->filter(fn ($member) => $member->is_in_enhancement_cliniquing || isset($automaticMembers[$member->id]))->pluck('name')->implode(', ') ?: '—' }}
                                     @else — @endif
                                 </td>
                             </tr>
@@ -61,5 +65,26 @@
     @empty
         <p>No ranked results available.</p>
     @endforelse
+    @if ($automaticQualifiers !== [])
+        <section>
+            <h2>Automatic National Qualifiers and Enhancement Cliniquing</h2>
+            <p>Includes all rank-one individual contestants, rank-one CDP/OP team members, and the specified top broadcast special-award performers.</p>
+            <table>
+                <thead><tr><th>Contest</th><th>Level / Medium</th><th>Rank</th><th>Learner-contestant</th><th>Team</th><th>Automatic qualification</th></tr></thead>
+                <tbody>
+                    @foreach ($automaticQualifiers as $qualifier)
+                        <tr>
+                            <td>{{ $qualifier['contest']->category->name }}</td>
+                            <td>{{ $qualifier['contest']->level }} / {{ $qualifier['contest']->language }}</td>
+                            <td>{{ $qualifier['rank'] ?? '—' }}</td>
+                            <td>{{ $qualifier['learner']->name ?? $qualifier['learner']->full_name }}</td>
+                            <td>{{ $qualifier['contestant']->full_name }}</td>
+                            <td>{{ implode(', ', $qualifier['reasons']) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </section>
+    @endif
 </body>
 </html>

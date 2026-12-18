@@ -16,6 +16,7 @@ use App\Models\Judge;
 use App\Models\PrintLog;
 use App\Models\TeamMember;
 use App\Models\User;
+use App\Services\AutomaticLearnerSelectionService;
 use App\Services\Reports\ReportDataService;
 use App\Support\CoachList;
 use App\Support\RoleTaskList;
@@ -35,12 +36,18 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ReportController extends Controller
 {
-    public function topFive(): View
+    public function topFive(AutomaticLearnerSelectionService $automaticSelections): View
     {
-        $contests = $this->rankedContests()
+        $rankedContests = $this->rankedContests();
+        $selections = $automaticSelections->forContests($rankedContests);
+        $contests = $rankedContests
             ->filter(fn (Contest $contest): bool => $contest->finalResults->contains(fn ($result): bool => $result->final_rank <= 5));
 
-        return view('reports.top-five', compact('contests'));
+        return view('reports.top-five', [
+            'contests' => $contests,
+            'automaticSelections' => $selections,
+            'automaticQualifiers' => $selections['qualifiers'],
+        ]);
     }
 
     public function memoReady(): View
@@ -52,19 +59,31 @@ class ReportController extends Controller
         return view('reports.memo-ready', compact('contests'));
     }
 
-    public function cliniquing(): View
+    public function cliniquing(AutomaticLearnerSelectionService $automaticSelections): View
     {
         $contests = $this->rankedContests();
+        $automatic = $automaticSelections->forContests($contests);
         $learners = collect();
 
         foreach ($contests as $contest) {
             foreach ($contest->finalResults as $result) {
                 $entry = $result->contestant;
-                if ($contest->category->type === 'individual' && $entry->is_in_enhancement_cliniquing) {
-                    $learners->push(['contest' => $contest, 'result' => $result, 'entry' => $entry, 'learner' => $entry]);
+                if ($contest->category->type === 'individual'
+                    && ($entry->is_in_enhancement_cliniquing || isset($automatic['contestants'][$contest->id][$entry->id]))) {
+                    $learners->push([
+                        'contest' => $contest, 'result' => $result, 'entry' => $entry, 'learner' => $entry,
+                        'is_national_qualifier' => $entry->is_national_qualifier || isset($automatic['contestants'][$contest->id][$entry->id]),
+                    ]);
                 } elseif ($contest->category->type === 'group') {
-                    foreach ($entry->teamMembers->where('is_in_enhancement_cliniquing', true) as $member) {
-                        $learners->push(['contest' => $contest, 'result' => $result, 'entry' => $entry, 'learner' => $member]);
+                    foreach ($entry->teamMembers as $member) {
+                        $isAutomatic = isset($automatic['team_members'][$contest->id][$member->id]);
+                        if (! $member->is_in_enhancement_cliniquing && ! $isAutomatic) {
+                            continue;
+                        }
+                        $learners->push([
+                            'contest' => $contest, 'result' => $result, 'entry' => $entry, 'learner' => $member,
+                            'is_national_qualifier' => $member->is_national_qualifier || $isAutomatic,
+                        ]);
                     }
                 }
             }

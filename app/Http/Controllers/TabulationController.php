@@ -10,6 +10,7 @@ use App\Models\Contestant;
 use App\Models\ContestCategory;
 use App\Models\JudgeScoreSheet;
 use App\Models\TeamMember;
+use App\Services\AutomaticLearnerSelectionService;
 use App\Services\ContestStatusService;
 use App\Services\EventWideJudgeAssignmentService;
 use App\Services\ScoreSheetEncoderService;
@@ -54,8 +55,12 @@ class TabulationController extends Controller
         return view('admin.tabulation.index', compact('contests', 'contestType', 'level', 'medium', 'code', 'levels', 'media'));
     }
 
-    public function show(Contest $contest, ScoreSheetEncoderService $encoders, PhaseResultsComparisonService $comparison): View
-    {
+    public function show(
+        Contest $contest,
+        ScoreSheetEncoderService $encoders,
+        PhaseResultsComparisonService $comparison,
+        AutomaticLearnerSelectionService $automaticSelections
+    ): View {
         $criteria = $contest->criteria()->orderBy('sort')->get();
 
         if ($criteria->isEmpty()) {
@@ -128,6 +133,7 @@ class TabulationController extends Controller
             'submittedSheets' => $submittedSheets,
             'timeRecords' => $timeRecords,
             'sheetEncoders' => $encoders->forContest($contest),
+            'automaticSelections' => $automaticSelections->forContest($contest),
         ]);
     }
 

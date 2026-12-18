@@ -34,7 +34,7 @@
                     <td>{{ $row['contest']->level }}</td>
                     <td>{{ $row['contest']->language }}</td>
                     <td>{{ $row['result']->final_rank }}</td>
-                    <td>{{ $row['learner']->is_national_qualifier ? 'Yes' : 'No' }}</td>
+                    <td>{{ $row['is_national_qualifier'] ? 'Yes' : 'No' }}</td>
                     <td>{{ ucfirst($row['contest']->status) }}</td>
                 </tr>
             @empty
