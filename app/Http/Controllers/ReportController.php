@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\CertificatesExport;
+use App\Exports\CliniquingExport;
 use App\Exports\DivisionResultsExport;
 use App\Exports\JudgeScoreSheetExport;
 use App\Exports\OfficialResultsExport;
@@ -54,12 +55,38 @@ class ReportController extends Controller
     {
         $contests = $this->rankedContests()
             ->filter(fn (Contest $contest): bool => in_array($contest->category->type, ['individual', 'group'], true)
-                && $contest->finalResults->contains(fn ($result): bool => $result->final_rank == 1));
+                && $contest->finalResults->contains(fn ($result): bool => $result->final_rank == 1))
+            ->sortBy([
+                ['level', 'asc'],
+                ['language', 'asc'],
+                ['category.name', 'asc'],
+                ['id', 'asc'],
+            ]);
 
         return view('reports.memo-ready', compact('contests'));
     }
 
-    public function cliniquing(AutomaticLearnerSelectionService $automaticSelections): View
+    public function cliniquing(Request $request, AutomaticLearnerSelectionService $automaticSelections): View
+    {
+        return view('reports.cliniquing', [
+            'learners' => $this->cliniquingLearners($automaticSelections),
+            'attendance' => $request->boolean('attendance'),
+        ]);
+    }
+
+    public function cliniquingExcel(Request $request, AutomaticLearnerSelectionService $automaticSelections): BinaryFileResponse
+    {
+        $attendance = $request->boolean('attendance');
+
+        return Excel::download(
+            new CliniquingExport($this->cliniquingLearners($automaticSelections), $attendance),
+            $attendance ? 'cliniquing-attendance.xlsx' : 'cliniquing-list.xlsx',
+            null,
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+        );
+    }
+
+    private function cliniquingLearners(AutomaticLearnerSelectionService $automaticSelections): Collection
     {
         $contests = $this->rankedContests();
         $automatic = $automaticSelections->forContests($contests);
@@ -89,7 +116,7 @@ class ReportController extends Controller
             }
         }
 
-        return view('reports.cliniquing', compact('learners'));
+        return $learners;
     }
 
     private function rankedContests(): Collection
@@ -103,7 +130,8 @@ class ReportController extends Controller
                     ->whereHas('contestant', fn ($query) => $query->where('full_name', '!=', 'NO ENTRY'))
                     ->orderBy('final_rank')->orderBy('id'),
                 'finalResults.contestant.division',
-                'finalResults.contestant.teamMembers',
+                'finalResults.contestant.learnerContestant',
+                'finalResults.contestant.teamMembers.learnerContestant',
             ])
             ->orderBy('category_id')->orderBy('level')->orderBy('language')->orderBy('id')
             ->get();

@@ -260,6 +260,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('reports.memo-ready');
         Route::get('/reports/cliniquing', [ReportController::class, 'cliniquing'])
             ->name('reports.cliniquing');
+        Route::get('/reports/cliniquing.xlsx', [ReportController::class, 'cliniquingExcel'])
+            ->name('reports.cliniquing.xlsx');
         Route::get('/reports/masterlists', [ReportController::class, 'masterlists'])
             ->name('reports.masterlists');
         Route::patch('/reports/masterlists/schools/merge', [ReportController::class, 'mergeSchools'])

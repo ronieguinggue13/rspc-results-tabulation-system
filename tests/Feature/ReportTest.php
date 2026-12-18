@@ -11,11 +11,14 @@ use App\Models\FinalResult;
 use App\Models\Judge;
 use App\Models\JudgeScoreComponent;
 use App\Models\JudgeScoreSheet;
+use App\Models\LearnerContestant;
 use App\Models\Score;
 use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -116,6 +119,90 @@ class ReportTest extends TestCase
             ->assertOk()->assertSee('SELECTED MEMBER')->assertSee('MEMBER SCHOOL')->assertSee('SIXTH LEARNER')
             ->assertDontSee('UNSELECTED MEMBER')->assertDontSee('DQ LEARNER');
         $this->get(route('admin.reports.index'))->assertSee('Print Top 5 Results')->assertSee('Print Enhancement Cliniquing List');
+    }
+
+    public function test_cliniquing_list_attendance_and_excel_include_learner_details(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        Role::findOrCreate('judge', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $division = Division::factory()->create(['code' => 'ADN']);
+        $individual = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']), 'category'
+        )->create();
+        $group = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Group Event']), 'category'
+        )->create();
+        $individualLearner = LearnerContestant::create(['full_name' => 'AUTO LEARNER', 'lrn' => '001234567890']);
+        $memberLearner = LearnerContestant::create(['full_name' => 'SELECTED MEMBER', 'lrn' => '009876543210']);
+        $person = Contestant::factory()->for($individual)->for($division)->create([
+            'full_name' => 'AUTO LEARNER', 'gender' => 'Female', 'school' => '=Example School',
+            'learner_contestant_id' => $individualLearner->id,
+        ]);
+        $team = Contestant::factory()->for($group)->for($division)->create();
+        TeamMember::factory()->for($team, 'contestant')->create([
+            'name' => 'SELECTED MEMBER', 'gender' => 'Male', 'school' => 'MEMBER SCHOOL',
+            'learner_contestant_id' => $memberLearner->id, 'is_in_enhancement_cliniquing' => true,
+        ]);
+        TeamMember::factory()->for($team, 'contestant')->create([
+            'name' => 'NO LRN MEMBER', 'is_in_enhancement_cliniquing' => true,
+        ]);
+        foreach ([$person, $team] as $entry) {
+            FinalResult::create([
+                'contest_id' => $entry->contest_id, 'contestant_id' => $entry->id,
+                'rank_sum' => 1, 'final_rank' => 1, 'is_disqualified' => false,
+            ]);
+        }
+
+        $this->actingAs($judge)->get(route('admin.reports.cliniquing'))->assertForbidden();
+        $this->get(route('admin.reports.cliniquing.xlsx'))->assertForbidden();
+        $this->actingAs($admin)->get(route('admin.reports.cliniquing'))
+            ->assertOk()->assertSee('Convert to attendance sheet')->assertSee('Export to Excel')
+            ->assertSee('Gender/Sex')->assertSee('001234567890')->assertSee('009876543210')
+            ->assertSee('Female')->assertSee('Male')->assertSee('NO LRN MEMBER')->assertDontSee('Signature');
+        $this->get(route('admin.reports.cliniquing', ['attendance' => 1]))
+            ->assertOk()->assertSee('Attendance Sheet')->assertSee('Signature')->assertSee('Back to list')
+            ->assertSee('AUTO LEARNER')->assertSee('SELECTED MEMBER')->assertSee('NO LRN MEMBER');
+
+        foreach ([false, true] as $attendance) {
+            $response = $this->get(route('admin.reports.cliniquing.xlsx', $attendance ? ['attendance' => 1] : []))
+                ->assertOk()->assertDownload($attendance ? 'cliniquing-attendance.xlsx' : 'cliniquing-list.xlsx');
+            $path = $response->baseResponse->getFile()->getPathname();
+            try {
+                $sheet = IOFactory::load($path)->getActiveSheet();
+                $this->assertSame('No.', $sheet->getCell('A1')->getValue());
+                $this->assertSame('LRN', $sheet->getCell('C1')->getValue());
+                $this->assertSame('Gender/Sex', $sheet->getCell('D1')->getValue());
+                $this->assertSame('001234567890', $sheet->getCell('C2')->getValue());
+                $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('C2')->getDataType());
+                $this->assertSame('Female', $sheet->getCell('D2')->getValue());
+                $this->assertSame('=Example School', $sheet->getCell('F2')->getValue());
+                $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('F2')->getDataType());
+                $this->assertSame('009876543210', $sheet->getCell('C3')->getValue());
+                $this->assertSame('Male', $sheet->getCell('D3')->getValue());
+                $this->assertSame('MEMBER SCHOOL', $sheet->getCell('F3')->getValue());
+                $this->assertNull($sheet->getCell('C4')->getValue());
+                $this->assertSame(3, $sheet->getCell('A4')->getValue());
+                $this->assertSame($attendance ? 'Signature' : null, $sheet->getCell('M1')->getValue());
+                $this->assertNull($sheet->getCell('M2')->getValue());
+            } finally {
+                unlink($path);
+            }
+        }
+    }
+
+    public function test_empty_cliniquing_attendance_sheet_displays_no_learners(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+
+        $this->actingAs($admin)->get(route('admin.reports.cliniquing', ['attendance' => 1]))
+            ->assertOk()->assertSee('Signature')->assertSee('No learners selected for enhancement cliniquing.')
+            ->assertSee('colspan="13"', false);
     }
 
     public function test_memo_ready_delegates_list_includes_only_eligible_first_place_individuals_and_teams(): void
@@ -282,6 +369,66 @@ class ReportTest extends TestCase
             ->assertSee('A. List of Participants for Individual Contests')
             ->assertSee('B. List of Participants for Group Contests')
             ->assertSeeText('No rank 1 results available.');
+    }
+
+    public function test_memo_ready_sorts_each_section_and_shows_full_division_without_status_or_tie_notes(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $division = Division::factory()->create(['code' => 'XYZ', 'name' => 'Division of Sample Province']);
+        $categories = [];
+        foreach (['individual', 'group'] as $type) {
+            foreach (['Zulu', 'Alpha'] as $name) {
+                $categories[$type][$name] = ContestCategory::factory()->create([
+                    'type' => $type, 'name' => $name.' '.ucfirst($type),
+                ]);
+            }
+        }
+
+        foreach (['individual', 'group'] as $type) {
+            foreach ([
+                ['Alpha', 'Secondary', 'English', 'published'],
+                ['Alpha', 'Elementary', 'Filipino', 'locked'],
+                ['Zulu', 'Elementary', 'English', 'ongoing'],
+                ['Alpha', 'Elementary', 'English', 'published'],
+            ] as [$category, $level, $medium, $status]) {
+                $contest = Contest::factory()->for($categories[$type][$category], 'category')->create([
+                    'level' => $level, 'language' => $medium, 'status' => $status,
+                ]);
+                $entry = Contestant::factory()->for($division)->for($contest)->create(['full_name' => 'Sample Learner']);
+                if ($type === 'group') {
+                    TeamMember::factory()->for($entry, 'contestant')->create(['name' => 'Sample Member']);
+                }
+                FinalResult::create([
+                    'contest_id' => $contest->id, 'contestant_id' => $entry->id,
+                    'rank_sum' => 1, 'final_rank' => 1, 'is_disqualified' => false,
+                ]);
+            }
+        }
+
+        $response = $this->actingAs($admin)->get(route('admin.reports.memo-ready'))
+            ->assertOk()
+            ->assertSeeInOrder([
+                'A. List of Participants for Individual Contests',
+                'Elementary · English · Alpha Individual',
+                'Elementary · English · Zulu Individual',
+                'Elementary · Filipino · Alpha Individual',
+                'Secondary · English · Alpha Individual',
+                'B. List of Participants for Group Contests',
+                'Elementary · English · Alpha Group',
+                'Elementary · English · Zulu Group',
+                'Elementary · Filipino · Alpha Group',
+                'Secondary · English · Alpha Group',
+            ])
+            ->assertSee('Division of Sample Province')
+            ->assertDontSee('XYZ')
+            ->assertDontSee('Published')
+            ->assertDontSee('Locked')
+            ->assertDontSee('Ongoing')
+            ->assertDontSee('ties')
+            ->assertDontSee('provisional');
+        $this->assertSame(8, substr_count($response->getContent(), 'Division of Sample Province'));
     }
 
     public function test_admin_can_open_reports_and_download_official_excel(): void

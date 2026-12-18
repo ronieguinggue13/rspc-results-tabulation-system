@@ -24,7 +24,6 @@
     <button class="print-button" type="button" onclick="window.print()">Print</button>
     <h1>NATIONAL SCHOOLS<br>PRESS CONFERENCE (NSPC) 2027</h1>
     <h2>LIST OF DELEGATES</h2>
-    <p>Includes all rank 1 results, including ties. Unpublished results are provisional.</p>
     @foreach (['individual' => 'A. List of Participants for Individual Contests', 'group' => 'B. List of Participants for Group Contests'] as $type => $heading)
         <section>
             <h2>{{ $heading }}</h2>
@@ -43,7 +42,7 @@
                                     'role' => $member->role,
                                     'gender' => $member->gender,
                                     'school' => $member->school ?: $entry->school,
-                                    'division' => $entry->division?->code ?? '—',
+                                    'division' => $entry->division?->name ?? '—',
                                     'coach' => $entry->coach,
                                 ];
                             }
@@ -71,7 +70,7 @@
                         }
                     }
                 @endphp
-                <h3>{{ $contest->category->name }} · {{ $contest->level }} · {{ $contest->language }} ({{ ucfirst($contest->status) }})</h3>
+                <h3>{{ $contest->level }} · {{ $contest->language }} · {{ $contest->category->name }}</h3>
                 <table>
                     <thead>
                         @if ($type === 'individual')
@@ -97,7 +96,7 @@
                                     <td>{{ $entry->full_name }}</td>
                                     <td>{{ $entry->gender }}</td>
                                     <td>{{ $entry->school }}</td>
-                                    <td>{{ $entry->division->code }}</td>
+                                    <td>{{ $entry->division->name }}</td>
                                     <td>{{ $entry->coach }}</td>
                                     <td>{{ $entry->school_paper_name }}</td>
                                 </tr>
