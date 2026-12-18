@@ -25,6 +25,9 @@
             <h3>{{ $contest->category->name }} · {{ $contest->level }} · {{ $contest->language }} ({{ ucfirst($contest->status) }})</h3>
             @foreach ($contestAward['awards'] as $award)
                 <h4>{{ $award['display_title'] ?? $award['title'] }} — {{ $award['scope'] }} · {{ $award['metric_label'] }}</h4>
+                @if ($award['provisional'] ?? false)
+                    <p>Provisional: some assigned judges have not submitted or some candidates have incomplete scores. Only candidates scored by all submitted judges are ranked.</p>
+                @endif
                 @if (! $award['configured'])
                     <p>Matching rubric criterion or group not configured.@if ($award['criterion_name']) Required: {{ $award['criterion_name'] }}.@endif</p>
                 @else
@@ -42,7 +45,7 @@
                                             <div>Composite schools: {{ implode(', ', $entry['team_schools']) }}</div>
                                         @endif
                                     </td>
-                                    <td>{{ $award['metric_label'] === 'Final team rank' ? (int) $entry['metric_value'] : number_format((float) $entry['metric_value'], 2) }}</td>
+                                    <td>{{ in_array($award['metric_label'], ['Final team rank', 'Rank sum'], true) ? (int) $entry['metric_value'] : number_format((float) $entry['metric_value'], 2) }}</td>
                                 </tr>
                             @empty
                                 <tr><td colspan="7">No eligible entries yet.</td></tr>

@@ -119,6 +119,9 @@
                     <div class="category-label">Special Award</div>
                     <h1 class="contest">{{ $award['display_title'] ?? $award['title'] }}</h1>
                     <p class="configuration">{{ $publication->contest->category->name }} · {{ $publication->contest->level }} · {{ $publication->contest->language }}</p>
+                    @if ($award['provisional'] ?? false)
+                        <p class="configuration">Provisional: judging is incomplete.</p>
+                    @endif
                     <h2 class="place">Rank {{ $entry['award_rank'] }}</h2>
                     <div class="winners">
                         <div class="winner">

@@ -87,6 +87,9 @@
                     <article class="border-b border-gray-200 px-6 py-4">
                         <h3 class="font-semibold">{{ $award['display_title'] ?? $award['title'] }}</h3>
                         <p class="text-sm text-gray-600">{{ $publication->contest->category->name }} · {{ $publication->contest->level }} · {{ $publication->contest->language }}</p>
+                        @if ($award['provisional'] ?? false)
+                            <p class="text-sm text-amber-800">Provisional: judging is incomplete.</p>
+                        @endif
                         @if ($isPresenter)
                             <p class="text-xs text-gray-500">{{ $publication->public_access ? 'Public access open' : 'Presenter only' }}</p>
                         @endif

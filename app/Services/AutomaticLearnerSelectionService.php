@@ -59,7 +59,7 @@ class AutomaticLearnerSelectionService
                     continue;
                 }
 
-                foreach (array_slice($award['entries'], 0, $limit) as $entry) {
+                foreach (array_filter($award['entries'], fn (array $entry): bool => $entry['award_rank'] <= $limit) as $entry) {
                     if ($entry['team_member_id'] !== null) {
                         $automatic['team_members'][$contest->id][$entry['team_member_id']] = true;
                         $member = $contest->contestants->firstWhere('id', $entry['contestant_id'])

@@ -156,7 +156,7 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
             ->assertViewHas('contestAwards', function (array $contests): bool {
                 $cdp = collect($contests)->first(fn ($item) => $item['contest']->category->name === 'Collaborative Desktop Publishing');
                 $awards = collect($cdp['awards'])->keyBy('title');
-                $this->assertSame(88.0, $awards['Best News Page (front page)']['entries'][0]['metric_value']);
+                $this->assertSame(1, $awards['Best News Page (front page)']['entries'][0]['metric_value']);
                 $this->assertSame('CURRENT-PUBLISHING-CODE', $awards['Best News Page (front page)']['entries'][0]['blind_code']);
                 $this->assertFalse($awards['Best Sports Page']['configured']);
 
@@ -164,7 +164,7 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
             });
         $this->get(route('dashboards.publishing-special-awards.print'))
             ->assertOk()->assertSee('Blind code')->assertSee('CURRENT-PUBLISHING-CODE')
-            ->assertSee('PUBLISHING TEAM')->assertSee('88.00')->assertSee('Required: Sports Page');
+            ->assertSee('PUBLISHING TEAM')->assertSee('Rank sum')->assertSee('Required: Sports Page');
         $awards = collect(app(BroadcastSpecialAwardsDashboardService::class)->awardsForContest($contest))->keyBy('title');
         $this->assertSame('CURRENT-PUBLISHING-CODE', $awards['Best News Page (front page)']['entries'][0]['blind_code']);
         $this->get(route('dashboards.broadcast-special-awards'))->assertDontSee('PUBLISHING TEAM');
@@ -279,9 +279,9 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
                 $this->assertSame($teams[0]->full_name.' Anchor', $entries[0]['name']);
                 $this->assertSame('ALPHA-CURRENT', $entries[0]['blind_code']);
                 $this->assertSame('BETA-FALLBACK', $entries[1]['blind_code']);
-                $this->assertSame(90.0, $entries[0]['metric_value']);
+                $this->assertSame(1, $entries[0]['metric_value']);
                 $this->assertSame(['Team Alpha School', 'Composite School'], $entries[0]['team_schools']);
-                $this->assertSame(80.0, $entries[1]['metric_value']);
+                $this->assertSame(2, $entries[1]['metric_value']);
                 $combined = $awards['Top 5 Anchors and News Presenters'];
                 $this->assertFalse($combined['configured']);
                 $this->assertSame('News Presenter', $combined['criterion_name']);
@@ -290,7 +290,7 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
                 return true;
             });
         $this->get(route('dashboards.broadcast-special-awards.print'))
-            ->assertOk()->assertSee('Best Anchor')->assertSee('Team Alpha Anchor')->assertSee('90.00')
+            ->assertOk()->assertSee('Best Anchor')->assertSee('Team Alpha Anchor')->assertSee('Rank sum')
             ->assertSee('Blind code')->assertSee('ALPHA-CURRENT')->assertSee('BETA-FALLBACK')
             ->assertSee('Composite schools: Team Alpha School, Composite School');
     }
@@ -364,9 +364,10 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
             $presenterTitle = $contest->category->name === 'TV Script Writing & Broadcasting' ? 'Best Reporter' : 'Best News Presenter';
             $this->assertCount(9, collect($configuration['awards'])->firstWhere('title', $presenterTitle)['entries']);
             $this->assertCount(6, collect($configuration['awards'])->firstWhere('title', 'Best Anchor')['entries']);
-            $this->assertSame('Score percentage', $award['metric_label']);
-            $this->assertSame([98.0, 95.0, 90.0, 85.0, 80.0], array_slice(array_column($award['entries'], 'metric_value'), 0, 5));
-            $this->assertSame(range(1, 12), array_column($award['entries'], 'award_rank'));
+            $this->assertSame('Rank sum', $award['metric_label']);
+            $this->assertSame([1, 2, 3, 4, 5], array_slice(array_column($award['entries'], 'metric_value'), 0, 5));
+            $this->assertGreaterThanOrEqual(12, count($award['entries']));
+            $this->assertLessThanOrEqual(12, max(array_column($award['entries'], 'award_rank')));
             $this->assertStringContainsString($contest->category->name, $award['entries'][0]['name']);
             $this->assertStringContainsString('Team 1', $award['entries'][0]['name']);
             $this->assertStringContainsString('Team 2 Anchor 1', $award['entries'][1]['name']);
@@ -383,7 +384,7 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
             $this->post(route('admin.special-awards.publication', $contest), [
                 'award_title' => $title, 'action' => 'publish', 'confirmed' => 1,
             ])->assertSessionHasNoErrors();
-            $this->assertCount(12, $contest->specialAwardPublications()->where('award_title', $title)->firstOrFail()->award_data['entries']);
+            $this->assertSame(count($award['entries']), count($contest->specialAwardPublications()->where('award_title', $title)->firstOrFail()->award_data['entries']));
         }
         $this->get(route('dashboards.broadcast-special-awards.print'))->assertOk()
             ->assertSee('Top 12 Anchors and News Presenters')->assertSee('Top 12 Anchors and Reporters');
@@ -441,20 +442,158 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
             ->assertDontSee('TV Script Writing &amp; Broadcasting Team 13', false);
     }
 
-    public function test_overall_production_breakdown_shows_submitted_criterion_averages_per_division(): void
+    public function test_special_awards_use_judge_rank_sums_and_share_ties_with_provisional_scores(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        Role::findOrCreate('presenter', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $presenter = User::factory()->create();
+        $presenter->assignRole('presenter');
+        $contests = [];
+        foreach ([
+            ['Radio Script Writing & Broadcasting', 'Infomercial', 'Best Infomercial'],
+            ['Collaborative Desktop Publishing', 'News Page', 'Best News Page (front page)'],
+        ] as [$categoryName, $criterionName, $title]) {
+            $category = ContestCategory::factory()->create(['name' => $categoryName, 'type' => 'group']);
+            $contest = Contest::factory()->for($category, 'category')->create(['status' => 'locked']);
+            $criterion = Criterion::create([
+                'contest_id' => $contest->id, 'name' => $criterionName, 'group_name' => 'General',
+                'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+            ]);
+            $judges = [];
+            foreach (['submitted', 'submitted', 'submitted', 'draft'] as $status) {
+                $judge = Judge::factory()->create();
+                $contest->judges()->attach($judge, ['phase' => null]);
+                JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => $status]);
+                $judges[] = $judge;
+            }
+            $members = [];
+            foreach ([
+                'A' => [100, 35, 35, 0],
+                'B' => [50, 45, 45, 0],
+                'C' => [40, 40, 40, 0],
+                'D' => [40, 35, 10, 0],
+                'Incomplete' => [99, 99],
+            ] as $name => $values) {
+                $team = Contestant::factory()->for($contest)->create(['full_name' => 'Team '.$name]);
+                $members[$name] = TeamMember::factory()->for($team, 'contestant')->create(['name' => 'Member '.$name]);
+                foreach ($values as $index => $score) {
+                    Score::create([
+                        'contest_id' => $contest->id, 'contestant_id' => $team->id,
+                        'judge_id' => $judges[$index]->id, 'criterion_id' => $criterion->id, 'raw_score' => $score,
+                    ]);
+                }
+            }
+            $contests[] = [$contest, $title, $criterion, $judges, $members];
+        }
+
+        $this->actingAs($admin);
+        foreach ($contests as [$contest, $title, $criterion, $judges, $members]) {
+            $award = collect(app(BroadcastSpecialAwardsDashboardService::class)->awardsForContest($contest))->firstWhere('title', $title);
+            $this->assertTrue($award['provisional']);
+            $this->assertSame(['Team B', 'Team A', 'Team C', 'Team D'], array_column($award['entries'], 'name'));
+            $this->assertSame([4, 7, 7, 10], array_column($award['entries'], 'metric_value'));
+            $this->assertSame([1, 2, 2, 4], array_column($award['entries'], 'award_rank'));
+            $this->assertSame(3, $award['entries'][2]['judge_ranks'][$judges[0]->id]);
+            $this->assertSame(3, $award['entries'][3]['judge_ranks'][$judges[0]->id]);
+            $this->post(route('admin.special-awards.publication', $contest), [
+                'award_title' => $title, 'action' => 'publish', 'confirmed' => 1,
+            ])->assertSessionHasNoErrors();
+        }
+        $this->actingAs($presenter)->get(route('public.results.index'))->assertOk()
+            ->assertSee('Provisional: judging is incomplete.');
+        $this->get(route('public.results.presentation'))->assertOk()
+            ->assertSee('Provisional: judging is incomplete.');
+
+        [$contest, $title, $criterion, $judges, $members] = $contests[0];
+        $tied = Contestant::factory()->for($contest)->create(['full_name' => 'Team Tied']);
+        $tiedMember = TeamMember::factory()->for($tied, 'contestant')->create(['name' => 'Tied Winner']);
+        foreach ([50, 45, 45] as $index => $score) {
+            Score::create([
+                'contest_id' => $contest->id, 'contestant_id' => $tied->id,
+                'judge_id' => $judges[$index]->id, 'criterion_id' => $criterion->id, 'raw_score' => $score,
+            ]);
+        }
+        $award = collect(app(BroadcastSpecialAwardsDashboardService::class)->awardsForContest($contest->fresh()))->firstWhere('title', $title);
+        $this->assertSame([1, 1], array_slice(array_column($award['entries'], 'award_rank'), 0, 2));
+        $automatic = app(AutomaticLearnerSelectionService::class)->forContest($contest->fresh())['team_members'][$contest->id];
+        $this->assertArrayHasKey($members['B']->id, $automatic);
+        $this->assertArrayHasKey($tiedMember->id, $automatic);
+    }
+
+    public function test_combined_broadcast_ranks_each_judges_normalized_scores_across_roles(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        foreach ([
+            ['Radio Script Writing & Broadcasting', 'News Presenter', 'Top 5 Anchors and News Presenters'],
+            ['TV Script Writing & Broadcasting', 'Reporter', 'Top 5 Anchors and Reporters'],
+        ] as [$categoryName, $presenterRole, $title]) {
+            $contest = Contest::factory()->for(
+                ContestCategory::factory()->create(['name' => $categoryName, 'type' => 'group']), 'category'
+            )->create();
+            $criteria = [];
+            foreach (['Anchor' => 20, $presenterRole => 10] as $name => $max) {
+                $criteria[$name] = Criterion::create([
+                    'contest_id' => $contest->id, 'name' => $name, 'group_name' => 'Delivery',
+                    'weight_percent' => $max, 'max_points' => $max, 'sort' => 1,
+                ]);
+            }
+            $judges = [];
+            $sheets = [];
+            foreach (range(1, 3) as $number) {
+                $judge = Judge::factory()->create();
+                $contest->judges()->attach($judge, ['phase' => null]);
+                $judges[] = $judge;
+                $sheets[] = JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'submitted']);
+            }
+            foreach ([
+                ['A', 'Anchor', [20, 7, 7]],
+                ['B', $presenterRole, [5, 4.5, 4.5]],
+                ['C', 'Anchor', [8, 8, 8]],
+                ['Incomplete', 'Anchor', [19, 19, null]],
+            ] as [$name, $role, $values]) {
+                $team = Contestant::factory()->for($contest)->create(['full_name' => 'Team '.$name]);
+                TeamMember::factory()->for($team, 'contestant')->create(['name' => 'Member '.$name, 'role' => $role.' 1']);
+                foreach ($values as $index => $score) {
+                    Score::create([
+                        'contest_id' => $contest->id, 'contestant_id' => $team->id,
+                        'judge_id' => $judges[$index]->id, 'criterion_id' => $criteria[$role]->id, 'raw_score' => $score ?? 0,
+                    ]);
+                    if ($score !== null) {
+                        JudgeScoreComponent::create([
+                            'judge_score_sheet_id' => $sheets[$index]->id, 'contestant_id' => $team->id,
+                            'criterion_id' => $criteria[$role]->id, 'position' => 1, 'raw_score' => $score,
+                        ]);
+                    }
+                }
+            }
+            $award = collect(app(BroadcastSpecialAwardsDashboardService::class)->awardsForContest($contest))->firstWhere('title', $title);
+            $this->assertTrue($award['provisional']);
+            $this->assertSame(['Member B', 'Member A', 'Member C'], array_column($award['entries'], 'name'));
+            $this->assertSame([4, 7, 7], array_column($award['entries'], 'metric_value'));
+            $this->assertSame([1, 2, 2], array_column($award['entries'], 'award_rank'));
+            $this->actingAs($admin)->get(route('dashboards.broadcast-special-awards'))
+                ->assertOk()->assertSee('Provisional:');
+        }
+    }
+
+    public function test_overall_production_breakdown_shows_each_judges_subtotal_per_division(): void
     {
         Role::findOrCreate('super_admin', 'web');
         $admin = User::factory()->create();
         $admin->assignRole('super_admin');
         $contests = [];
         foreach ([
-            ['Radio Script Writing & Broadcasting', 'Overall Production', 'RAD'],
-            ['TV Script Writing & Broadcasting', 'Overall Newscast', 'TV'],
-        ] as [$categoryName, $groupName, $prefix]) {
+            ['Radio Script Writing & Broadcasting', 'Overall Production', 'Delivery', 'RAD'],
+            ['TV Script Writing & Broadcasting', 'Overall Newscast', 'Broadcast Presentation', 'TV'],
+        ] as [$categoryName, $groupName, $deliveryGroup, $prefix]) {
             $category = ContestCategory::factory()->create(['name' => $categoryName, 'type' => 'group']);
             $contest = Contest::factory()->for($category, 'category')->create();
             $criteria = [];
-            foreach (['Production Quality' => $groupName, 'Production Timing' => $groupName, 'Other Criterion' => 'Other Group'] as $name => $group) {
+            foreach (['Production Quality' => $groupName, 'Production Timing' => $groupName, 'Delivery Performance' => $deliveryGroup, 'Other Criterion' => 'Other Group'] as $name => $group) {
                 $criteria[$name] = Criterion::create([
                     'contest_id' => $contest->id, 'name' => $name, 'group_name' => $group,
                     'weight_percent' => 25, 'max_points' => 100, 'sort' => count($criteria),
@@ -468,8 +607,8 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
                 $judges[] = $judge;
             }
             foreach ([
-                ['A', ['Production Quality' => [10, 11, 11, 99], 'Production Timing' => [20, 21, 21, 99], 'Other Criterion' => [90, 90, 90, 99]]],
-                ['B', ['Production Quality' => [9, 9, 9, 99], 'Production Timing' => [10, 10, 10, 99]]],
+                ['A', ['Production Quality' => [10, 11, 11, 99], 'Production Timing' => [20, 21, 21, 99], 'Delivery Performance' => [1, 1, 1, 99], 'Other Criterion' => [90, 90, 90, 99]]],
+                ['B', ['Production Quality' => [9, 9, 9, 99], 'Production Timing' => [10, 10, 10, 99], 'Delivery Performance' => [15, 15, 15, 99]]],
                 ['C', ['Production Quality' => [8, 8, 8, 99]]],
             ] as [$suffix, $scores]) {
                 $division = Division::factory()->create(['code' => $prefix.$suffix]);
@@ -488,9 +627,9 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
 
         $response = $this->actingAs($admin)->get(route('dashboards.broadcast-special-awards'))
             ->assertOk()->assertSee('View breakdown')
-            ->assertSee('Production Quality')->assertSee('Production Timing')
-            ->assertSee('10.6667')->assertSee('20.6667')->assertSee('Subtotal: 31.33')
-            ->assertSee('Averages are rounded for display; the subtotal uses unrounded averages.')
+            ->assertSee('Production Quality')->assertSee('Production Timing')->assertSee('Delivery Performance')
+            ->assertSee('10.00')->assertSee('20.00')->assertSee('Subtotal: 31.00')->assertSee('Subtotal: 34.00')
+            ->assertSee('Rank sum: 3')->assertSee('Provisional:')
             ->assertDontSee('Other Criterion');
         $this->assertSame(4, substr_count($response->getContent(), '>View breakdown</summary>'));
 
@@ -498,14 +637,16 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
             $configuration = collect($response->viewData('contestAwards'))->firstWhere('contest.id', $contest->id);
             $entries = collect($configuration['awards'])->firstWhere('title', 'Best Overall Production')['entries'];
             $this->assertCount(2, $entries);
-            $this->assertSame($prefix.'A', $entries[0]['division']);
-            $this->assertSame(31.33, $entries[0]['metric_value']);
-            $this->assertSame(['Production Quality', 'Production Timing'], array_column($entries[0]['breakdown'], 'criterion'));
-            $this->assertEqualsWithDelta(32 / 3, $entries[0]['breakdown'][0]['average'], 0.000001);
-            $this->assertEqualsWithDelta(62 / 3, $entries[0]['breakdown'][1]['average'], 0.000001);
-            $this->assertSame($prefix.'B', $entries[1]['division']);
-            $this->assertSame(19.0, $entries[1]['metric_value']);
-            $this->assertSame([9.0, 10.0], array_column($entries[1]['breakdown'], 'average'));
+            $this->assertSame($prefix.'B', $entries[0]['division']);
+            $this->assertSame(3, $entries[0]['metric_value']);
+            $breakdowns = array_values($entries[0]['breakdown']);
+            $this->assertSame(['Production Quality', 'Production Timing', 'Delivery Performance'], array_column($breakdowns[0]['criteria'], 'criterion'));
+            $this->assertSame([9.0, 10.0, 15.0], array_column($breakdowns[0]['criteria'], 'score'));
+            $this->assertSame([34.0, 34.0, 34.0], array_column($breakdowns, 'subtotal'));
+            $this->assertSame([1, 1, 1], array_column($breakdowns, 'rank'));
+            $this->assertSame($prefix.'A', $entries[1]['division']);
+            $this->assertSame(6, $entries[1]['metric_value']);
+            $this->assertSame([10.0, 20.0, 1.0], array_column(array_values($entries[1]['breakdown'])[0]['criteria'], 'score'));
             $response->assertSee("View overall production breakdown for {$prefix}A, {$prefix} Team A");
             $response->assertSee("View overall production breakdown for {$prefix}B, {$prefix} Team B");
         }
@@ -646,12 +787,13 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
             $entries = collect($configuration['awards'])->firstWhere('title', $awardName)['entries'];
             $this->assertCount(count($positions), $entries);
             $this->assertSame($categoryName.' Member 4', $entries[0]['name']);
-            $this->assertSame(9.0, $entries[0]['metric_value']);
+            $this->assertSame(3, $entries[0]['metric_value']);
             $offset = 1;
             $this->assertSame($categoryName.' Member 2', $entries[$offset]['name']);
-            $this->assertSame(8.0, $entries[$offset]['metric_value']);
-            $this->assertSame(6.5, $entries[$offset + 1]['metric_value']);
-            $this->assertSame(6.0, $entries[$offset + 2]['metric_value']);
+            $this->assertSame(5, $entries[$offset]['metric_value']);
+            $this->assertSame(6, $entries[$offset + 1]['metric_value']);
+            $this->assertSame(6, $entries[$offset + 2]['metric_value']);
+            $this->assertSame($entries[$offset + 1]['award_rank'], $entries[$offset + 2]['award_rank']);
 
             TeamMember::create(['contestant_id' => $team->id, 'name' => 'Duplicate', 'role' => $criterionName.' 2']);
             $response = $this->get(route('dashboards.broadcast-special-awards'))->assertOk();

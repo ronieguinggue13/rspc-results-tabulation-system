@@ -55,7 +55,7 @@ class BroadcastSpecialAwardsDashboardService
                 'title' => 'Best Overall Production',
                 'scope' => 'Team',
                 'source' => 'group_subtotal',
-                'criterion_group' => 'Overall Production',
+                'criterion_groups' => ['Overall Production', 'Delivery'],
             ],
         ],
         'TV Script Writing & Broadcasting' => [
@@ -102,7 +102,7 @@ class BroadcastSpecialAwardsDashboardService
                 'title' => 'Best Overall Production',
                 'scope' => 'Team',
                 'source' => 'group_subtotal',
-                'criterion_group' => 'Overall Newscast',
+                'criterion_groups' => ['Overall Newscast', 'Broadcast Presentation'],
             ],
         ],
         'Collaborative Desktop Publishing' => [
@@ -167,12 +167,12 @@ class BroadcastSpecialAwardsDashboardService
         $criteria = $contest->criteria->isNotEmpty()
             ? $contest->criteria
             : $contest->category->criteria;
-        [$scores, $individualScores] = $this->submittedScores($contest);
+        [$scores, $individualScores, $judges, $missingJudges] = $this->submittedScores($contest);
         $definitions = self::AWARDS[$contest->category->name] ?? [];
         $awards = [];
 
         foreach ($definitions as $definition) {
-            $awards[] = $this->award($contest, $criteria, $scores, $individualScores, $definition);
+            $awards[] = $this->award($contest, $criteria, $scores, $individualScores, $judges, $missingJudges, $definition);
         }
 
         $combinedRoles = match ($contest->category->name) {
@@ -181,8 +181,17 @@ class BroadcastSpecialAwardsDashboardService
             default => [],
         };
         if ($combinedRoles !== []) {
-            $awards[] = $this->combinedIndividualAward($awards, $criteria, $combinedRoles);
+            $awards[] = $this->combinedIndividualAward($awards, $criteria, $combinedRoles, $judges);
         }
+
+        $limit = $combinedRoles !== [] ? self::BROADCAST_LIMIT : 5;
+        foreach ($awards as &$award) {
+            $award['entries'] = array_values(array_filter(
+                $award['entries'],
+                fn (array $entry): bool => $entry['award_rank'] <= $limit
+            ));
+        }
+        unset($award);
 
         return [
             'contest' => $contest,
@@ -190,10 +199,11 @@ class BroadcastSpecialAwardsDashboardService
         ];
     }
 
-    private function combinedIndividualAward(array $awards, Collection $criteria, array $roles): array
+    private function combinedIndividualAward(array $awards, Collection $criteria, array $roles, array $judges): array
     {
         $entries = [];
         $missingCriteria = [];
+        $provisional = false;
 
         foreach ($roles as $awardTitle => $criterionName) {
             $criterion = $this->criterionByName($criteria, $criterionName);
@@ -204,52 +214,52 @@ class BroadcastSpecialAwardsDashboardService
             }
 
             $award = collect($awards)->firstWhere('title', $awardTitle);
+            $provisional = $provisional || $award['provisional'];
             foreach ($award['entries'] as $entry) {
-                $entry['metric_value'] = round((float) $entry['metric_value'] * 100 / (float) $criterion->max_points, 10);
-                $entry['metric_label'] = 'Score percentage';
+                $entry['judge_scores'] = array_map(
+                    fn (float $score): float => round($score * 100 / (float) $criterion->max_points, 10),
+                    $entry['judge_scores']
+                );
                 $entries[] = $entry;
             }
         }
 
-        usort($entries, fn (array $first, array $second): int => ((float) $second['metric_value'] <=> (float) $first['metric_value'])
-            ?: $this->compareTeamResult($first, $second)
-            ?: strcasecmp($first['name'], $second['name'])
-        );
-        $entries = $missingCriteria === [] ? array_slice($entries, 0, self::BROADCAST_LIMIT) : [];
-        foreach ($entries as $index => &$entry) {
-            $entry['award_rank'] = $index + 1;
-        }
-        unset($entry);
+        $entries = $missingCriteria === [] ? $this->rankEntries($entries, $judges) : [];
 
         return [
             // The stored title identifies existing publications and automatic selections.
             'title' => 'Top 5 Anchors and '.(in_array('Reporter', $roles, true) ? 'Reporters' : 'News Presenters'),
             'display_title' => 'Top 12 Anchors and '.(in_array('Reporter', $roles, true) ? 'Reporters' : 'News Presenters'),
             'scope' => 'Individual member',
-            'metric_label' => 'Score percentage',
+            'metric_label' => 'Rank sum',
             'configured' => $missingCriteria === [],
             'criterion_name' => implode(', ', $missingCriteria) ?: null,
+            'provisional' => $provisional,
             'entries' => $entries,
         ];
     }
 
-    private function award(Contest $contest, Collection $criteria, array $scores, array $individualScores, array $definition): array
+    private function award(Contest $contest, Collection $criteria, array $scores, array $individualScores, array $judges, bool $missingJudges, array $definition): array
     {
         $source = $definition['source'];
         $awardCriteria = match ($source) {
             'criterion' => $this->criterionByName($criteria, $definition['criterion']),
             'group_subtotal' => $criteria->filter(
-                fn (Criterion $criterion): bool => strcasecmp(
-                    trim((string) $criterion->group_name),
-                    $definition['criterion_group']
-                ) === 0
+                fn (Criterion $criterion): bool => in_array(
+                    mb_strtolower(trim((string) $criterion->group_name)),
+                    array_map('mb_strtolower', $definition['criterion_groups']),
+                    true
+                )
             )->values(),
             default => collect(),
         };
         $configured = $source === 'final_rank'
             || ($source === 'criterion' && $awardCriteria instanceof Criterion)
-            || ($source === 'group_subtotal' && $awardCriteria->isNotEmpty());
+            || ($source === 'group_subtotal' && $awardCriteria->contains(
+                fn (Criterion $criterion): bool => strcasecmp(trim((string) $criterion->group_name), $definition['criterion_groups'][0]) === 0
+            ));
         $entries = [];
+        $provisional = $missingJudges;
 
         if ($configured) {
             foreach ($contest->contestants as $contestant) {
@@ -273,17 +283,6 @@ class BroadcastSpecialAwardsDashboardService
                     continue;
                 }
 
-                $breakdown = $source === 'group_subtotal'
-                    ? $this->groupSubtotal($scores, $contestant->id, $awardCriteria)
-                    : null;
-                $score = $source === 'criterion'
-                    ? $this->scoreFor($scores, $contestant->id, $awardCriteria->id)
-                    : ($breakdown['subtotal'] ?? null);
-
-                if ($score === null) {
-                    continue;
-                }
-
                 if (isset($definition['roles'])) {
                     $componentLabels = $source === 'criterion'
                         ? ScoreComponents::labels($contest, $awardCriteria)
@@ -293,9 +292,22 @@ class BroadcastSpecialAwardsDashboardService
                             $members = $contestant->teamMembers->filter(
                                 fn (TeamMember $member): bool => RoleTaskList::contains($member->role, $label)
                             );
-                            $individualScore = $individualScores[$contestant->id][$awardCriteria->id][$index + 1] ?? null;
-                            if ($members->count() === 1 && $individualScore !== null) {
-                                $entries[] = $this->entry($contestant, $members->first(), $individualScore, null, 'Individual average');
+                            if ($members->count() === 1) {
+                                $judgeScores = [];
+                                foreach ($judges as $judgeId => $judgeName) {
+                                    if (isset($scores[$judgeId][$contestant->id][$awardCriteria->id], $individualScores[$judgeId][$contestant->id][$awardCriteria->id][$index + 1])) {
+                                        $judgeScores[$judgeId] = $individualScores[$judgeId][$contestant->id][$awardCriteria->id][$index + 1];
+                                    }
+                                }
+                                if ($judges !== [] && count($judgeScores) === count($judges)) {
+                                    $entry = $this->entry($contestant, $members->first(), null, null, 'Rank sum');
+                                    $entry['judge_scores'] = $judgeScores;
+                                    $entries[] = $entry;
+                                } else {
+                                    $provisional = true;
+                                }
+                            } elseif ($members->count() > 1) {
+                                $provisional = true;
                             }
                         }
 
@@ -304,60 +316,88 @@ class BroadcastSpecialAwardsDashboardService
 
                     foreach ($contestant->teamMembers as $member) {
                         if (RoleTaskList::matchesAny($member->role, $definition['roles'])) {
-                            $entries[] = $this->entry($contestant, $member, $score, null, 'Average score');
+                            $judgeScores = [];
+                            foreach ($judges as $judgeId => $judgeName) {
+                                if (isset($scores[$judgeId][$contestant->id][$awardCriteria->id])) {
+                                    $judgeScores[$judgeId] = $scores[$judgeId][$contestant->id][$awardCriteria->id];
+                                }
+                            }
+                            if ($judges !== [] && count($judgeScores) === count($judges)) {
+                                $entry = $this->entry($contestant, $member, null, null, 'Rank sum');
+                                $entry['judge_scores'] = $judgeScores;
+                                $entries[] = $entry;
+                            } else {
+                                $provisional = true;
+                            }
                         }
                     }
                 } else {
-                    $entry = $this->entry(
-                        $contestant,
-                        null,
-                        $score,
-                        null,
-                        $source === 'group_subtotal' ? 'Subtotal' : 'Average score'
-                    );
-                    if ($breakdown !== null) {
-                        $entry['breakdown'] = $breakdown['criteria'];
+                    $judgeScores = [];
+                    $breakdown = [];
+                    foreach ($judges as $judgeId => $judgeName) {
+                        if ($source === 'group_subtotal') {
+                            $subtotal = $this->groupSubtotal($scores[$judgeId][$contestant->id] ?? [], $awardCriteria);
+                            if ($subtotal !== null) {
+                                $judgeScores[$judgeId] = $subtotal['subtotal'];
+                                $breakdown[$judgeId] = ['judge' => $judgeName, ...$subtotal];
+                            }
+                        } elseif (isset($scores[$judgeId][$contestant->id][$awardCriteria->id])) {
+                            $judgeScores[$judgeId] = $scores[$judgeId][$contestant->id][$awardCriteria->id];
+                        }
                     }
-                    $entries[] = $entry;
+                    if ($judges !== [] && count($judgeScores) === count($judges)) {
+                        $entry = $this->entry($contestant, null, null, null, 'Rank sum');
+                        $entry['judge_scores'] = $judgeScores;
+                        if ($source === 'group_subtotal') {
+                            $entry['breakdown'] = $breakdown;
+                        }
+                        $entries[] = $entry;
+                    } else {
+                        $provisional = true;
+                    }
                 }
             }
         }
 
-        usort($entries, function (array $first, array $second) use ($source): int {
-            if ($source === 'final_rank') {
-                return ($first['metric_value'] <=> $second['metric_value'])
-                    ?: $this->compareTeamResult($first, $second)
-                    ?: strcasecmp($first['name'], $second['name']);
+        if ($source === 'final_rank') {
+            usort($entries, fn (array $a, array $b): int => ($a['metric_value'] <=> $b['metric_value']) ?: strcasecmp($a['name'], $b['name']));
+            foreach ($entries as &$entry) {
+                $entry['award_rank'] = $entry['metric_value'];
             }
-
-            return ((float) $second['metric_value'] <=> (float) $first['metric_value'])
-                ?: $this->compareTeamResult($first, $second)
-                ?: strcasecmp($first['name'], $second['name']);
-        });
-
-        $limit = in_array($contest->category->name, ['Radio Script Writing & Broadcasting', 'TV Script Writing & Broadcasting'], true)
-            ? self::BROADCAST_LIMIT
-            : 5;
-        $entries = array_slice($entries, 0, $limit);
-        foreach ($entries as $index => &$entry) {
-            $entry['award_rank'] = $index + 1;
+            unset($entry);
+            $provisional = false;
+        } else {
+            $entries = $this->rankEntries($entries, $judges);
         }
-        unset($entry);
 
         return [
             'title' => $definition['title'],
             'scope' => $definition['scope'],
             'metric_label' => $source === 'final_rank'
                 ? 'Final team rank'
-                : ($source === 'group_subtotal' ? 'Subtotal' : 'Average score'),
+                : 'Rank sum',
             'configured' => $configured,
             'criterion_name' => $definition['criterion'] ?? null,
+            'provisional' => $provisional,
             'entries' => $entries,
         ];
     }
 
     private function submittedScores(Contest $contest): array
     {
+        $assignments = DB::table('contest_judge as assignments')
+            ->join('judges', 'judges.id', '=', 'assignments.judge_id')
+            ->leftJoin('judge_score_sheets as sheets', function (JoinClause $join): void {
+                $join->on('sheets.contest_id', '=', 'assignments.contest_id')
+                    ->on('sheets.judge_id', '=', 'assignments.judge_id')
+                    ->on('sheets.phase_key', '=', 'assignments.phase_key');
+            })
+            ->where('assignments.contest_id', $contest->id)
+            ->where('assignments.phase_key', 0)
+            ->select('judges.id', 'judges.name', 'sheets.status')
+            ->get();
+        $judges = $assignments->where('status', 'submitted')->pluck('name', 'id')->all();
+        $missingJudges = $assignments->isEmpty() || count($judges) !== $assignments->count();
         $rows = DB::table('scores as scores')
             ->join('judge_score_sheets as sheets', function (JoinClause $join): void {
                 $join->on('sheets.contest_id', '=', 'scores.contest_id')
@@ -373,16 +413,12 @@ class BroadcastSpecialAwardsDashboardService
             })
             ->where('scores.contest_id', $contest->id)
             ->whereNull('scores.phase')
-            ->select('scores.contestant_id', 'scores.criterion_id')
-            ->selectRaw('AVG(scores.raw_score) as average_score, COUNT(*) as judge_count')
-            ->groupBy('scores.contestant_id', 'scores.criterion_id')
+            ->select('scores.judge_id', 'scores.contestant_id', 'scores.criterion_id', 'scores.raw_score')
             ->get();
 
         $scores = [];
-        $judgeCounts = [];
         foreach ($rows as $row) {
-            $scores[$row->contestant_id][$row->criterion_id] = (float) $row->average_score;
-            $judgeCounts[$row->contestant_id][$row->criterion_id] = (int) $row->judge_count;
+            $scores[$row->judge_id][$row->contestant_id][$row->criterion_id] = (float) $row->raw_score;
         }
 
         $components = DB::table('judge_score_components as components')
@@ -403,19 +439,15 @@ class BroadcastSpecialAwardsDashboardService
             ->whereNull('sheets.phase')
             ->where('sheets.status', 'submitted')
             ->whereNotNull('components.raw_score')
-            ->select('components.contestant_id', 'components.criterion_id', 'components.position')
-            ->selectRaw('AVG(components.raw_score) as average_score, COUNT(*) as judge_count')
-            ->groupBy('components.contestant_id', 'components.criterion_id', 'components.position')
+            ->select('sheets.judge_id', 'components.contestant_id', 'components.criterion_id', 'components.position', 'components.raw_score')
             ->get();
 
         $individualScores = [];
         foreach ($components as $component) {
-            if ((int) $component->judge_count === ($judgeCounts[$component->contestant_id][$component->criterion_id] ?? 0)) {
-                $individualScores[$component->contestant_id][$component->criterion_id][$component->position] = (float) $component->average_score;
-            }
+            $individualScores[$component->judge_id][$component->contestant_id][$component->criterion_id][$component->position] = (float) $component->raw_score;
         }
 
-        return [$scores, $individualScores];
+        return [$scores, $individualScores, $judges, $missingJudges];
     }
 
     private function criterionByName(Collection $criteria, string $name): ?Criterion
@@ -425,23 +457,18 @@ class BroadcastSpecialAwardsDashboardService
         );
     }
 
-    private function scoreFor(array $scores, int $contestantId, int $criterionId): ?float
-    {
-        return $scores[$contestantId][$criterionId] ?? null;
-    }
-
-    private function groupSubtotal(array $scores, int $contestantId, Collection $criteria): ?array
+    private function groupSubtotal(array $scores, Collection $criteria): ?array
     {
         $subtotal = 0.0;
         $breakdown = [];
         foreach ($criteria as $criterion) {
-            $average = $this->scoreFor($scores, $contestantId, $criterion->id);
-            if ($average === null) {
+            $score = $scores[$criterion->id] ?? null;
+            if ($score === null) {
                 return null;
             }
 
-            $subtotal += $average;
-            $breakdown[] = ['criterion' => $criterion->name, 'average' => $average];
+            $subtotal += $score;
+            $breakdown[] = ['criterion' => $criterion->name, 'score' => $score];
         }
 
         return ['subtotal' => round($subtotal, 2), 'criteria' => $breakdown];
@@ -479,12 +506,40 @@ class BroadcastSpecialAwardsDashboardService
         ];
     }
 
-    private function compareTeamResult(array $first, array $second): int
+    private function rankEntries(array $entries, array $judges): array
     {
-        $firstRank = $first['team_rank'] ?? PHP_INT_MAX;
-        $secondRank = $second['team_rank'] ?? PHP_INT_MAX;
+        if ($entries === []) {
+            return [];
+        }
 
-        return ($firstRank <=> $secondRank)
-            ?: (($first['rank_sum'] ?? PHP_INT_MAX) <=> ($second['rank_sum'] ?? PHP_INT_MAX));
+        foreach ($entries as &$entry) {
+            $entry['metric_value'] = 0;
+            $entry['judge_ranks'] = [];
+        }
+        unset($entry);
+
+        foreach (array_keys($judges) as $judgeId) {
+            $values = array_column($entries, 'judge_scores');
+            $judgeScores = array_column($values, $judgeId);
+            rsort($judgeScores, SORT_NUMERIC);
+            foreach ($entries as &$entry) {
+                $score = $entry['judge_scores'][$judgeId];
+                $rank = 1 + count(array_filter($judgeScores, fn (float $other): bool => $other > $score));
+                $entry['judge_ranks'][$judgeId] = $rank;
+                $entry['metric_value'] = ($entry['metric_value'] ?? 0) + $rank;
+                if (isset($entry['breakdown'][$judgeId])) {
+                    $entry['breakdown'][$judgeId]['rank'] = $rank;
+                }
+            }
+            unset($entry);
+        }
+
+        usort($entries, fn (array $a, array $b): int => ($a['metric_value'] <=> $b['metric_value']) ?: strcasecmp($a['name'], $b['name']));
+        foreach ($entries as &$entry) {
+            $entry['award_rank'] = 1 + count(array_filter($entries, fn (array $other): bool => $other['metric_value'] < $entry['metric_value']));
+        }
+        unset($entry);
+
+        return $entries;
     }
 }
