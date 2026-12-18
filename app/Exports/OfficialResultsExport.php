@@ -21,21 +21,31 @@ class OfficialResultsExport implements FromCollection, WithHeadings
                     ? $entry->teamMembers->pluck('name')->all()
                     : [$entry->full_name];
 
-                return array_map(fn ($name): array => [
-                    'rank' => $entry->announcedRankOverride?->rank ?? $result->final_rank,
-                    'code' => $this->contest->category->type === 'group'
-                        ? ($entry->phaseCodes->firstWhere('phase', 1)?->code ?? $entry->pen_name) : $entry->pen_name,
-                    'division' => $entry->division->code,
-                    'registration_id' => $entry->registration_id,
-                    'complete_name' => $name,
-                    'rank_sum_or_score' => $result->rank_sum,
-                    'tiebreak_note' => $result->tiebreak_note,
-                ], $names);
+                return array_map(function ($name) use ($entry, $result): array {
+                    $row = [
+                        'rank' => $entry->announcedRankOverride?->rank ?? $result->final_rank,
+                        'code' => $this->contest->category->type === 'group'
+                            ? ($entry->phaseCodes->firstWhere('phase', 1)?->code ?? $entry->pen_name) : $entry->pen_name,
+                        'division' => $entry->division->code,
+                        'registration_id' => $entry->registration_id,
+                        'complete_name' => $name,
+                    ];
+                    if ($this->contest->category->type === 'group') {
+                        $row['team'] = $entry->full_name;
+                    }
+
+                    return $row + ['rank_sum_or_score' => $result->rank_sum, 'tiebreak_note' => $result->tiebreak_note];
+                }, $names);
             });
     }
 
     public function headings(): array
     {
-        return ['Rank', 'Blind Code', 'Division', 'Registration ID', 'Complete Name', 'Rank Sum / Score', 'Committee Note'];
+        $headings = ['Rank', 'Blind Code', 'Division', 'Registration ID', 'Complete Name'];
+        if ($this->contest->category->type === 'group') {
+            $headings[] = 'Team';
+        }
+
+        return [...$headings, 'Rank Sum / Score', 'Committee Note'];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exports\OfficialResultsExport;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
@@ -15,7 +16,6 @@ use App\Models\LearnerContestant;
 use App\Models\Score;
 use App\Models\TeamMember;
 use App\Models\User;
-use App\Exports\OfficialResultsExport;
 use App\Services\Reports\ReportDataService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -57,6 +57,7 @@ class ReportTest extends TestCase
         $this->actingAs($admin)->get(route('admin.reports.contest.preview', $contest))->assertOk()
             ->assertSee('TEAM 1 MEMBER 1')->assertSee('TEAM 5 MEMBER 2')->assertDontSee('TEAM 6 MEMBER 1');
         $this->patch($rankUrl, ['announced_rank' => 0])->assertSessionHasErrors('announced_rank');
+        $this->patch($rankUrl, [])->assertSessionHasErrors('announced_rank');
         $this->patch($rankUrl, ['announced_rank' => 1])->assertRedirect();
         $this->assertSame(6, $entries[6]->fresh()->finalResult->final_rank);
         $data = app(ReportDataService::class)->officialReportResults($contest);
@@ -72,10 +73,55 @@ class ReportTest extends TestCase
         $export = (new OfficialResultsExport($contest))->collection();
         $this->assertCount(12, $export);
         $this->assertSame(1, $export->firstWhere('complete_name', 'TEAM 6 MEMBER 1')['rank']);
+        $this->assertSame('TEAM 6', $export->firstWhere('complete_name', 'TEAM 6 MEMBER 2')['team']);
+        $download = $this->get(route('admin.reports.contest.xlsx', $contest))->assertOk()
+            ->assertDownload("official-results-contest-{$contest->id}.xlsx");
+        $path = $download->baseResponse->getFile()->getPathname();
+        try {
+            $sheet = IOFactory::load($path)->getActiveSheet();
+            $this->assertSame('Team', $sheet->getCell('F1')->getValue());
+            $this->assertSame('TEAM 6 MEMBER 1', $sheet->getCell('E4')->getValue());
+            $this->assertSame('TEAM 6 MEMBER 2', $sheet->getCell('E5')->getValue());
+            $this->assertSame('TEAM 6', $sheet->getCell('F5')->getValue());
+        } finally {
+            unlink($path);
+        }
+        $entries[6]->finalResult()->update(['final_rank' => 7]);
+        $this->assertSame(1, $entries[6]->fresh()->announcedRankOverride->rank);
+        $this->assertSame(7, $entries[6]->fresh()->finalResult->final_rank);
         $this->assertDatabaseHas('audit_logs', ['action' => 'updated_announced_rank', 'model_id' => (string) $entries[6]->id]);
         $this->patch($rankUrl, ['announced_rank' => ''])->assertRedirect();
         $this->assertDatabaseMissing('announced_rank_overrides', ['contestant_id' => $entries[6]->id]);
         $this->get(route('admin.reports.contest.preview', $contest))->assertDontSee('TEAM 6 MEMBER 1');
+    }
+
+    public function test_official_preview_includes_ties_at_rank_five_and_excludes_ineligible_entries(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']), 'category'
+        )->create();
+        foreach ([
+            ['First', 1, false],
+            ['Fifth A', 5, false],
+            ['Fifth B', 5, false],
+            ['Sixth', 6, false],
+            ['Disqualified', 1, true],
+            ['NO ENTRY', 1, false],
+        ] as [$name, $rank, $disqualified]) {
+            $entry = Contestant::factory()->for($contest)->create(['full_name' => $name]);
+            FinalResult::create([
+                'contest_id' => $contest->id, 'contestant_id' => $entry->id, 'final_rank' => $rank,
+                'rank_sum' => $rank, 'is_disqualified' => $disqualified,
+            ]);
+        }
+        $this->actingAs($admin)->get(route('admin.reports.contest.preview', $contest))->assertOk()
+            ->assertSee('First')->assertSee('Fifth A')->assertSee('Fifth B')
+            ->assertDontSee('Disqualified')->assertDontSee('NO ENTRY');
+        $names = (new OfficialResultsExport($contest))->collection()->pluck('complete_name')->all();
+        $this->assertSame(['First', 'Fifth A', 'Fifth B'], $names);
     }
 
     public function test_national_qualifier_list_combines_selections_and_allows_super_admin_source_overrides(): void
@@ -101,6 +147,14 @@ class ReportTest extends TestCase
         ]);
         TeamMember::factory()->for($team, 'contestant')->create(['name' => 'NOT QUALIFIED']);
         FinalResult::create(['contest_id' => $group->id, 'contestant_id' => $team->id, 'final_rank' => 2, 'rank_sum' => 2]);
+        $cdp = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Collaborative Desktop Publishing']), 'category'
+        )->create();
+        $cdpTeam = Contestant::factory()->for($cdp)->create();
+        TeamMember::factory()->for($cdpTeam, 'contestant')->create([
+            'name' => 'AUTO AND MANUAL MEMBER', 'role' => 'Editor', 'is_national_qualifier' => true,
+        ]);
+        FinalResult::create(['contest_id' => $cdp->id, 'contestant_id' => $cdpTeam->id, 'final_rank' => 1, 'rank_sum' => 1]);
         $roleUrl = route('admin.reports.qualifiers.role', [$group, $team, $member]);
         $rankUrl = route('admin.reports.contest.rank', [$group, $team]);
         $this->actingAs($rtwg)->get(route('admin.reports.national-qualifiers'))->assertOk()
@@ -111,8 +165,9 @@ class ReportTest extends TestCase
         $this->patch($rankUrl, ['announced_rank' => 4])->assertRedirect();
         $this->assertSame('Anchor 1', $member->fresh()->role);
         $this->assertSame(2, $team->fresh()->finalResult->final_rank);
-        $this->get(route('admin.reports.national-qualifiers'))->assertOk()
+        $response = $this->get(route('admin.reports.national-qualifiers'))->assertOk()
             ->assertSee('Anchor 1')->assertSee('MANUAL QUALIFIER')->assertSee('Save rank');
+        $this->assertSame(1, substr_count($response->getContent(), 'AUTO AND MANUAL MEMBER'));
         $this->assertDatabaseHas('audit_logs', ['action' => 'updated_qualifier_role', 'model_id' => (string) $member->id]);
         $other = TeamMember::factory()->create();
         $this->patch(route('admin.reports.qualifiers.role', [$group, $team, $other]), ['role' => 'Anchor'])->assertNotFound();

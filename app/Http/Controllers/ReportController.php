@@ -74,7 +74,7 @@ class ReportController extends Controller
         $learners = collect();
         foreach ($automatic['qualifiers'] as $row) {
             $learner = $row['learner'];
-            $row['contestant']->loadMissing(['division', 'announcedRankOverride']);
+            $row['contestant']->loadMissing(['division', 'announcedRankOverride', 'finalResult']);
             $key = ($learner instanceof TeamMember ? 'member-' : 'contestant-').$learner->id;
             $learners->put($key, [
                 'contest' => $row['contest'], 'entry' => $row['contestant'],
@@ -442,7 +442,7 @@ class ReportController extends Controller
         abort_unless($contestant->contest_id === $contest->id, 404);
         abort_unless($contestant->full_name !== 'NO ENTRY' && $contestant->finalResult()
             ->where('is_disqualified', false)->where('final_rank', '>', 0)->exists(), 422, 'Only eligible ranked entries can have an announced rank.');
-        $validated = $request->validate(['announced_rank' => ['nullable', 'integer', 'min:1', 'max:100000']]);
+        $validated = $request->validate(['announced_rank' => ['present', 'nullable', 'integer', 'min:1', 'max:100000']]);
         $rank = isset($validated['announced_rank']) ? (int) $validated['announced_rank'] : null;
 
         DB::transaction(function () use ($request, $contestant, $rank): void {

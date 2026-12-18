@@ -31,7 +31,7 @@
             </tr>
         </thead>
         <tbody>
-            @foreach ($results as $result)
+            @forelse ($results as $result)
                 <tr>
                     <td class="rank">{{ $result->contestant->announcedRankOverride?->rank ?? $result->final_rank }}</td>
                     <td>{{ $result->contestant->division->code }}</td>
@@ -41,7 +41,9 @@
                         @if ($contest->category->type === 'group')
                             @foreach ($result->contestant->teamMembers as $member)
                                 <div>{{ $member->name }}@if ($member->role) — {{ $member->role }}@endif</div>
-                            @endforeach
+                            @empty
+                                <tr><td colspan="5">No eligible results in the top five.</td></tr>
+                            @endforelse
                         @endif
                     </td>
                     <td>{{ $result->rank_sum }}</td>

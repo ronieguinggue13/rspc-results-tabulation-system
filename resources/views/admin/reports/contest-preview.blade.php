@@ -2,6 +2,7 @@
     <x-slot name="header"><h2 class="font-semibold text-xl">Official Results Preview</h2></x-slot>
     <div class="mx-auto max-w-7xl space-y-6 p-6">
         <h3 class="font-semibold">{{ $contest->category->name }} · {{ $contest->level }} · {{ $contest->language }}</h3>
+        <p>Contest status: {{ ucfirst($contest->status) }}. Unpublished results are provisional.</p>
         <p>Announced ranks affect official reports only. Calculated results, standings and automatic qualification remain unchanged. Equal ranks are allowed.</p>
         @if (session('status'))<p role="status">{{ session('status') }}</p>@endif
         @if ($errors->any())<div role="alert">{{ $errors->first() }}</div>@endif

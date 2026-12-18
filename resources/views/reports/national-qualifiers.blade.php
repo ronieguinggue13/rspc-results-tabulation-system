@@ -1,6 +1,7 @@
 <x-app-layout>
     <x-slot name="header"><h2 class="font-semibold text-xl">National Qualifier List</h2></x-slot>
     <div class="mx-auto max-w-7xl space-y-4 p-6">
+        <h1 class="print-title">National Qualifier List</h1>
         <p>Includes automatic and manually selected qualifiers. Announced rank overrides affect official reports only, not calculated rankings or qualification. Team ranks apply to every member.</p>
         @role('super_admin')
             <p>Role changes update the team roster and can change special-award eligibility. Leave the rank override empty to use the calculated rank.</p>
@@ -27,7 +28,7 @@
                                 @if ($learner instanceof \App\Models\TeamMember)
                                     {{ $learner->role ?: '—' }}
                                     @role('super_admin')
-                                        <form method="POST" action="{{ route('admin.reports.qualifiers.role', [$contest, $entry, $learner]) }}">
+                                        <form method="POST" action="{{ route('admin.reports.qualifiers.role', [$contest, $entry, $learner]) }}" onsubmit="return confirm('Update the team roster role? This can change special-award eligibility.')">
                                             @csrf @method('PATCH')
                                             <label for="role-{{ $learner->id }}">Change role</label>
                                             <input id="role-{{ $learner->id }}" name="role" required maxlength="255" value="{{ $learner->role }}" class="w-40 rounded border-gray-300">
@@ -63,5 +64,5 @@
             </table>
         </div>
     </div>
-    <style>@media print { header, nav, button, form, a { display: none !important; } }</style>
+    <style>.print-title { display: none; } @media print { header, nav, button, form, a { display: none !important; } .print-title { display: block; } }</style>
 </x-app-layout>
