@@ -26,6 +26,7 @@
                 Top 5 awards are ranked separately for each contest configuration. Anchor, News Presenter, and Reporter awards
                 use each member's individual scores and require uniquely numbered roles and scores from every submitted, assigned judge sheet;
                 older combined scores remain team-level only. Other individual awards use the matching role and team score.
+                The combined Top 5 compares individual scores as percentages of their respective criterion maximums.
                 Overall production uses the rubric's production-group subtotal. TV Best Director follows the final team rank.
                 @endif
             </div>

@@ -172,9 +172,60 @@ class BroadcastSpecialAwardsDashboardService
             $awards[] = $this->award($contest, $criteria, $scores, $individualScores, $definition);
         }
 
+        $combinedRoles = match ($contest->category->name) {
+            'Radio Script Writing & Broadcasting' => ['Best Anchor' => 'Anchor', 'Best News Presenter' => 'News Presenter'],
+            'TV Script Writing & Broadcasting' => ['Best Anchor' => 'Anchor', 'Best Reporter' => 'Reporter'],
+            default => [],
+        };
+        if ($combinedRoles !== []) {
+            $awards[] = $this->combinedIndividualAward($awards, $criteria, $combinedRoles);
+        }
+
         return [
             'contest' => $contest,
             'awards' => $awards,
+        ];
+    }
+
+    private function combinedIndividualAward(array $awards, Collection $criteria, array $roles): array
+    {
+        $entries = [];
+        $missingCriteria = [];
+
+        foreach ($roles as $awardTitle => $criterionName) {
+            $criterion = $this->criterionByName($criteria, $criterionName);
+            if ($criterion === null || (float) $criterion->max_points <= 0) {
+                $missingCriteria[] = $criterionName;
+
+                continue;
+            }
+
+            $award = collect($awards)->firstWhere('title', $awardTitle);
+            foreach ($award['entries'] as $entry) {
+                $entry['metric_value'] = round((float) $entry['metric_value'] * 100 / (float) $criterion->max_points, 10);
+                $entry['metric_label'] = 'Score percentage';
+                $entries[] = $entry;
+            }
+        }
+
+        usort($entries, fn (array $first, array $second): int =>
+            ((float) $second['metric_value'] <=> (float) $first['metric_value'])
+            ?: $this->compareTeamResult($first, $second)
+            ?: strcasecmp($first['name'], $second['name'])
+        );
+        $entries = $missingCriteria === [] ? array_slice($entries, 0, 5) : [];
+        foreach ($entries as $index => &$entry) {
+            $entry['award_rank'] = $index + 1;
+        }
+        unset($entry);
+
+        return [
+            'title' => 'Top 5 Anchors and '.(in_array('Reporter', $roles, true) ? 'Reporters' : 'News Presenters'),
+            'scope' => 'Individual member',
+            'metric_label' => 'Score percentage',
+            'configured' => $missingCriteria === [],
+            'criterion_name' => implode(', ', $missingCriteria) ?: null,
+            'entries' => $entries,
         ];
     }
 
