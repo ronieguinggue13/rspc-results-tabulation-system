@@ -24,16 +24,16 @@
         <section>
             <h3>{{ $contest->category->name }} · {{ $contest->level }} · {{ $contest->language }} ({{ ucfirst($contest->status) }})</h3>
             @foreach ($contestAward['awards'] as $award)
-                <h4>{{ $award['title'] }} — {{ $award['scope'] }} · {{ $award['metric_label'] }}</h4>
+                <h4>{{ $award['display_title'] ?? $award['title'] }} — {{ $award['scope'] }} · {{ $award['metric_label'] }}</h4>
                 @if (! $award['configured'])
                     <p>Matching rubric criterion or group not configured.@if ($award['criterion_name']) Required: {{ $award['criterion_name'] }}.@endif</p>
                 @else
                     <table>
-                        <thead><tr><th>Rank</th><th>{{ $award['scope'] === 'Team' ? 'Team' : 'Learner-contestant' }}</th><th>Team / Role</th><th>School</th><th>Division</th><th>{{ $award['metric_label'] }}</th></tr></thead>
+                        <thead><tr><th>Rank</th><th>Blind code</th><th>{{ $award['scope'] === 'Team' ? 'Team' : 'Learner-contestant' }}</th><th>Team / Role</th><th>School</th><th>Division</th><th>{{ $award['metric_label'] }}</th></tr></thead>
                         <tbody>
                             @forelse ($award['entries'] as $entry)
                                 <tr>
-                                    <td>{{ $entry['award_rank'] }}</td><td>{{ $entry['name'] }}</td>
+                                    <td>{{ $entry['award_rank'] }}</td><td>{{ $entry['blind_code'] }}</td><td>{{ $entry['name'] }}</td>
                                     <td>{{ $award['scope'] === 'Team' ? '—' : $entry['team_name'].' / '.$entry['role'] }}</td>
                                     <td>{{ $entry['school'] ?: '—' }}</td>
                                     <td>
@@ -45,7 +45,7 @@
                                     <td>{{ $award['metric_label'] === 'Final team rank' ? (int) $entry['metric_value'] : number_format((float) $entry['metric_value'], 2) }}</td>
                                 </tr>
                             @empty
-                                <tr><td colspan="6">No eligible entries yet.</td></tr>
+                                <tr><td colspan="7">No eligible entries yet.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

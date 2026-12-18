@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\DB;
 
 class BroadcastSpecialAwardsDashboardService
 {
+    private const BROADCAST_LIMIT = 12;
+
     private const AWARDS = [
         'Radio Script Writing & Broadcasting' => [
             [
@@ -138,6 +140,7 @@ class BroadcastSpecialAwardsDashboardService
                 'category.criteria',
                 'criteria',
                 'contestants.division',
+                'contestants.phaseCodes',
                 'contestants.teamMembers',
                 'contestants.finalResult',
                 'specialAwardPublications',
@@ -154,7 +157,7 @@ class BroadcastSpecialAwardsDashboardService
 
     public function awardsForContest(Contest $contest): array
     {
-        $contest->loadMissing(['category.criteria', 'criteria', 'contestants.division', 'contestants.teamMembers', 'contestants.finalResult']);
+        $contest->loadMissing(['category.criteria', 'criteria', 'contestants.division', 'contestants.phaseCodes', 'contestants.teamMembers', 'contestants.finalResult']);
 
         return $this->contestAwards($contest)['awards'];
     }
@@ -212,14 +215,16 @@ class BroadcastSpecialAwardsDashboardService
             ?: $this->compareTeamResult($first, $second)
             ?: strcasecmp($first['name'], $second['name'])
         );
-        $entries = $missingCriteria === [] ? array_slice($entries, 0, 5) : [];
+        $entries = $missingCriteria === [] ? array_slice($entries, 0, self::BROADCAST_LIMIT) : [];
         foreach ($entries as $index => &$entry) {
             $entry['award_rank'] = $index + 1;
         }
         unset($entry);
 
         return [
+            // The stored title identifies existing publications and automatic selections.
             'title' => 'Top 5 Anchors and '.(in_array('Reporter', $roles, true) ? 'Reporters' : 'News Presenters'),
+            'display_title' => 'Top 12 Anchors and '.(in_array('Reporter', $roles, true) ? 'Reporters' : 'News Presenters'),
             'scope' => 'Individual member',
             'metric_label' => 'Score percentage',
             'configured' => $missingCriteria === [],
@@ -268,9 +273,12 @@ class BroadcastSpecialAwardsDashboardService
                     continue;
                 }
 
+                $breakdown = $source === 'group_subtotal'
+                    ? $this->groupSubtotal($scores, $contestant->id, $awardCriteria)
+                    : null;
                 $score = $source === 'criterion'
                     ? $this->scoreFor($scores, $contestant->id, $awardCriteria->id)
-                    : $this->groupSubtotal($scores, $contestant->id, $awardCriteria);
+                    : ($breakdown['subtotal'] ?? null);
 
                 if ($score === null) {
                     continue;
@@ -300,13 +308,17 @@ class BroadcastSpecialAwardsDashboardService
                         }
                     }
                 } else {
-                    $entries[] = $this->entry(
+                    $entry = $this->entry(
                         $contestant,
                         null,
                         $score,
                         null,
                         $source === 'group_subtotal' ? 'Subtotal' : 'Average score'
                     );
+                    if ($breakdown !== null) {
+                        $entry['breakdown'] = $breakdown['criteria'];
+                    }
+                    $entries[] = $entry;
                 }
             }
         }
@@ -323,7 +335,10 @@ class BroadcastSpecialAwardsDashboardService
                 ?: strcasecmp($first['name'], $second['name']);
         });
 
-        $entries = array_slice($entries, 0, 5);
+        $limit = in_array($contest->category->name, ['Radio Script Writing & Broadcasting', 'TV Script Writing & Broadcasting'], true)
+            ? self::BROADCAST_LIMIT
+            : 5;
+        $entries = array_slice($entries, 0, $limit);
         foreach ($entries as $index => &$entry) {
             $entry['award_rank'] = $index + 1;
         }
@@ -415,9 +430,10 @@ class BroadcastSpecialAwardsDashboardService
         return $scores[$contestantId][$criterionId] ?? null;
     }
 
-    private function groupSubtotal(array $scores, int $contestantId, Collection $criteria): ?float
+    private function groupSubtotal(array $scores, int $contestantId, Collection $criteria): ?array
     {
         $subtotal = 0.0;
+        $breakdown = [];
         foreach ($criteria as $criterion) {
             $average = $this->scoreFor($scores, $contestantId, $criterion->id);
             if ($average === null) {
@@ -425,9 +441,10 @@ class BroadcastSpecialAwardsDashboardService
             }
 
             $subtotal += $average;
+            $breakdown[] = ['criterion' => $criterion->name, 'average' => $average];
         }
 
-        return round($subtotal, 2);
+        return ['subtotal' => round($subtotal, 2), 'criteria' => $breakdown];
     }
 
     private function entry(
@@ -448,6 +465,7 @@ class BroadcastSpecialAwardsDashboardService
         return [
             'contestant_id' => $contestant->id,
             'team_member_id' => $member?->id,
+            'blind_code' => $contestant->phaseCodes->firstWhere('phase', 1)?->code ?? $contestant->pen_name,
             'name' => $member?->name ?? $contestant->full_name,
             'team_name' => $contestant->full_name,
             'role' => $member?->role,

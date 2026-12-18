@@ -23,10 +23,10 @@
                 @if (! empty($publishing))
                 Awards use the average submitted score for the named criterion, separately per contest. Configure the exact named criterion to make an award available; general rubric scores are not substituted.
                 @else
-                Top 5 awards are ranked separately for each contest configuration. Anchor, News Presenter, and Reporter awards
+                Top 12 awards are ranked separately for each contest configuration. Anchor, News Presenter, and Reporter awards
                 use each member's individual scores and require uniquely numbered roles and scores from every submitted, assigned judge sheet;
                 older combined scores remain team-level only. Other individual awards use the matching role and team score.
-                The combined Top 5 compares individual scores as percentages of their respective criterion maximums.
+                The combined ranking compares individual scores as percentages of their respective criterion maximums; only its top 5 qualify automatically.
                 Overall production uses the rubric's production-group subtotal. TV Best Director follows the final team rank.
                 @endif
             </div>
@@ -46,7 +46,7 @@
                             @php($publication = $contest->specialAwardPublications->firstWhere('award_title', $award['title']))
                             <article class="overflow-hidden rounded-md border border-gray-200">
                                 <div class="bg-gray-50 px-4 py-3">
-                                    <h4 class="font-semibold text-gray-900">{{ $award['title'] }}</h4>
+                                    <h4 class="font-semibold text-gray-900">{{ $award['display_title'] ?? $award['title'] }}</h4>
                                     <p class="mt-1 text-xs text-gray-600">{{ $award['scope'] }} · {{ $award['metric_label'] }}</p>
                                     <p class="mt-1 text-xs text-gray-600">
                                         {{ $publication ? ($publication->public_access ? 'Published · Public access open' : 'Published · Presenter only') : 'Not published' }}
@@ -101,6 +101,7 @@
                                             <thead class="text-xs uppercase text-gray-500">
                                                 <tr>
                                                     <th class="px-3 py-2">Top</th>
+                                                    <th class="px-3 py-2">Blind code</th>
                                                     <th class="px-3 py-2">{{ $award['scope'] === 'Team' ? 'Team' : 'Learner-contestant' }}</th>
                                                     @if ($award['scope'] !== 'Team')
                                                         <th class="px-3 py-2">Team</th>
@@ -115,6 +116,7 @@
                                                 @foreach ($award['entries'] as $entry)
                                                     <tr>
                                                         <td class="px-3 py-2 font-semibold">{{ $entry['award_rank'] }}</td>
+                                                        <td class="px-3 py-2">{{ $entry['blind_code'] }}</td>
                                                         <td class="px-3 py-2 font-medium text-gray-900">{{ $entry['name'] }}</td>
                                                         @if ($award['scope'] !== 'Team')
                                                             <td class="px-3 py-2">{{ $entry['team_name'] }}</td>
@@ -125,6 +127,23 @@
                                                             {{ $entry['division'] }}
                                                             @if ($entry['team_schools'] !== [])
                                                                 <div class="mt-1 text-xs text-gray-500">Composite schools: {{ implode(', ', $entry['team_schools']) }}</div>
+                                                            @endif
+                                                            @if (isset($entry['breakdown']))
+                                                                <details class="mt-2">
+                                                                    <summary class="inline-flex cursor-pointer rounded-md border border-indigo-700 bg-white px-2 py-1 text-xs font-medium text-indigo-700" aria-label="View overall production breakdown for {{ $entry['division'] }}, {{ $entry['team_name'] }}">View breakdown</summary>
+                                                                    <div class="mt-2 min-w-48 text-xs text-gray-700">
+                                                                        <dl>
+                                                                            @foreach ($entry['breakdown'] as $item)
+                                                                                <div class="flex justify-between gap-3">
+                                                                                    <dt>{{ $item['criterion'] }}</dt>
+                                                                                    <dd>{{ number_format($item['average'], 4) }}</dd>
+                                                                                </div>
+                                                                            @endforeach
+                                                                        </dl>
+                                                                        <p class="mt-1 font-semibold">Subtotal: {{ number_format($entry['metric_value'], 2) }}</p>
+                                                                        <p class="mt-1">Averages are rounded for display; the subtotal uses unrounded averages.</p>
+                                                                    </div>
+                                                                </details>
                                                             @endif
                                                         </td>
                                                         <td class="px-3 py-2">

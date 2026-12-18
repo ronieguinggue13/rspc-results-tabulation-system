@@ -52,7 +52,7 @@
                         <option value="{{ $contest->id }}">{{ $contest->category->name }} · {{ \App\Models\ContestCategory::majorContestGroups()[$contest->category->type] ?? $contest->category->type }} · {{ $contest->level }} · {{ $contest->language }}</option>
                     @endforeach
                     @foreach ($specialAwards as $publication)
-                        <option value="award-{{ $publication->id }}">{{ $publication->award_title }} · {{ $publication->contest->category->name }} · {{ $publication->contest->level }} · {{ $publication->contest->language }}</option>
+                        <option value="award-{{ $publication->id }}">{{ $publication->award_data['display_title'] ?? $publication->award_title }} · {{ $publication->contest->category->name }} · {{ $publication->contest->level }} · {{ $publication->contest->language }}</option>
                     @endforeach
                     @foreach ($publishedStandings as $publication)
                         <option value="standing-{{ $publication->id }}">{{ \App\Services\EventStandingDashboardService::TYPES[$publication->dashboard_type] }} · {{ \App\Services\EventStandingDashboardService::LENSES[$publication->lens] }}</option>
@@ -114,10 +114,10 @@
         @foreach ($specialAwards as $publication)
             @php($award = $publication->award_data)
             @foreach (array_reverse($award['entries']) as $entry)
-                <section class="slide" data-contest-id="award-{{ $publication->id }}" data-place="{{ $entry['award_rank'] }}" aria-label="{{ $award['title'] }} - Rank {{ $entry['award_rank'] }}" @if ($slideIndex++ > 0) hidden @endif>
+                <section class="slide" data-contest-id="award-{{ $publication->id }}" data-place="{{ $entry['award_rank'] }}" aria-label="{{ $award['display_title'] ?? $award['title'] }} - Rank {{ $entry['award_rank'] }}" @if ($slideIndex++ > 0) hidden @endif>
                     <div class="conference">Regional Schools Press Conference</div>
                     <div class="category-label">Special Award</div>
-                    <h1 class="contest">{{ $award['title'] }}</h1>
+                    <h1 class="contest">{{ $award['display_title'] ?? $award['title'] }}</h1>
                     <p class="configuration">{{ $publication->contest->category->name }} · {{ $publication->contest->level }} · {{ $publication->contest->language }}</p>
                     <h2 class="place">Rank {{ $entry['award_rank'] }}</h2>
                     <div class="winners">
