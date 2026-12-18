@@ -208,8 +208,7 @@ class BroadcastSpecialAwardsDashboardService
             }
         }
 
-        usort($entries, fn (array $first, array $second): int =>
-            ((float) $second['metric_value'] <=> (float) $first['metric_value'])
+        usort($entries, fn (array $first, array $second): int => ((float) $second['metric_value'] <=> (float) $first['metric_value'])
             ?: $this->compareTeamResult($first, $second)
             ?: strcasecmp($first['name'], $second['name'])
         );
