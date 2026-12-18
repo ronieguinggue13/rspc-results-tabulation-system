@@ -106,6 +106,28 @@
                 @endif
             </div>
 
+            @if ($contest->category->individualPhases() === [1, 2, 3])
+                <section class="mb-6 rounded-lg bg-white p-4 shadow-sm">
+                    <h3 class="font-semibold text-gray-900">Final ranking phases</h3>
+                    <p class="mt-1 text-sm text-gray-600">
+                        {{ $contest->exclude_phase_three ? 'Using Phases 1 and 2 only; Phase 3 scores and verification are not required.' : 'Using Phases 1, 2, and 3.' }}
+                        Changing this clears the saved final ranking, points, and tie decisions; Phase 3 data is preserved.
+                    </p>
+                    @unless (in_array($contest->status, ['locked', 'published'], true))
+                        <form method="POST" action="{{ route('admin.tabulation.phases.update', $contest) }}" class="mt-3">
+                            @csrf
+                            <input type="hidden" name="exclude_phase_three" value="{{ $contest->exclude_phase_three ? '0' : '1' }}">
+                            <input type="hidden" name="confirmed" value="1">
+                            <button type="submit"
+                                    onclick="return confirm('Change the phases used for this contest? The final ranking, points, and tie decisions will be cleared and must be recomputed.')"
+                                    class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700">
+                                {{ $contest->exclude_phase_three ? 'Use all three phases' : 'Use only Phases 1 and 2' }}
+                            </button>
+                        </form>
+                    @endunless
+                </section>
+            @endif
+
             @if ($contest->category->type === 'school_paper')
                 <section class="mb-6 rounded-lg bg-white p-6 shadow-sm">
                     <h3 class="font-semibold text-gray-900">Plagiarism offenses</h3>

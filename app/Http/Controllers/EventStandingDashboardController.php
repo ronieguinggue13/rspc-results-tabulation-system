@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\StandingPublication;
 use App\Services\EventStandingDashboardService;
 use Illuminate\Contracts\View\View;
 
@@ -13,6 +14,7 @@ class EventStandingDashboardController extends Controller
             'title' => 'Individual Events Dashboard',
             'event_label' => '3-Phase Individual Events',
             'reportType' => 'individual',
+            'publications' => StandingPublication::where('dashboard_type', 'individual')->get()->keyBy('lens'),
             ...$dashboard->forIndividual(),
         ]);
     }
@@ -23,6 +25,7 @@ class EventStandingDashboardController extends Controller
             'title' => 'Group Events Dashboard',
             'event_label' => '1-Phase Group Events',
             'reportType' => 'group',
+            'publications' => StandingPublication::where('dashboard_type', 'group')->get()->keyBy('lens'),
             ...$dashboard->forGroup(),
         ]);
     }
@@ -33,6 +36,7 @@ class EventStandingDashboardController extends Controller
             'title' => 'Combined Individual & Group Overall Standings',
             'event_label' => 'Combined Overall Standings — School Paper Excluded',
             'reportType' => 'combined',
+            'publications' => StandingPublication::where('dashboard_type', 'combined')->get()->keyBy('lens'),
             ...$dashboard->forCombined(),
         ]);
     }

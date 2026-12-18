@@ -110,6 +110,10 @@ The individual, group, combined, broadcast-award, and publishing-award dashboard
 
 Administrators can publish each configured special award with eligible entries from a locked contest to the presenter, then separately open or close public access. Publishing captures the current award results; unpublishing or unlocking the contest for editing removes the publication. Presenter and public results show only awards published to their respective audiences.
 
+On the individual, group, and combined event dashboards, administrators can publish the overall standings or any level/medium top-five table separately. Publications are snapshots calculated only from locked or published contests; public access is controlled independently. Unlocking a contest for editing removes standings snapshots that included it, and they must be published again.
+
+On an unlocked three-phase individual contest's tabulation page, administrators can choose to use only Phases 1 and 2. Phase 3 scoring and verification are then not required. Changing the option clears the saved final ranking, points, and tie decisions; recompute the results afterward. Phase 3 data is retained and becomes available again if all three phases are restored.
+
 The dashboard's printable standings report includes all seven categories and both division and publication rankings, with a blank validator signature line. It reflects current standings, including unlocked contests; printing or signing does not verify or lock results.
 
 Radio News Presenter and TV Reporter scoring requires the first three individual scores; the fourth is optional. The team criterion score averages all entered scores. Existing submitted sheets remain unchanged until edited and resubmitted.

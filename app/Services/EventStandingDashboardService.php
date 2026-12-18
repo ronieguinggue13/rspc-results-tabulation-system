@@ -8,6 +8,22 @@ use App\Services\Tabulation\SchoolPaperStandingService;
 
 class EventStandingDashboardService
 {
+    public const LENSES = [
+        'overall' => 'Overall Division Standings',
+        'elementary_english' => 'Top 5 Performing Divisions — Elementary English',
+        'elementary_filipino' => 'Top 5 Performing Divisions — Elementary Filipino',
+        'elementary' => 'Top 5 Performing Divisions — Elementary',
+        'secondary_english' => 'Top 5 Performing Divisions — Secondary English',
+        'secondary_filipino' => 'Top 5 Performing Divisions — Secondary Filipino',
+        'secondary' => 'Top 5 Performing Divisions — Secondary',
+    ];
+
+    public const TYPES = [
+        'individual' => 'Individual Events',
+        'group' => 'Group Events',
+        'combined' => 'Combined Individual & Group',
+    ];
+
     public function __construct(
         private readonly OverallStandingsService $overallStandings,
         private readonly PlacementPointsService $placementPoints,
@@ -34,11 +50,36 @@ class EventStandingDashboardService
         return $this->forTypes([$type]);
     }
 
-    private function forTypes(array $types): array
+    public function publicationData(string $type, string $lens): array
+    {
+        $types = $type === 'combined' ? ['individual', 'group'] : [$type];
+        $parts = explode('_', $lens);
+        $query = Contest::query()
+            ->whereHas('category', fn ($query) => $query->whereIn('type', $types))
+            ->whereIn('status', ['locked', 'published']);
+
+        if ($lens !== 'overall') {
+            $query->where('level', ucfirst($parts[0]));
+            if (isset($parts[1])) {
+                $query->where('language', ucfirst($parts[1]));
+            }
+        }
+
+        $contestIds = $query->orderBy('id')->lockForUpdate()->pluck('id')->all();
+        $data = $this->forTypes($types, $contestIds);
+
+        return [
+            'contest_ids' => $contestIds,
+            'entries' => $lens === 'overall' ? $data['standings'] : $data['topFiveStandings'][$lens],
+        ];
+    }
+
+    private function forTypes(array $types, ?array $contestIds = null): array
     {
         $contests = Contest::query()
             ->with(['category'])
             ->whereHas('category', fn ($query) => $query->whereIn('type', $types))
+            ->when($contestIds !== null, fn ($query) => $query->whereIn('id', $contestIds))
             ->withCount('contestants')
             ->orderBy('level')
             ->orderBy('language')

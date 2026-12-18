@@ -5,8 +5,21 @@
 
     <div class="py-8">
         <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+            @if (session('status'))
+                <div class="rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</div>
+            @endif
+            @if ($errors->any())
+                <div class="rounded-md bg-red-50 p-4 text-sm text-red-800">
+                    <ul class="list-disc pl-5">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
             <a href="{{ route('dashboards.standings.print', $reportType) }}" target="_blank" rel="noopener"
                class="inline-flex rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">Print standings report</a>
+            <p class="text-sm text-gray-600">Dashboard standings include unlocked contests. Published snapshots include locked or published contests only.</p>
             <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 @foreach ([
                     'Events' => $summary['contest_count'],
@@ -26,6 +39,7 @@
                 <div class="border-b border-gray-200 px-6 py-4">
                     <h3 class="text-lg font-semibold text-gray-900">Overall Division Standings</h3>
                     <p class="mt-1 text-sm text-gray-500">{{ $event_label }}</p>
+                    <x-standing-publication-controls :type="$reportType" lens="overall" :publication="$publications->get('overall')" />
                 </div>
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200">
@@ -60,14 +74,8 @@
             </section>
 
             @php
-                $topFiveLabels = [
-                    'elementary_english' => 'Top 5 Performing Divisions — Elementary English',
-                    'elementary_filipino' => 'Top 5 Performing Divisions — Elementary Filipino',
-                    'elementary' => 'Top 5 Performing Divisions — Elementary',
-                    'secondary_english' => 'Top 5 Performing Divisions — Secondary English',
-                    'secondary_filipino' => 'Top 5 Performing Divisions — Secondary Filipino',
-                    'secondary' => 'Top 5 Performing Divisions — Secondary',
-                ];
+                $topFiveLabels = \App\Services\EventStandingDashboardService::LENSES;
+                unset($topFiveLabels['overall']);
             @endphp
 
             <section class="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -78,6 +86,7 @@
                             <p class="mt-1 text-xs text-gray-500">
                                 Ranked by top-five placement count, then lowest rank sum, then best rank.
                             </p>
+                            <x-standing-publication-controls :type="$reportType" :lens="$lens" :publication="$publications->get($lens)" />
                         </div>
                         <div class="overflow-x-auto">
                             <table class="min-w-full divide-y divide-gray-200">

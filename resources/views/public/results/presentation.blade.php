@@ -44,7 +44,7 @@
 <body>
     <header class="toolbar">
         <a href="{{ route('public.results.index') }}">Published results</a>
-        @if ($contests->isNotEmpty() || $specialAwards->isNotEmpty())
+        @if ($contests->isNotEmpty() || $specialAwards->isNotEmpty() || $publishedStandings->isNotEmpty())
             <label for="contest-select">
                 Jump to contest or award
                 <select id="contest-select">
@@ -53,6 +53,9 @@
                     @endforeach
                     @foreach ($specialAwards as $publication)
                         <option value="award-{{ $publication->id }}">{{ $publication->award_title }} · {{ $publication->contest->category->name }} · {{ $publication->contest->level }} · {{ $publication->contest->language }}</option>
+                    @endforeach
+                    @foreach ($publishedStandings as $publication)
+                        <option value="standing-{{ $publication->id }}">{{ \App\Services\EventStandingDashboardService::TYPES[$publication->dashboard_type] }} · {{ \App\Services\EventStandingDashboardService::LENSES[$publication->lens] }}</option>
                     @endforeach
                 </select>
             </label>
@@ -133,7 +136,30 @@
                 </section>
             @endforeach
         @endforeach
-        @if ($contests->isEmpty() && $specialAwards->isEmpty())
+        @foreach ($publishedStandings as $publication)
+            @foreach (array_reverse($publication->entries) as $entry)
+                @php($standingRank = $publication->lens === 'overall' ? $entry['rank'] : $entry['standing_rank'])
+                <section class="slide" data-contest-id="standing-{{ $publication->id }}" data-place="{{ $standingRank }}" aria-label="Standings - Rank {{ $standingRank }}" @if ($slideIndex++ > 0) hidden @endif>
+                    <div class="conference">Regional Schools Press Conference</div>
+                    <div class="category-label">{{ \App\Services\EventStandingDashboardService::TYPES[$publication->dashboard_type] }}</div>
+                    <h1 class="contest">{{ \App\Services\EventStandingDashboardService::LENSES[$publication->lens] }}</h1>
+                    <h2 class="place">Rank {{ $standingRank }}</h2>
+                    <div class="winners">
+                        <div class="winner">
+                            <div class="winner-name">{{ $entry['division_code'] }} · {{ $entry['division_name'] }}</div>
+                            <div class="winner-detail">
+                                @if ($publication->lens === 'overall')
+                                    {{ number_format((float) $entry['total_points'], 2) }} points
+                                @else
+                                    Top 5: {{ $entry['top_five_count'] }} · Rank sum: {{ $entry['rank_sum'] }} · Best: {{ $entry['best_rank'] }}
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            @endforeach
+        @endforeach
+        @if ($contests->isEmpty() && $specialAwards->isEmpty() && $publishedStandings->isEmpty())
             <div class="empty">
                 <h1>Winners Presentation</h1>
                 <p>No published ranked results are available yet.</p>
@@ -141,7 +167,7 @@
             </div>
         @endif
     </main>
-    @if ($contests->isNotEmpty() || $specialAwards->isNotEmpty())
+    @if ($contests->isNotEmpty() || $specialAwards->isNotEmpty() || $publishedStandings->isNotEmpty())
         <noscript><p class="empty">Enable JavaScript to navigate the presentation.</p></noscript>
         <script>
             const slides = [...document.querySelectorAll('.slide')];

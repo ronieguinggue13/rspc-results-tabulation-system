@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Contest;
 use App\Models\SpecialAwardPublication;
+use App\Models\StandingPublication;
 use App\Services\Reports\ReportDataService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
@@ -27,6 +28,7 @@ class PublicResultsController extends Controller
             'standings' => $reports->standings(publicOnly: ! $isPresenter),
             'isPresenter' => $isPresenter,
             'specialAwards' => $this->specialAwards($isPresenter),
+            'publishedStandings' => $this->publishedStandings($isPresenter),
         ]);
     }
 
@@ -64,8 +66,9 @@ class PublicResultsController extends Controller
             ->values();
 
         $specialAwards = $this->specialAwards(true);
+        $publishedStandings = $this->publishedStandings(true);
 
-        return view('public.results.presentation', compact('contests', 'specialAwards'));
+        return view('public.results.presentation', compact('contests', 'specialAwards', 'publishedStandings'));
     }
 
     private function specialAwards(bool $isPresenter): Collection
@@ -76,6 +79,16 @@ class PublicResultsController extends Controller
             ->with('contest.category')
             ->orderBy('contest_id')
             ->orderBy('award_title')
+            ->get();
+    }
+
+    private function publishedStandings(bool $isPresenter): Collection
+    {
+        return StandingPublication::query()
+            ->whereDoesntHave('contests', fn ($query) => $query->whereNotIn('status', ['locked', 'published']))
+            ->when(! $isPresenter, fn ($query) => $query->where('public_access', true))
+            ->orderBy('dashboard_type')
+            ->orderBy('lens')
             ->get();
     }
 }

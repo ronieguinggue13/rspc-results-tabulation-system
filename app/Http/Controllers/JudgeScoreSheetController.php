@@ -22,6 +22,9 @@ class JudgeScoreSheetController extends Controller
             ->withPivot('phase')
             ->orderBy('contests.id')
             ->get()
+            ->filter(fn (Contest $contest): bool => ! ($contest->exclude_phase_three
+                && $contest->category->type === 'individual'
+                && (int) $contest->pivot->phase === 3))
             ->map(function (Contest $contest) use ($judge): array {
                 $phase = $contest->pivot->phase === null
                     ? null

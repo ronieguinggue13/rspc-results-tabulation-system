@@ -17,6 +17,7 @@ use App\Models\PhaseResult;
 use App\Models\Score;
 use App\Models\User;
 use App\Services\EventStandingDashboardService;
+use App\Services\EventWideJudgeAssignmentService;
 use App\Services\Reports\ReportDataService;
 use App\Services\Tabulation\ContestTabulationService;
 use App\Services\Tabulation\PhaseCodeGenerator;
@@ -154,6 +155,77 @@ class TabulationTest extends TestCase
             'rank_sum' => 1,
             'final_rank' => 1,
         ]);
+    }
+
+    public function test_admin_can_use_two_phases_for_one_individual_contest_and_restore_phase_three(): void
+    {
+        $fixture = $this->createIndividualFixture();
+        $contest = $fixture['contest'];
+        $contestant = $fixture['contestant_a'];
+        $other = Contest::factory()->for($contest->category, 'category')->create(['level' => 'Secondary', 'language' => 'English']);
+        $phaseThreeScore = Score::where('contest_id', $contest->id)->where('contestant_id', $contestant->id)->where('phase', 3)->firstOrFail();
+        $phaseThreeScore->update(['raw_score' => 1]);
+        app(ContestTabulationService::class)->recompute($contest);
+        $this->assertDatabaseHas('final_results', ['contest_id' => $contest->id, 'contestant_id' => $contestant->id, 'rank_sum' => 4]);
+        $url = route('admin.tabulation.phases.update', $contest);
+        $this->actingAs($fixture['admin'])->get(route('admin.tabulation.show', $contest))->assertSee('Use only Phases 1 and 2');
+        $this->post($url, ['exclude_phase_three' => 1, 'confirmed' => 1])->assertSessionHasNoErrors();
+        $contest->refresh();
+        $this->assertSame([1, 2], $contest->individualPhases());
+        $this->assertSame([1, 2, 3], $other->fresh()->individualPhases());
+        $this->assertFalse($contest->canEnterPhaseScores(3));
+        $this->assertFalse($contest->canPrintPhaseCodes(3));
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id, 'contestant_id' => $contestant->id, 'rank_sum' => null, 'final_rank' => null,
+        ]);
+        $this->assertDatabaseMissing('overall_points', ['contest_id' => $contest->id]);
+        $this->assertDatabaseHas('scores', ['id' => $phaseThreeScore->id, 'raw_score' => 1]);
+        $this->get(route('admin.tabulation.show', $contest))->assertOk()
+            ->assertSee('Use all three phases')->assertDontSee('P3 score');
+        $judge = $contest->judges()->where('contest_judge.phase', 3)->firstOrFail();
+        $this->actingAs($judge->user)->get(route('judge.score-sheets.edit', ['contest' => $contest, 'phase' => 3]))->assertForbidden();
+        JudgeScoreSheet::where('contest_id', $contest->id)->where('phase', 3)->update(['status' => 'draft']);
+        app(ContestTabulationService::class)->recompute($contest);
+        $this->assertDatabaseHas('final_results', [
+            'contest_id' => $contest->id, 'contestant_id' => $contestant->id, 'rank_sum' => 2, 'final_rank' => 1,
+        ]);
+
+        Role::findOrCreate('validator', 'web');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        foreach ([1, 2] as $phase) {
+            $this->actingAs($validator)->post(route('validator.phase.verify', [$contest, $phase]))->assertSessionHasNoErrors();
+        }
+        $this->get(route('validator.phase.preview', [$contest, 3]))->assertNotFound();
+        $this->post(route('validator.confirm', $contest))->assertSessionHasNoErrors();
+        $this->assertSame('locked', $contest->fresh()->status);
+        $this->actingAs($fixture['admin'])->post($url, ['exclude_phase_three' => 0, 'confirmed' => 1])->assertSessionHasErrors('contest');
+        $this->post(route('admin.contest.status', $contest), ['action' => 'unlock', 'confirmed' => 1])->assertSessionHasNoErrors();
+        $this->post($url, ['exclude_phase_three' => 0, 'confirmed' => 1])->assertSessionHasNoErrors();
+        $this->assertSame([1, 2, 3], $contest->fresh()->individualPhases());
+        $this->assertDatabaseHas('scores', ['id' => $phaseThreeScore->id, 'raw_score' => 1]);
+        $this->post(route('admin.tabulation.recompute-now', $contest))->assertSessionHasErrors('scores');
+        JudgeScoreSheet::where('contest_id', $contest->id)->where('phase', 3)->update(['status' => 'submitted']);
+        app(ContestTabulationService::class)->recompute($contest->fresh());
+        $this->assertDatabaseHas('final_results', ['contest_id' => $contest->id, 'contestant_id' => $contestant->id, 'rank_sum' => 4]);
+    }
+
+    public function test_restoring_phase_three_assigns_event_wide_judges(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['name' => 'Feature Writing', 'type' => 'individual']),
+            'category'
+        )->create(['status' => 'ongoing', 'exclude_phase_three' => true]);
+        $judge = Judge::factory()->create();
+        app(EventWideJudgeAssignmentService::class)->assign([$judge->id], $admin->id, '127.0.0.1');
+        $this->assertDatabaseMissing('contest_judge', ['contest_id' => $contest->id, 'judge_id' => $judge->id, 'phase' => 3]);
+        $this->actingAs($admin)->post(route('admin.tabulation.phases.update', $contest), [
+            'exclude_phase_three' => 0, 'confirmed' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('contest_judge', ['contest_id' => $contest->id, 'judge_id' => $judge->id, 'phase' => 3]);
     }
 
     public function test_locked_and_published_results_cannot_be_recomputed_even_by_an_already_queued_job(): void

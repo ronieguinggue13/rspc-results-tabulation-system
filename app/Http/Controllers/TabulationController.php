@@ -11,6 +11,7 @@ use App\Models\ContestCategory;
 use App\Models\JudgeScoreSheet;
 use App\Models\TeamMember;
 use App\Services\ContestStatusService;
+use App\Services\EventWideJudgeAssignmentService;
 use App\Services\ScoreSheetEncoderService;
 use App\Services\Tabulation\ContestTabulationService;
 use App\Services\Tabulation\PhaseResultsComparisonService;
@@ -139,6 +140,57 @@ class TabulationController extends Controller
             'phaseComparison' => $comparison->forContest($contest, verifiedOnly: true),
             'sheetEncoders' => $encoders->forContest($contest),
         ]);
+    }
+
+    public function updateIndividualPhases(Request $request, Contest $contest, EventWideJudgeAssignmentService $assignments): RedirectResponse
+    {
+        $validated = $request->validate([
+            'exclude_phase_three' => ['required', 'boolean'],
+            'confirmed' => ['required', 'accepted'],
+        ]);
+
+        DB::transaction(function () use ($request, $contest, $validated, $assignments): void {
+            if (! (bool) $validated['exclude_phase_three']) {
+                DB::table('event_wide_assignment_settings')->where('id', 1)->lockForUpdate()->firstOrFail();
+            }
+            $contest = Contest::query()->lockForUpdate()->findOrFail($contest->id);
+            if ($contest->category->individualPhases() !== [1, 2, 3]) {
+                throw ValidationException::withMessages(['contest' => 'This option is available only for three-phase individual contests.']);
+            }
+            if (in_array($contest->status, ['locked', 'published'], true)) {
+                throw ValidationException::withMessages(['contest' => 'Unlock the contest before changing its phases.']);
+            }
+
+            $exclude = (bool) $validated['exclude_phase_three'];
+            if ($contest->exclude_phase_three === $exclude) {
+                throw ValidationException::withMessages(['contest' => 'The contest already uses the selected phases. Refresh and try again.']);
+            }
+
+            $contest->update(['exclude_phase_three' => $exclude]);
+            if (! $exclude) {
+                $assignments->assignToNewContest($contest);
+            }
+            $contest->finalResults()->update([
+                'rank_sum' => null,
+                'final_rank' => null,
+                'needs_committee_decision' => false,
+                'tiebreak_note' => null,
+            ]);
+            $contest->overallPoints()->delete();
+            DB::table('rank_sum_tie_decisions')->where('contest_id', $contest->id)->delete();
+
+            AuditLog::create([
+                'user_id' => $request->user()->id,
+                'action' => 'changed_individual_contest_phases',
+                'model' => Contest::class,
+                'model_id' => (string) $contest->id,
+                'old' => ['exclude_phase_three' => ! $exclude],
+                'new' => ['exclude_phase_three' => $exclude],
+                'ip' => (string) $request->ip(),
+            ]);
+        });
+
+        return back()->with('status', 'Contest phases updated. Recompute the final ranking before using the results.');
     }
 
     public function updateWinnerSelections(Request $request, Contest $contest, Contestant $contestant, ?TeamMember $teamMember = null): RedirectResponse

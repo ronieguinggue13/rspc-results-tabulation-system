@@ -17,6 +17,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SchoolPaperDashboardController;
 use App\Http\Controllers\SchoolPaperOffenseController;
 use App\Http\Controllers\SpecialAwardPublicationController;
+use App\Http\Controllers\StandingPublicationController;
 use App\Http\Controllers\TabulationController;
 use App\Http\Controllers\ValidatorController;
 use Illuminate\Support\Facades\Route;
@@ -217,6 +218,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('tabulation.recompute');
         Route::post('/contests/{contest}/tabulation/recompute-now', [TabulationController::class, 'recomputeNow'])
             ->name('tabulation.recompute-now');
+        Route::post('/contests/{contest}/tabulation/phases', [TabulationController::class, 'updateIndividualPhases'])
+            ->name('tabulation.phases.update');
         Route::patch('/contests/{contest}/tabulation/contestants/{contestant}/selections/{teamMember?}', [TabulationController::class, 'updateWinnerSelections'])
             ->name('tabulation.selections');
         Route::post('/contests/{contest}/status', [TabulationController::class, 'changeStatus'])
@@ -225,6 +228,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('contest.public-results');
         Route::post('/contests/{contest}/special-awards/publication', [SpecialAwardPublicationController::class, 'update'])
             ->name('special-awards.publication');
+        Route::post('/standings/publication', [StandingPublicationController::class, 'update'])
+            ->name('standings.publication');
         Route::get('/criteria', [CriterionController::class, 'index'])
             ->name('criteria.index');
         Route::post('/categories/{category}/criteria', [CriterionController::class, 'update'])

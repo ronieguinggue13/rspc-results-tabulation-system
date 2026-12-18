@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\Contest;
+use App\Models\StandingPublication;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -38,6 +39,7 @@ class ContestStatusService
             $oldPublicAccess = $lockedContest->public_results_open;
             $changes = ['status' => $newStatus];
             $revokedAwards = [];
+            $revokedStandings = [];
             if ($oldStatus === 'published' || $newStatus === 'published') {
                 $changes['public_results_open'] = false;
             }
@@ -47,6 +49,14 @@ class ContestStatusService
                 $changes['confirmed_results_printed_at'] = null;
                 $revokedAwards = $lockedContest->specialAwardPublications()->pluck('award_title')->all();
                 $lockedContest->specialAwardPublications()->delete();
+                $standings = StandingPublication::query()->whereHas('contests', fn ($query) => $query->where('contests.id', $lockedContest->id))->get();
+                $revokedStandings = $standings->map(fn (StandingPublication $publication): array => [
+                    'dashboard_type' => $publication->dashboard_type,
+                    'lens' => $publication->lens,
+                ])->all();
+                foreach ($standings as $publication) {
+                    $publication->delete();
+                }
             }
             $lockedContest->update($changes);
 
@@ -56,6 +66,9 @@ class ContestStatusService
             }
             if ($revokedAwards !== []) {
                 $newValues['revoked_special_awards'] = $revokedAwards;
+            }
+            if ($revokedStandings !== []) {
+                $newValues['revoked_standings'] = $revokedStandings;
             }
 
             $oldValues = ['status' => $oldStatus];

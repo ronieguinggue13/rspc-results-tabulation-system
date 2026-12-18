@@ -58,6 +58,25 @@
             </div>
         </section>
 
+        @if ($publishedStandings->isNotEmpty())
+            <section class="mt-6 overflow-hidden rounded-lg bg-white shadow-sm">
+                <div class="border-b border-gray-200 px-6 py-4">
+                    <h2 class="font-semibold">Published Event Standings</h2>
+                </div>
+                @foreach ($publishedStandings as $publication)
+                    <article class="border-b border-gray-200">
+                        <div class="px-6 py-4">
+                            <h3 class="font-semibold">{{ \App\Services\EventStandingDashboardService::TYPES[$publication->dashboard_type] }} · {{ \App\Services\EventStandingDashboardService::LENSES[$publication->lens] }}</h3>
+                            @if ($isPresenter)
+                                <p class="text-xs text-gray-500">{{ $publication->public_access ? 'Public access open' : 'Presenter only' }}</p>
+                            @endif
+                        </div>
+                        <x-published-standing-table :publication="$publication" />
+                    </article>
+                @endforeach
+            </section>
+        @endif
+
         @if ($specialAwards->isNotEmpty())
             <section class="mt-6 overflow-hidden rounded-lg bg-white shadow-sm">
                 <div class="border-b border-gray-200 px-6 py-4">

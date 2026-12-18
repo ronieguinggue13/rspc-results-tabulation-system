@@ -28,6 +28,7 @@ class Contest extends Model
         'validator_confirmed_by',
         'confirmed_results_printed_at',
         'public_results_open',
+        'exclude_phase_three',
     ];
 
     protected function casts(): array
@@ -36,6 +37,7 @@ class Contest extends Model
             'validator_confirmed_at' => 'datetime',
             'confirmed_results_printed_at' => 'datetime',
             'public_results_open' => 'boolean',
+            'exclude_phase_three' => 'boolean',
         ];
     }
 
@@ -110,12 +112,14 @@ class Contest extends Model
 
     public function individualPhases(): array
     {
-        return $this->category->individualPhases();
+        $phases = $this->category->individualPhases();
+
+        return $this->exclude_phase_three ? array_values(array_diff($phases, [3])) : $phases;
     }
 
     public function phaseCodePhases(): array
     {
-        return $this->category->phaseCodePhases();
+        return $this->category->type === 'individual' ? $this->individualPhases() : $this->category->phaseCodePhases();
     }
 
     public function canEnterPhaseScores(int $phase): bool

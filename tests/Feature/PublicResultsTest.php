@@ -7,6 +7,7 @@ use App\Models\Contestant;
 use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\FinalResult;
+use App\Models\StandingPublication;
 use App\Models\TeamMember;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
@@ -19,6 +20,86 @@ use Tests\TestCase;
 class PublicResultsTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_standings_tables_publish_separately_from_locked_results_and_revoke_on_unlock(): void
+    {
+        foreach (['super_admin', 'tabulator', 'presenter'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $tabulator = User::factory()->create();
+        $tabulator->assignRole('tabulator');
+        $presenter = User::factory()->create();
+        $presenter->assignRole('presenter');
+        $individual = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']);
+        $group = ContestCategory::factory()->create(['type' => 'group', 'name' => 'Broadcasting']);
+        $locked = Contest::factory()->for($individual, 'category')->create([
+            'status' => 'locked', 'level' => 'Elementary', 'language' => 'English',
+        ]);
+        $ongoing = Contest::factory()->for($individual, 'category')->create([
+            'status' => 'ongoing', 'level' => 'Elementary', 'language' => 'Filipino',
+        ]);
+        $groupContest = Contest::factory()->for($group, 'category')->create([
+            'status' => 'locked', 'level' => 'Secondary', 'language' => 'Filipino',
+        ]);
+        foreach ([
+            [$locked, 'LCK', 'Locked Division'],
+            [$ongoing, 'ONG', 'Ongoing Division'],
+            [$groupContest, 'GRP', 'Group Division'],
+        ] as [$contest, $code, $name]) {
+            $division = Division::factory()->create(['code' => $code, 'name' => $name]);
+            $contestant = Contestant::factory()->for($division)->for($contest)->create();
+            FinalResult::factory()->create([
+                'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+                'final_rank' => 1, 'is_disqualified' => false,
+            ]);
+        }
+        $url = route('admin.standings.publication');
+        $individualOverall = ['dashboard_type' => 'individual', 'lens' => 'overall', 'action' => 'publish', 'confirmed' => 1];
+        $combinedEnglish = ['dashboard_type' => 'combined', 'lens' => 'elementary_english', 'action' => 'publish', 'confirmed' => 1];
+        $groupSecondary = ['dashboard_type' => 'group', 'lens' => 'secondary', 'action' => 'publish', 'confirmed' => 1];
+        $this->actingAs($tabulator)->post($url, $individualOverall)->assertForbidden();
+        $this->actingAs($admin)->get(route('dashboards.individual'))->assertOk()
+            ->assertSee('Publish to presenters')->assertSee('Ongoing Division');
+        $this->post($url, [...$individualOverall, 'lens' => 'elementary_filipino'])->assertSessionHasErrors('standings');
+        $this->post($url, [...$individualOverall, 'lens' => 'invalid'])->assertSessionHasErrors('lens');
+        $this->post($url, $individualOverall)->assertSessionHasNoErrors();
+        $this->post($url, $combinedEnglish)->assertSessionHasNoErrors();
+        $this->post($url, $groupSecondary)->assertSessionHasNoErrors();
+        $this->post($url, $individualOverall)->assertSessionHasErrors('standings');
+        $this->assertDatabaseCount('standing_publications', 3);
+        $individualEntries = StandingPublication::where('dashboard_type', 'individual')->where('lens', 'overall')->firstOrFail()->entries;
+        $combinedEntries = StandingPublication::where('dashboard_type', 'combined')->where('lens', 'elementary_english')->firstOrFail()->entries;
+        $this->assertCount(1, $individualEntries);
+        $this->assertSame('LCK', $individualEntries[0]['division_code']);
+        $this->assertSame(10.0, (float) $individualEntries[0]['total_points']);
+        $this->assertCount(1, $combinedEntries);
+        $this->assertSame('LCK', $combinedEntries[0]['division_code']);
+        $this->assertSame(1, $combinedEntries[0]['top_five_count']);
+
+        $this->actingAs($presenter)->get(route('public.results.index'))->assertOk()
+            ->assertSee('Published Event Standings')->assertSee('Locked Division')->assertSee('Group Division')
+            ->assertDontSee('Ongoing Division');
+        $this->get(route('public.results.presentation'))->assertOk()
+            ->assertSee('Locked Division')->assertSee('Group Division')->assertDontSee('Ongoing Division');
+        auth()->logout();
+        $this->get(route('public.results.index'))->assertDontSee('Locked Division');
+        $this->actingAs($admin)->post($url, [...$combinedEnglish, 'action' => 'open'])->assertSessionHasNoErrors();
+        auth()->logout();
+        $this->get(route('public.results.index'))->assertSee('Locked Division')->assertDontSee('Group Division');
+        $this->actingAs($admin)->post($url, [...$combinedEnglish, 'action' => 'close'])->assertSessionHasNoErrors();
+        auth()->logout();
+        $this->get(route('public.results.index'))->assertDontSee('Locked Division');
+
+        $this->actingAs($admin)->post(route('admin.contest.status', $locked), ['action' => 'unlock', 'confirmed' => 1])->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('standing_publications', ['dashboard_type' => 'individual', 'lens' => 'overall']);
+        $this->assertDatabaseMissing('standing_publications', ['dashboard_type' => 'combined', 'lens' => 'elementary_english']);
+        $this->assertDatabaseHas('standing_publications', ['dashboard_type' => 'group', 'lens' => 'secondary']);
+        $this->actingAs($presenter)->get(route('public.results.index'))->assertDontSee('Locked Division')->assertSee('Group Division');
+        $this->actingAs($admin)->post($url, [...$groupSecondary, 'action' => 'unpublish'])->assertSessionHasNoErrors();
+        $this->actingAs($presenter)->get(route('public.results.presentation'))->assertDontSee('Group Division');
+    }
 
     public function test_presentation_reveals_all_published_ranks_in_reverse_order_then_recap(): void
     {
