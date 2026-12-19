@@ -17,6 +17,35 @@ class SchoolPaperDashboardTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_school_paper_filters_keep_overall_division_and_publication_ranks(): void
+    {
+        Role::findOrCreate('tabulator', 'web');
+        $user = User::factory()->create();
+        $user->assignRole('tabulator');
+        $category = ContestCategory::factory()->create(['type' => 'school_paper', 'name' => 'News']);
+        $firstContest = Contest::factory()->for($category, 'category')->create(['level' => 'Elementary', 'language' => 'English']);
+        $secondContest = Contest::factory()->for($category, 'category')->create(['level' => 'Secondary', 'language' => 'Filipino']);
+        $first = Division::factory()->create(['code' => 'AAA']);
+        $second = Division::factory()->create(['code' => 'BBB']);
+        foreach ([$firstContest, $secondContest] as $contest) {
+            foreach ([[$first, 1, 'First Paper'], [$second, 2, 'Second Paper']] as [$division, $rank, $paper]) {
+                $entry = Contestant::factory()->for($contest)->for($division)->create(['school_paper_name' => $paper]);
+                FinalResult::create(['contest_id' => $contest->id, 'contestant_id' => $entry->id, 'rank_sum' => $rank, 'final_rank' => $rank]);
+            }
+        }
+        $filters = ['contest_id' => $firstContest->id, 'level' => 'Elementary', 'language' => 'English', 'division_id' => $second->id];
+        $response = $this->actingAs($user)->get(route('dashboard.school-papers', $filters))->assertOk()->assertSee('Apply filters');
+        $this->assertSame([$firstContest->id], $response->viewData('contests')->modelKeys());
+        $this->assertSame(2, $response->viewData('standings')['overall'][0]['standing_rank']);
+        $this->assertSame('Second Paper', $response->viewData('paperStandings')['overall'][0]['paper_name']);
+        $this->assertSame(2, $response->viewData('paperStandings')['overall'][0]['standing_rank']);
+        $this->assertSame(1, $response->viewData('paperStandings')['overall'][0]['top_five_count']);
+        $report = $this->get(route('dashboard.school-papers.report', $filters))->assertOk()->assertSee('Division: BBB');
+        $this->assertSame($response->viewData('paperStandings'), $report->viewData('paperStandings'));
+        $this->get(route('dashboard.school-papers', ['level' => 'Secondary', 'language' => 'Filipino']))
+            ->assertOk()->assertViewHas('contests', fn ($list): bool => $list->modelKeys() === [$secondContest->id]);
+    }
+
     public function test_admin_dashboard_indicates_school_paper_as_one_phase_and_shows_all_standings(): void
     {
         Role::findOrCreate('RTWG_admin', 'web');

@@ -34,22 +34,22 @@
         <h2>Attendance Sheet</h2>
         <p>Date: {{ \Illuminate\Support\Carbon::parse($date)->format('F j, Y') }}</p>
     </header>
-    <p>Source: enhancement cliniquing list, including provisional results. Names without a comma use the last word as the surname; coach employee numbers are unavailable.</p>
+    <p>Source: enhancement cliniquing list, including provisional results, and enrolled Academy TWGs. Names without a comma use the last word as the surname; coach employee numbers are unavailable.</p>
     <table>
-        <thead><tr><th>Index Number</th><th>LRN / Employee Number</th><th>Complete Name (Last Name, First Name)</th><th>Role and Category Code</th><th>Division Code</th><th>School</th><th>Time</th><th class="signature">Signature</th></tr></thead>
+        <thead><tr><th>Index Number</th><th>LRN / Employee Number</th><th>Complete Name (Last Name, First Name)</th><th>Role and Category Code</th><th>Division Code</th><th>School / Office</th><th>Time</th><th class="signature">Signature</th></tr></thead>
         <tbody>
             @forelse ($rows as $row)
                 <tr>
                     <td>{{ $loop->iteration }}</td>
                     <td>{{ $row['number'] ?? '—' }}</td>
                     <td>{{ $row['name'] }}</td>
-                    <td>{{ $row['role'] }} · {{ $row['category_code'] }}</td>
+                    <td>{{ $row['role'] }}@if ($row['category_code']) · {{ $row['category_code'] }}@endif</td>
                     <td>{{ $row['division'] }}</td>
                     <td>{{ $row['school'] }}</td>
                     <td></td><td></td>
                 </tr>
             @empty
-                <tr><td colspan="8">No learners selected for enhancement cliniquing.</td></tr>
+                <tr><td colspan="8">No learners selected for enhancement cliniquing or TWGs enrolled.</td></tr>
             @endforelse
         </tbody>
         @if ($branding['footer'])

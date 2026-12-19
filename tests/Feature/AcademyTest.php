@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademyTwg;
 use App\Models\AppSetting;
 use App\Models\Contest;
 use App\Models\Contestant;
@@ -165,6 +166,131 @@ class AcademyTest extends TestCase
         $this->assertSame(['NWEE', 'NWEE, NWSE, RSWBEF', 'NWSE', 'RSWBEF', 'RSWBEF', 'RSWBEF', 'RSWBEF'], $rows->pluck('category_code')->all());
         $this->assertNull($rows->firstWhere('name', 'ONE, COACH')['number']);
         $this->assertSame('Elementary School', $rows->firstWhere('name', 'ONE, COACH')['school']);
+
+        $checklistUrl = route('academy.registrar.checklist.update');
+        $keys = [
+            $rows->firstWhere('name', 'LEARNER, INDIVIDUAL')['participant_key'],
+            $rows->firstWhere('name', 'COACH, SHARED')['participant_key'],
+            $rows->firstWhere('name', 'ONE, MEMBER')['participant_key'],
+        ];
+        $this->get(route('academy.registrar.index'))->assertSee('Copy of Authority to Travel')->assertSee('Legal Basis / Issuance copy');
+        foreach ($keys as $key) {
+            $this->post($checklistUrl, ['participant_key' => $key, 'authority_to_travel' => 1, 'legal_basis' => 0])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('academy_document_checklists', ['participant_key' => $key, 'authority_to_travel' => true, 'legal_basis' => false]);
+        }
+        $this->post($checklistUrl, ['participant_key' => $keys[1], 'authority_to_travel' => 0, 'legal_basis' => 1])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('academy_document_checklists', ['participant_key' => $keys[1], 'authority_to_travel' => false, 'legal_basis' => true]);
+        $this->post($checklistUrl, ['participant_key' => 'contestant:999999', 'authority_to_travel' => 1, 'legal_basis' => 1])->assertNotFound();
+    }
+
+    public function test_registrar_manages_twgs_and_attendance_includes_them_after_contestants(): void
+    {
+        foreach (['super_admin', 'registrar', 'judge', 'RTWG_admin'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $rtwg = User::factory()->create();
+        $rtwg->assignRole('RTWG_admin');
+        $division = Division::factory()->create(['code' => 'ADN']);
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']), 'category'
+        )->create(['level' => 'Elementary', 'language' => 'English']);
+        $learner = Contestant::factory()->for($contest)->for($division)->create([
+            'full_name' => 'Learner One', 'coach' => 'Coach One',
+        ]);
+        FinalResult::create([
+            'contest_id' => $contest->id, 'contestant_id' => $learner->id,
+            'rank_sum' => 1, 'final_rank' => 1, 'is_disqualified' => false,
+        ]);
+
+        $store = route('academy.registrar.twgs.store');
+        $data = ['name' => 'Jane Cruz', 'employee_number' => '00123', 'division_id' => $division->id, 'school_office' => 'Regional Office'];
+        $this->post($store, $data)->assertRedirect(route('login'));
+        $this->actingAs($judge)->post($store, $data)->assertForbidden();
+        $this->actingAs($rtwg)->post($store, $data)->assertForbidden();
+        $this->actingAs($registrar)->post($store, ['name' => '', 'division_id' => 99999])
+            ->assertSessionHasErrors(['name', 'division_id']);
+        $this->post($store, $data)->assertSessionHasNoErrors()->assertRedirect(route('academy.registrar.index'));
+        $twg = AcademyTwg::query()->sole();
+        $this->assertDatabaseHas('audit_logs', ['action' => 'enrolled_academy_twg', 'model_id' => $twg->id]);
+        $checklist = ['participant_key' => 'twg:'.$twg->id, 'authority_to_travel' => 1, 'legal_basis' => 1];
+        $this->actingAs($judge)->post(route('academy.registrar.checklist.update'), $checklist)->assertForbidden();
+        $this->actingAs($registrar)->post(route('academy.registrar.checklist.update'), $checklist)->assertSessionHasNoErrors();
+        $this->get(route('academy.registrar.index'))->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('Jane Cruz')->assertSee('00123');
+
+        $url = route('academy.registrar.attendance', ['date' => '2026-12-19']);
+        $response = $this->get($url)->assertOk()->assertSeeInOrder(['ONE, LEARNER', 'ONE, COACH', 'CRUZ, JANE'])
+            ->assertSee('00123')->assertSee('Regional Office');
+        $twgRow = $response->viewData('rows')->last();
+        $this->assertSame('TWG', $twgRow['role']);
+        $this->assertNull($twgRow['category_code']);
+        $this->assertSame('ADN', $twgRow['division']);
+
+        $update = route('academy.registrar.twgs.update', $twg);
+        $this->actingAs($judge)->put($update, $data)->assertForbidden();
+        $this->actingAs($registrar)->put($update, ['name' => '', 'division_id' => 99999])
+            ->assertSessionHasErrors(['name', 'division_id']);
+        $this->assertSame('Jane Cruz', $twg->fresh()->name);
+        $this->actingAs($registrar)->put($update, ['name' => 'Cruz, Maria', 'employee_number' => '', 'division_id' => '', 'school_office' => ''])
+            ->assertSessionHasNoErrors();
+        $this->get($url)->assertSee('CRUZ, MARIA')->assertDontSee('CRUZ, JANE');
+        $row = $this->get($url)->viewData('rows')->last();
+        $this->assertNull($row['number']);
+        $this->assertSame('—', $row['division']);
+        $this->assertSame('—', $row['school']);
+
+        $delete = route('academy.registrar.twgs.destroy', $twg);
+        $this->actingAs($judge)->delete($delete)->assertForbidden();
+        $this->actingAs($registrar)->delete($delete)->assertRedirect(route('academy.registrar.index'));
+        $this->assertDatabaseMissing('academy_twgs', ['id' => $twg->id]);
+        $this->assertDatabaseMissing('academy_document_checklists', ['participant_key' => 'twg:'.$twg->id]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'removed_academy_twg', 'model_id' => $twg->id]);
+        $this->get($url)->assertDontSee('CRUZ, MARIA');
+
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->post($store, ['name' => 'Cher'])->assertSessionHasNoErrors();
+        $learner->finalResult->delete();
+        $response = $this->get($url)->assertOk()->assertSee('CHER')->assertDontSee('No learners selected for enhancement cliniquing or TWGs enrolled.');
+        $this->assertCount(1, $response->viewData('rows'));
+    }
+
+    public function test_linked_learner_has_one_checklist_across_contest_entries(): void
+    {
+        Role::findOrCreate('registrar', 'web');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $division = Division::factory()->create();
+        $individual = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']), 'category'
+        )->create();
+        $group = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Group Event']), 'category'
+        )->create();
+        $learner = LearnerContestant::create(['full_name' => 'Jane Cruz', 'lrn' => '001234567890']);
+        $person = Contestant::factory()->for($individual)->for($division)->create([
+            'full_name' => 'Jane Cruz', 'learner_contestant_id' => $learner->id, 'coach' => '',
+        ]);
+        $team = Contestant::factory()->for($group)->for($division)->create(['coach' => '']);
+        TeamMember::factory()->for($team, 'contestant')->create([
+            'name' => 'Jane Cruz', 'learner_contestant_id' => $learner->id, 'is_in_enhancement_cliniquing' => true,
+        ]);
+        foreach ([$person, $team] as $entry) {
+            FinalResult::create(['contest_id' => $entry->contest_id, 'contestant_id' => $entry->id, 'rank_sum' => 1, 'final_rank' => 1]);
+        }
+        $key = 'learner:'.$learner->id;
+        $response = $this->actingAs($registrar)->get(route('academy.registrar.index'))->assertOk();
+        $this->assertCount(1, $response->viewData('participants')->where('participant_key', $key));
+        $this->post(route('academy.registrar.checklist.update'), [
+            'participant_key' => $key, 'authority_to_travel' => 1, 'legal_basis' => 1,
+        ])->assertSessionHasNoErrors();
+        $person->finalResult->delete();
+        $this->get(route('academy.registrar.index'))->assertOk()
+            ->assertViewHas('checklists', fn ($checklists): bool => $checklists[$key]->authority_to_travel && $checklists[$key]->legal_basis);
     }
 
     public function test_academy_registrar_attendance_uses_the_full_cliniquing_list(): void

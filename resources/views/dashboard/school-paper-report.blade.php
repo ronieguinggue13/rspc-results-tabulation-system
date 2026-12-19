@@ -32,6 +32,7 @@
     <h1>Regional Schools Press Conference</h1>
     <h2>Top Performing Divisions and School Papers</h2>
     <p>Generated: {{ $generatedAt->format('M j, Y g:i A T') }}</p>
+    <p>Filters: {{ $filterDescription }}</p>
     <p>Current standings include ranked results from unlocked contests and may change. Signing this report does not verify or lock contests.</p>
     <p>Ranked by top-five event placements, then lowest rank sum, then best rank.</p>
     @if ($unidentifiedPapers > 0)

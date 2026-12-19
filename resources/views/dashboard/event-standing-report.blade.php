@@ -21,6 +21,7 @@
     <h1>Regional Schools Press Conference</h1>
     <h2>{{ $title }}</h2>
     <p>Generated: {{ $generatedAt->format('M j, Y g:i A T') }}</p>
+    <p>Filters: {{ $filterDescription }}</p>
     <p>Includes current ranked results from all contest statuses; unlocked results may change. Printing does not verify or lock results.</p>
     <h3>Overall Division Standings</h3>
     <table>

@@ -5,8 +5,10 @@
 
     <div class="py-8">
         <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+            <x-dashboard-filters :filters="$filters" :filter-options="$filterOptions" />
+            <p class="text-sm text-gray-600">Standings are recalculated for the selected contests, levels and media. A division filter preserves ranks among all divisions and the complete totals for shared school papers; event counts and category entries remain for all divisions.</p>
             <div class="flex justify-end">
-                <a href="{{ route('dashboard.school-papers.report') }}" target="_blank" rel="noopener"
+                <a href="{{ route('dashboard.school-papers.report', $filters) }}" target="_blank" rel="noopener"
                    class="rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">
                     Print standings report
                 </a>

@@ -26,6 +26,45 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_broadcast_filters_preserve_award_ranks_and_apply_to_print(): void
+    {
+        Role::findOrCreate('tabulator', 'web');
+        $user = User::factory()->create();
+        $user->assignRole('tabulator');
+        $category = ContestCategory::factory()->create(['name' => 'Radio Script Writing & Broadcasting', 'type' => 'group']);
+        $contest = Contest::factory()->for($category, 'category')->create(['level' => 'Elementary', 'language' => 'English']);
+        $otherContest = Contest::factory()->for($category, 'category')->create(['level' => 'Secondary', 'language' => 'Filipino']);
+        $first = Division::factory()->create(['code' => 'AAA']);
+        $second = Division::factory()->create(['code' => 'BBB']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'name' => 'Script', 'group_name' => 'Overall Production',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $judge = Judge::factory()->create();
+        $contest->judges()->attach($judge, ['phase' => null]);
+        JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'submitted']);
+        foreach ([[$first, 95, 'First Team'], [$second, 85, 'Second Team']] as [$division, $score, $name]) {
+            $team = Contestant::factory()->for($contest)->for($division)->create(['full_name' => $name]);
+            Score::create([
+                'contest_id' => $contest->id, 'contestant_id' => $team->id,
+                'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'raw_score' => $score,
+            ]);
+        }
+        $filters = ['contest_id' => $contest->id, 'level' => 'Elementary', 'language' => 'English', 'division_id' => $second->id];
+        $response = $this->actingAs($user)->get(route('dashboards.broadcast-special-awards', $filters))->assertOk()->assertSee('Apply filters');
+        $contests = $response->viewData('contestAwards');
+        $this->assertCount(1, $contests);
+        $script = collect($contests[0]['awards'])->firstWhere('title', 'Best Script / Best in Scriptwriting');
+        $this->assertCount(1, $script['entries']);
+        $this->assertSame('Second Team', $script['entries'][0]['name']);
+        $this->assertSame(2, $script['entries'][0]['award_rank']);
+        $report = $this->get(route('dashboards.broadcast-special-awards.print', $filters))->assertOk()
+            ->assertSee('Division: BBB')->assertSee('Second Team')->assertDontSee('First Team');
+        $this->assertSame($contests[0]['awards'], $report->viewData('contestAwards')[0]['awards']);
+        $response = $this->get(route('dashboards.broadcast-special-awards', ['level' => 'Secondary', 'language' => 'Filipino']))->assertOk();
+        $this->assertSame($otherContest->id, $response->viewData('contestAwards')[0]['contest']->id);
+    }
+
     public function test_super_admin_can_override_award_ranks_and_roster_roles_for_any_eligible_candidate(): void
     {
         foreach (['super_admin', 'RTWG_admin', 'presenter'] as $role) {

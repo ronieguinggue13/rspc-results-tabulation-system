@@ -30,24 +30,19 @@ class EventStandingDashboardService
         private readonly SchoolPaperStandingService $topFiveStandings,
     ) {}
 
-    public function forIndividual(): array
+    public function forIndividual(array $filters = []): array
     {
-        return $this->forType('individual');
+        return $this->forTypes(['individual'], filters: $filters);
     }
 
-    public function forGroup(): array
+    public function forGroup(array $filters = []): array
     {
-        return $this->forType('group');
+        return $this->forTypes(['group'], filters: $filters);
     }
 
-    public function forCombined(): array
+    public function forCombined(array $filters = []): array
     {
-        return $this->forTypes(['individual', 'group']);
-    }
-
-    private function forType(string $type): array
-    {
-        return $this->forTypes([$type]);
+        return $this->forTypes(['individual', 'group'], filters: $filters);
     }
 
     public function publicationData(string $type, string $lens): array
@@ -74,12 +69,15 @@ class EventStandingDashboardService
         ];
     }
 
-    private function forTypes(array $types, ?array $contestIds = null): array
+    private function forTypes(array $types, ?array $contestIds = null, array $filters = []): array
     {
         $contests = Contest::query()
             ->with(['category'])
             ->whereHas('category', fn ($query) => $query->whereIn('type', $types))
             ->when($contestIds !== null, fn ($query) => $query->whereIn('id', $contestIds))
+            ->when($filters['contest_id'] ?? null, fn ($query, $id) => $query->where('id', $id))
+            ->when($filters['level'] ?? null, fn ($query, $level) => $query->where('level', $level))
+            ->when($filters['language'] ?? null, fn ($query, $language) => $query->where('language', $language))
             ->withCount('contestants')
             ->orderBy('level')
             ->orderBy('language')
@@ -124,6 +122,14 @@ class EventStandingDashboardService
             $this->placementPoints->getPointsMap()
         );
         $topFiveStandings = $this->topFiveStandings->calculate($topFiveResults);
+        if ($filters['division_id'] ?? null) {
+            $divisionId = (int) $filters['division_id'];
+            $standings = array_values(array_filter($standings, fn (array $row): bool => $row['division_id'] === $divisionId));
+            foreach ($topFiveStandings as &$ranking) {
+                $ranking = array_values(array_filter($ranking, fn (array $row): bool => $row['division_id'] === $divisionId));
+            }
+            unset($ranking);
+        }
 
         return [
             'contests' => $contests,

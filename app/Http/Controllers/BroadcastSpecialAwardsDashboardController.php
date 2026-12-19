@@ -3,37 +3,53 @@
 namespace App\Http\Controllers;
 
 use App\Services\BroadcastSpecialAwardsDashboardService;
+use App\Services\DashboardFilters;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\Request;
 
 class BroadcastSpecialAwardsDashboardController extends Controller
 {
-    public function __invoke(BroadcastSpecialAwardsDashboardService $dashboard): View
+    public function __invoke(Request $request, BroadcastSpecialAwardsDashboardService $dashboard): View
     {
+        $filters = DashboardFilters::fromRequest($request);
+
         return view('dashboard.broadcast-special-awards', [
-            'contestAwards' => $dashboard->dashboard()['contestAwards'],
+            ...$dashboard->dashboard($filters),
+            'filters' => $filters,
+            'filterOptions' => DashboardFilters::options(['group'], BroadcastSpecialAwardsDashboardService::BROADCAST_CATEGORIES),
         ]);
     }
 
-    public function publishing(BroadcastSpecialAwardsDashboardService $dashboard): View
+    public function publishing(Request $request, BroadcastSpecialAwardsDashboardService $dashboard): View
     {
+        $filters = DashboardFilters::fromRequest($request);
+
         return view('dashboard.broadcast-special-awards', [
-            ...$dashboard->publishing(),
+            ...$dashboard->publishing($filters),
+            'filters' => $filters,
+            'filterOptions' => DashboardFilters::options(['group'], BroadcastSpecialAwardsDashboardService::PUBLISHING_CATEGORIES),
             'publishing' => true,
         ]);
     }
 
-    public function printBroadcast(BroadcastSpecialAwardsDashboardService $dashboard): View
+    public function printBroadcast(Request $request, BroadcastSpecialAwardsDashboardService $dashboard): View
     {
+        $filters = DashboardFilters::fromRequest($request);
+
         return view('dashboard.special-awards-report', [
-            ...$dashboard->dashboard(),
+            ...$dashboard->dashboard($filters),
+            'filterDescription' => DashboardFilters::describe($filters),
             'title' => 'Broadcast Special Awards',
         ]);
     }
 
-    public function printPublishing(BroadcastSpecialAwardsDashboardService $dashboard): View
+    public function printPublishing(Request $request, BroadcastSpecialAwardsDashboardService $dashboard): View
     {
+        $filters = DashboardFilters::fromRequest($request);
+
         return view('dashboard.special-awards-report', [
-            ...$dashboard->publishing(),
+            ...$dashboard->publishing($filters),
+            'filterDescription' => DashboardFilters::describe($filters),
             'title' => 'Publishing Special Awards',
         ]);
     }

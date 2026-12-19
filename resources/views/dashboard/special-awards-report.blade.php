@@ -19,6 +19,7 @@
     <h1>Regional Schools Press Conference</h1>
     <h2>{{ $title }}</h2>
     <p>Generated: {{ now()->format('M j, Y g:i A T') }}. Current results include unlocked contests and may change; printing does not verify or lock results.</p>
+    <p>Filters: {{ $filterDescription }}</p>
     @forelse ($contestAwards as $contestAward)
         @php($contest = $contestAward['contest'])
         <section>
@@ -48,7 +49,7 @@
                                     <td>{{ $entry['metric_value'] === null ? '—' : (in_array($award['metric_label'], ['Final team rank', 'Rank sum'], true) ? (int) $entry['metric_value'] : number_format((float) $entry['metric_value'], 2)) }}</td>
                                 </tr>
                             @empty
-                                <tr><td colspan="7">No eligible entries yet.</td></tr>
+                                <tr><td colspan="7">No matching eligible entries.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

@@ -17,7 +17,9 @@
                     </ul>
                 </div>
             @endif
-            <a href="{{ route(! empty($publishing) ? 'dashboards.publishing-special-awards.print' : 'dashboards.broadcast-special-awards.print') }}" target="_blank" rel="noopener"
+            <x-dashboard-filters :filters="$filters" :filter-options="$filterOptions" />
+            <p class="text-sm text-gray-600">Division filtering preserves the original award ranks. Publishing always uses the complete award, regardless of filters.</p>
+            <a href="{{ route(! empty($publishing) ? 'dashboards.publishing-special-awards.print' : 'dashboards.broadcast-special-awards.print', $filters) }}" target="_blank" rel="noopener"
                class="inline-flex rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">Print special awards</a>
             <div class="rounded-lg bg-white p-5 text-sm text-gray-600 shadow-sm">
                 @if (! empty($publishing))
@@ -48,7 +50,7 @@
                                     <select required name="team_member_id" id="award-member-{{ $contest->id }}" class="max-w-64 rounded border-gray-300 text-xs">
                                         <option value="">Select member</option>
                                         @foreach ($contest->contestants as $candidate)
-                                            @if ($candidate->full_name !== 'NO ENTRY' && ! $candidate->finalResult?->is_disqualified)
+                                            @if ($candidate->full_name !== 'NO ENTRY' && ! $candidate->finalResult?->is_disqualified && (empty($filters['division_id']) || $candidate->division_id === (int) $filters['division_id']))
                                                 @foreach ($candidate->teamMembers as $member)
                                                     <option value="{{ $member->id }}">{{ $member->name }} · {{ $candidate->full_name }} · {{ $member->role }}</option>
                                                 @endforeach
@@ -79,7 +81,7 @@
                                     @role('super_admin|RTWG_admin')
                                         <div class="mt-2 flex flex-wrap gap-2">
                                             @if (! $publication)
-                                                @if (in_array($contest->status, ['locked', 'published'], true) && $award['configured'] && $award['entries'] !== [])
+                                                @if (in_array($contest->status, ['locked', 'published'], true) && $award['configured'] && ($award['has_entries'] ?? $award['entries'] !== []))
                                                     <form method="POST" action="{{ route('admin.special-awards.publication', $contest) }}">
                                                         @csrf
                                                         <input type="hidden" name="award_title" value="{{ $award['title'] }}">
@@ -119,7 +121,7 @@
                                                 <select required name="candidate" id="award-candidate-{{ $contest->id }}-{{ $loop->index }}" class="max-w-64 rounded border-gray-300 text-xs">
                                                     <option value="">Select candidate</option>
                                                     @foreach ($contest->contestants as $candidate)
-                                                        @if ($candidate->full_name !== 'NO ENTRY' && ! $candidate->finalResult?->is_disqualified)
+                                                        @if ($candidate->full_name !== 'NO ENTRY' && ! $candidate->finalResult?->is_disqualified && (empty($filters['division_id']) || $candidate->division_id === (int) $filters['division_id']))
                                                             @if ($award['scope'] === 'Team')
                                                                 @php($saved = $contest->specialAwardRankOverrides->where('award_title', $award['title'])->firstWhere('candidate_key', 't:'.$candidate->id))
                                                                 <option value="t:{{ $candidate->id }}">{{ $candidate->full_name }} · {{ $candidate->division?->code }}{{ $saved ? ' · Announced '.$saved->rank : '' }}</option>
@@ -148,7 +150,7 @@
                                     </p>
                                 @elseif ($award['entries'] === [])
                                     <p class="px-4 py-4 text-sm text-gray-500">
-                                        No eligible entries yet. The required score sheets must be submitted, and individual candidates need a matching role/task.
+                                        No matching eligible entries. The required score sheets must be submitted, and individual candidates need a matching role/task.
                                     </p>
                                 @else
                                     <div class="overflow-x-auto">

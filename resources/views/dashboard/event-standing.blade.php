@@ -17,11 +17,12 @@
                     </ul>
                 </div>
             @endif
-            <a href="{{ route('dashboards.standings.print', $reportType) }}" target="_blank" rel="noopener"
+            <x-dashboard-filters :filters="$filters" :filter-options="$filterOptions" />
+            <a href="{{ route('dashboards.standings.print', ['type' => $reportType, ...$filters]) }}" target="_blank" rel="noopener"
                class="inline-flex rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">Print standings report</a>
-            <a href="{{ route('dashboards.standings.excel', $reportType) }}"
+            <a href="{{ route('dashboards.standings.excel', ['type' => $reportType, ...$filters]) }}"
                class="inline-flex rounded-md border border-green-700 bg-white px-4 py-2 text-sm font-medium text-green-700">Export dashboard to Excel</a>
-            <p class="text-sm text-gray-600">Dashboard standings include unlocked contests. Published snapshots include locked or published contests only. The Excel export includes all category events, regardless of the on-screen category filter.</p>
+            <p class="text-sm text-gray-600">Standings are recalculated for the selected contests, levels and media. A division filter preserves its rank among all divisions; event counts and category entries remain for all divisions. Dashboard standings include unlocked contests. Publication controls always use unfiltered locked or published contests. The separate category-type display filter does not affect exports.</p>
             <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 @foreach ([
                     'Events' => $summary['contest_count'],

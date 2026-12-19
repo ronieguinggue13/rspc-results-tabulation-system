@@ -12,11 +12,14 @@ class SchoolPaperDashboardService
 {
     public function __construct(private readonly SchoolPaperStandingService $standingService) {}
 
-    public function get(): array
+    public function get(array $filters = []): array
     {
         $contests = Contest::query()
             ->with(['category'])
             ->whereHas('category', fn ($query) => $query->where('type', 'school_paper'))
+            ->when($filters['contest_id'] ?? null, fn ($query, $id) => $query->where('id', $id))
+            ->when($filters['level'] ?? null, fn ($query, $level) => $query->where('level', $level))
+            ->when($filters['language'] ?? null, fn ($query, $language) => $query->where('language', $language))
             ->withCount('contestants')
             ->orderBy('level')
             ->orderBy('language')
@@ -26,6 +29,7 @@ class SchoolPaperDashboardService
         $results = FinalResult::query()
             ->with(['contest.category', 'contestant.division', 'contestant.schoolPaper'])
             ->whereHas('contest.category', fn ($query) => $query->where('type', 'school_paper'))
+            ->whereIn('contest_id', $contests->modelKeys())
             ->whereNotNull('final_rank')
             ->orderBy('id')
             ->get()
@@ -60,10 +64,24 @@ class SchoolPaperDashboardService
             $result['paper_name'] = $paperNames[$result['paper_id']];
         }
         unset($result);
+        $paperStandings = $this->standingService->calculatePapers($paperResults);
+        if ($filters['division_id'] ?? null) {
+            $divisionId = (int) $filters['division_id'];
+            $divisionCode = Division::query()->findOrFail($divisionId)->code;
+            foreach ($standings as &$ranking) {
+                $ranking = array_values(array_filter($ranking, fn (array $row): bool => $row['division_id'] === $divisionId));
+            }
+            unset($ranking);
+            foreach ($paperStandings as &$ranking) {
+                $ranking = array_values(array_filter($ranking, fn (array $row): bool => in_array($divisionCode, $row['division_codes'], true)));
+            }
+            unset($ranking);
+        }
         $unidentifiedPapers = count(array_filter(
             $results,
             fn (array $result): bool => ! $result['is_placeholder'] && ! $result['is_disqualified']
                 && (int) $result['rank'] >= 1 && (int) $result['rank'] <= 5 && $result['paper_id'] === null
+                && (! ($filters['division_id'] ?? null) || $result['division_id'] === (int) $filters['division_id'])
         ));
 
         return [
@@ -76,7 +94,7 @@ class SchoolPaperDashboardService
                 'division_count' => Division::query()->count(),
             ],
             'standings' => $standings,
-            'paperStandings' => $this->standingService->calculatePapers($paperResults),
+            'paperStandings' => $paperStandings,
             'unidentifiedPapers' => $unidentifiedPapers,
         ];
     }

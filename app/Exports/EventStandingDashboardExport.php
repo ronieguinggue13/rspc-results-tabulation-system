@@ -27,6 +27,7 @@ class EventStandingDashboardExport implements Export, WithMultipleSheets
             ['Group', $this->data['summary']['group_count']],
             ['Locked', $this->data['summary']['locked_count']],
             ['Published', $this->data['summary']['published_count']],
+            ['Filters', $this->data['filterDescription'] ?? 'None'],
         ]);
         $sheets = [
             new EventStandingDashboardSheet('Summary', ['Metric', 'Count'], $summary),

@@ -14,6 +14,10 @@ use Illuminate\Support\Facades\DB;
 
 class BroadcastSpecialAwardsDashboardService
 {
+    public const BROADCAST_CATEGORIES = ['Radio Script Writing & Broadcasting', 'TV Script Writing & Broadcasting'];
+
+    public const PUBLISHING_CATEGORIES = ['Collaborative Desktop Publishing', 'Online Publishing'];
+
     private const BROADCAST_LIMIT = 12;
 
     private const AWARDS = [
@@ -122,20 +126,23 @@ class BroadcastSpecialAwardsDashboardService
         ],
     ];
 
-    public function dashboard(): array
+    public function dashboard(array $filters = []): array
     {
-        return $this->forCategories(['Radio Script Writing & Broadcasting', 'TV Script Writing & Broadcasting']);
+        return $this->forCategories(self::BROADCAST_CATEGORIES, $filters);
     }
 
-    public function publishing(): array
+    public function publishing(array $filters = []): array
     {
-        return $this->forCategories(['Collaborative Desktop Publishing', 'Online Publishing']);
+        return $this->forCategories(self::PUBLISHING_CATEGORIES, $filters);
     }
 
-    private function forCategories(array $names): array
+    private function forCategories(array $names, array $filters): array
     {
         $contests = Contest::query()
             ->whereHas('category', fn ($query) => $query->whereIn('name', $names))
+            ->when($filters['contest_id'] ?? null, fn ($query, $id) => $query->where('id', $id))
+            ->when($filters['level'] ?? null, fn ($query, $level) => $query->where('level', $level))
+            ->when($filters['language'] ?? null, fn ($query, $language) => $query->where('language', $language))
             ->with([
                 'category.criteria',
                 'criteria',
@@ -152,7 +159,21 @@ class BroadcastSpecialAwardsDashboardService
             ->get();
 
         return [
-            'contestAwards' => $contests->map(fn (Contest $contest): array => $this->contestAwards($contest))->all(),
+            'contestAwards' => $contests->map(function (Contest $contest) use ($filters): array {
+                $contestAward = $this->contestAwards($contest);
+                if ($filters['division_id'] ?? null) {
+                    foreach ($contestAward['awards'] as &$award) {
+                        $award['has_entries'] = $award['entries'] !== [];
+                        $award['entries'] = array_values(array_filter(
+                            $award['entries'],
+                            fn (array $entry): bool => $entry['division_id'] === (int) $filters['division_id']
+                        ));
+                    }
+                    unset($award);
+                }
+
+                return $contestAward;
+            })->all(),
         ];
     }
 
@@ -531,6 +552,7 @@ class BroadcastSpecialAwardsDashboardService
 
         return [
             'contestant_id' => $contestant->id,
+            'division_id' => $contestant->division_id,
             'team_member_id' => $member?->id,
             'blind_code' => $contestant->phaseCodes->firstWhere('phase', 1)?->code ?? $contestant->pen_name,
             'name' => $member?->name ?? $contestant->full_name,

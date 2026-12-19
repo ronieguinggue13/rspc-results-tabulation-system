@@ -24,6 +24,55 @@ class DashboardTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_standings_filters_recalculate_contests_but_preserve_division_rank_in_dashboard_print_and_excel(): void
+    {
+        Role::findOrCreate('tabulator', 'web');
+        $user = User::factory()->create();
+        $user->assignRole('tabulator');
+        $first = Division::factory()->create(['code' => 'AAA', 'name' => 'First Division']);
+        $second = Division::factory()->create(['code' => 'BBB', 'name' => 'Second Division']);
+        $individual = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']);
+        $group = ContestCategory::factory()->create(['type' => 'group', 'name' => 'Group Event']);
+        $contests = collect([
+            Contest::factory()->for($individual, 'category')->create(['level' => 'Elementary', 'language' => 'English']),
+            Contest::factory()->for($individual, 'category')->create(['level' => 'Secondary', 'language' => 'Filipino']),
+            Contest::factory()->for($group, 'category')->create(['level' => 'Elementary', 'language' => 'English']),
+        ]);
+        foreach ($contests as $contest) {
+            foreach ([[$first, 1], [$second, 2]] as [$division, $rank]) {
+                $entry = Contestant::factory()->for($contest)->for($division)->create();
+                FinalResult::create(['contest_id' => $contest->id, 'contestant_id' => $entry->id, 'rank_sum' => $rank, 'final_rank' => $rank]);
+            }
+        }
+        $this->actingAs($user);
+        foreach (['individual' => $contests[0], 'group' => $contests[2], 'combined' => $contests[0]] as $type => $contest) {
+            $filters = ['contest_id' => $contest->id, 'level' => 'Elementary', 'language' => 'English', 'division_id' => $second->id];
+            $response = $this->get(route('dashboards.'.$type, $filters))->assertOk()->assertSee('Apply filters');
+            $this->assertSame([$contest->id], $response->viewData('contests')->modelKeys());
+            $standings = $response->viewData('standings');
+            $this->assertCount(1, $standings);
+            $this->assertSame('BBB', $standings[0]['division_code']);
+            $this->assertSame(2, $standings[0]['rank']);
+            $this->assertSame(2, $response->viewData('topFiveStandings')['overall'][0]['standing_rank']);
+            $report = $this->get(route('dashboards.standings.print', ['type' => $type, ...$filters]))->assertOk()
+                ->assertSee('Division: BBB - Second Division')->assertSee('Level: Elementary');
+            $this->assertSame($standings, $report->viewData('standings'));
+            $download = $this->get(route('dashboards.standings.excel', ['type' => $type, ...$filters]))->assertOk();
+            $path = $download->baseResponse->getFile()->getPathname();
+            try {
+                $workbook = IOFactory::load($path);
+                $this->assertSame(2, $workbook->getSheetByName('Overall')->getCell('A2')->getValue());
+                $this->assertSame('BBB', $workbook->getSheetByName('Overall')->getCell('B2')->getValue());
+                $this->assertStringContainsString('Division: BBB', $workbook->getSheetByName('Summary')->getCell('B7')->getValue());
+            } finally {
+                unlink($path);
+            }
+        }
+        $this->get(route('dashboards.individual', ['level' => 'Secondary', 'language' => 'Filipino']))
+            ->assertOk()->assertViewHas('contests', fn ($list): bool => $list->modelKeys() === [$contests[1]->id]);
+        $this->get(route('dashboards.combined', ['division_id' => 999999]))->assertSessionHasErrors('division_id');
+    }
+
     public function test_event_dashboard_excel_exports_match_the_dashboard_and_require_access(): void
     {
         Role::findOrCreate('tabulator', 'web');

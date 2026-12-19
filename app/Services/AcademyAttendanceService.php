@@ -2,13 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\TeamMember;
 use App\Support\CoachList;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class AcademyAttendanceService
 {
-    public function rows(Collection $learners): Collection
+    public function rows(Collection $learners, Collection $twgs): Collection
     {
         $rows = collect();
         $coaches = [];
@@ -23,6 +24,9 @@ class AcademyAttendanceService
                 default => 2,
             };
             $rows->push([
+                'participant_key' => $learner->learner_contestant_id
+                    ? 'learner:'.$learner->learner_contestant_id
+                    : ($learner instanceof TeamMember ? 'member:' : 'contestant:').$learner->id,
                 'category_code' => $categoryCode,
                 'sort_code' => $categoryCode,
                 'role' => match ($row['contest']->category->type) {
@@ -46,6 +50,7 @@ class AcademyAttendanceService
                     $formattedName,
                 ], JSON_THROW_ON_ERROR);
                 $coaches[$key] ??= [
+                    'participant_key' => 'coach:'.hash('sha256', $key),
                     'codes' => [],
                     'role' => 'Coach',
                     'name' => $formattedName,
@@ -66,6 +71,21 @@ class AcademyAttendanceService
             $coach['sort_code'] = array_key_first($codes);
             $coach['category_code'] = implode(', ', array_keys($codes));
             $rows->push($coach);
+        }
+
+        foreach ($twgs as $twg) {
+            $rows->push([
+                'participant_key' => 'twg:'.$twg->id,
+                'category_code' => null,
+                'sort_code' => '',
+                'role' => 'TWG',
+                'name' => $this->formatName($twg->name),
+                'number' => $twg->employee_number,
+                'division' => $twg->division?->code ?? '—',
+                'school' => $twg->school_office ?? '—',
+                'type_order' => 3,
+                'role_order' => 0,
+            ]);
         }
 
         return $rows->sortBy([
