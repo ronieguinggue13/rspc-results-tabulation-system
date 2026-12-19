@@ -9,6 +9,7 @@ use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
 use App\Models\JudgeScoreSheet;
+use App\Models\StandingPublication;
 use App\Models\TeamMember;
 use App\Services\AutomaticLearnerSelectionService;
 use App\Services\ContestStatusService;
@@ -173,6 +174,7 @@ class TabulationController extends Controller
                 throw ValidationException::withMessages(['contest' => 'The contest already uses the selected phases. Refresh and try again.']);
             }
 
+            $revokedStandings = $exclude ? StandingPublication::revokePhaseForContest($contest, 3) : [];
             $contest->update(['exclude_phase_three' => $exclude]);
             if (! $exclude) {
                 $assignments->assignToNewContest($contest);
@@ -192,7 +194,7 @@ class TabulationController extends Controller
                 'model' => Contest::class,
                 'model_id' => (string) $contest->id,
                 'old' => ['exclude_phase_three' => ! $exclude],
-                'new' => ['exclude_phase_three' => $exclude],
+                'new' => ['exclude_phase_three' => $exclude, 'revoked_standings' => $revokedStandings],
                 'ip' => (string) $request->ip(),
             ]);
         });

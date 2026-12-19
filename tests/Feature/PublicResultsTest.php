@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
+use App\Models\ContestPhaseVerification;
 use App\Models\Division;
 use App\Models\FinalResult;
+use App\Models\PhaseResult;
 use App\Models\StandingPublication;
 use App\Models\TeamMember;
 use App\Models\User;
@@ -20,6 +23,110 @@ use Tests\TestCase;
 class PublicResultsTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_phase_standings_publish_unfiltered_verified_active_results_with_independent_access(): void
+    {
+        foreach (['super_admin', 'tabulator', 'presenter'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $tabulator = User::factory()->create();
+        $tabulator->assignRole('tabulator');
+        $presenter = User::factory()->create();
+        $presenter->assignRole('presenter');
+        $category = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']);
+        $ongoing = Contest::factory()->for($category, 'category')->create(['status' => 'ongoing', 'level' => 'Elementary', 'language' => 'English']);
+        $other = Contest::factory()->for($category, 'category')->create(['status' => 'ongoing', 'level' => 'Secondary', 'language' => 'Filipino', 'exclude_phase_three' => true]);
+        $first = Division::factory()->create(['code' => 'AAA', 'name' => 'Phase First']);
+        $second = Division::factory()->create(['code' => 'BBB', 'name' => 'Phase Second']);
+        $unverified = Division::factory()->create(['code' => 'CCC', 'name' => 'Unverified Division']);
+        $a = Contestant::factory()->for($ongoing)->for($first)->create();
+        $b = Contestant::factory()->for($other)->for($second)->create();
+        $c = Contestant::factory()->for($other)->for($unverified)->create();
+        foreach ([[$ongoing, $a, 1, 1], [$ongoing, $a, 3, 2], [$other, $b, 1, 2], [$other, $b, 3, 1], [$other, $c, 2, 1]] as [$contest, $entry, $phase, $rank]) {
+            PhaseResult::create(['contest_id' => $contest->id, 'contestant_id' => $entry->id, 'phase' => $phase, 'rank' => $rank, 'total_score' => 90]);
+        }
+        foreach ([[$ongoing, 1], [$ongoing, 3], [$other, 1], [$other, 3]] as [$contest, $phase]) {
+            ContestPhaseVerification::create(['contest_id' => $contest->id, 'phase' => $phase, 'verified_by' => $admin->id, 'verified_at' => now()]);
+        }
+
+        $url = route('admin.standings.publication');
+        $phase1 = ['dashboard_type' => 'individual', 'lens' => 'phase_1', 'action' => 'publish', 'confirmed' => 1];
+        $phase3 = [...$phase1, 'lens' => 'phase_3'];
+        $this->actingAs($tabulator)->post($url, $phase1)->assertForbidden();
+        $this->actingAs($admin)->get(route('dashboards.individual', ['division_id' => $first->id, 'level' => 'Elementary']))
+            ->assertOk()->assertSee('name="lens" value="phase_1"', false)
+            ->assertSee('regardless of filters');
+        $this->post($url, [...$phase1, 'dashboard_type' => 'group'])->assertSessionHasErrors('lens');
+        $this->post($url, [...$phase1, 'lens' => 'phase_2'])->assertSessionHasErrors('standings');
+        $this->post($url, $phase1)->assertSessionHasNoErrors();
+        $this->post($url, $phase3)->assertSessionHasNoErrors();
+        $publication = StandingPublication::where('lens', 'phase_1')->firstOrFail();
+        $this->assertSame(['AAA', 'BBB'], array_column($publication->entries, 'division_code'));
+        $this->assertEqualsCanonicalizing([$ongoing->id, $other->id], $publication->contests()->pluck('contests.id')->all());
+        $phase3Publication = StandingPublication::where('lens', 'phase_3')->firstOrFail();
+        $this->assertSame(['AAA'], array_column($phase3Publication->entries, 'division_code'));
+        $this->assertSame([$ongoing->id], $phase3Publication->contests()->pluck('contests.id')->all());
+
+        $this->actingAs($presenter)->get(route('public.results.index'))->assertOk()
+            ->assertSee('Phase 1 Division Standings')->assertSee('Phase First')->assertSee('Phase Second')
+            ->assertDontSee('Unverified Division');
+        $this->get(route('public.results.presentation'))->assertOk()
+            ->assertSee('Phase 1 Division Standings')->assertSee('Phase First')->assertSee('10.00 points');
+        auth()->logout();
+        $this->get(route('public.results.index'))->assertDontSee('Phase First');
+        $this->actingAs($admin)->post($url, [...$phase1, 'action' => 'open'])->assertSessionHasNoErrors();
+        auth()->logout();
+        $this->get(route('public.results.index'))->assertSee('Phase First')->assertSee('Phase Second')->assertDontSee('Phase 3 Division Standings');
+        $this->actingAs($admin)->post($url, [...$phase1, 'action' => 'close'])->assertSessionHasNoErrors();
+        $this->post($url, [...$phase3, 'action' => 'unpublish'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('standing_publications', ['id' => $publication->id, 'public_access' => false]);
+        $this->assertDatabaseMissing('standing_publications', ['id' => $phase3Publication->id]);
+    }
+
+    public function test_retracting_or_disabling_a_phase_revokes_only_affected_phase_snapshots(): void
+    {
+        foreach (['super_admin', 'validator', 'presenter'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $validator = User::factory()->create();
+        $validator->assignRole('validator');
+        $presenter = User::factory()->create();
+        $presenter->assignRole('presenter');
+        $category = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']);
+        $contest = Contest::factory()->for($category, 'category')->create(['status' => 'ongoing']);
+        $entry = Contestant::factory()->for($contest)->for(Division::factory()->create(['name' => 'Source Division']))->create();
+        foreach ([1, 2, 3] as $phase) {
+            PhaseResult::create(['contest_id' => $contest->id, 'contestant_id' => $entry->id, 'phase' => $phase, 'rank' => 1, 'total_score' => 90]);
+            ContestPhaseVerification::create(['contest_id' => $contest->id, 'phase' => $phase, 'verified_by' => $admin->id, 'verified_at' => now()]);
+        }
+        $url = route('admin.standings.publication');
+        $this->actingAs($admin);
+        foreach ([1, 2, 3] as $phase) {
+            $this->post($url, ['dashboard_type' => 'individual', 'lens' => 'phase_'.$phase, 'action' => 'publish', 'confirmed' => 1])->assertSessionHasNoErrors();
+        }
+        $this->post($url, ['dashboard_type' => 'individual', 'lens' => 'phase_1', 'action' => 'open', 'confirmed' => 1])->assertSessionHasNoErrors();
+        auth()->logout();
+        $this->get(route('public.results.index'))->assertSee('Phase 1 Division Standings');
+        $this->actingAs($validator)->post(route('validator.phase.retract', [$contest, 1]), ['reason' => 'Correction required'])->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('standing_publications', ['lens' => 'phase_1']);
+        $this->assertDatabaseHas('standing_publications', ['lens' => 'phase_2']);
+        $this->assertSame('phase_1', AuditLog::where('action', 'retracted_contest_phase')->firstOrFail()->new['revoked_standings'][0]['lens']);
+        auth()->logout();
+        $this->get(route('public.results.index'))->assertDontSee('Phase 1 Division Standings');
+
+        $this->actingAs($admin)->post(route('admin.tabulation.phases.update', $contest), [
+            'exclude_phase_three' => 1, 'confirmed' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('standing_publications', ['lens' => 'phase_3']);
+        $this->assertDatabaseHas('standing_publications', ['lens' => 'phase_2']);
+        $this->assertSame('phase_3', AuditLog::where('action', 'changed_individual_contest_phases')->firstOrFail()->new['revoked_standings'][0]['lens']);
+        $this->actingAs($presenter)->get(route('public.results.presentation'))->assertOk()
+            ->assertSee('Phase 2 Division Standings')->assertDontSee('Phase 1 Division Standings')->assertDontSee('Phase 3 Division Standings');
+    }
 
     public function test_standings_tables_publish_separately_from_locked_results_and_revoke_on_unlock(): void
     {

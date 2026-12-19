@@ -6,7 +6,7 @@
             <tr>
                 <th class="px-4 py-3">Rank</th>
                 <th class="px-4 py-3">Division</th>
-                @if ($publication->lens === 'overall')
+                @if ($publication->usesPoints())
                     <th class="px-4 py-3 text-right">Points</th>
                 @else
                     <th class="px-4 py-3 text-right">Top 5</th>
@@ -18,9 +18,9 @@
         <tbody class="divide-y divide-gray-100">
             @foreach ($publication->entries as $entry)
                 <tr>
-                    <td class="px-4 py-3">{{ $publication->lens === 'overall' ? $entry['rank'] : $entry['standing_rank'] }}</td>
+                    <td class="px-4 py-3">{{ $publication->usesPoints() ? $entry['rank'] : $entry['standing_rank'] }}</td>
                     <td class="px-4 py-3">{{ $entry['division_code'] }} · {{ $entry['division_name'] }}</td>
-                    @if ($publication->lens === 'overall')
+                    @if ($publication->usesPoints())
                         <td class="px-4 py-3 text-right">{{ number_format((float) $entry['total_points'], 2) }}</td>
                     @else
                         <td class="px-4 py-3 text-right">{{ $entry['top_five_count'] }}</td>

@@ -8,6 +8,7 @@ use App\Models\ContestPhaseVerification;
 use App\Models\FinalResult;
 use App\Models\JudgeScoreSheet;
 use App\Models\PhaseResult;
+use App\Models\StandingPublication;
 use App\Services\ContestStatusService;
 use App\Services\JudgeSheetProgressService;
 use App\Services\ScoreSheetEncoderService;
@@ -319,6 +320,14 @@ class ValidatorController extends Controller
             }
 
             DB::transaction(function () use ($contest, $phase, $validated): void {
+                $contest = Contest::query()->lockForUpdate()->findOrFail($contest->id);
+                if ($contest->category->type !== 'individual'
+                    || ! in_array($phase, $contest->individualPhases(), true)
+                    || in_array($contest->status, ['locked', 'published'], true)) {
+                    throw ValidationException::withMessages([
+                        'phase' => 'Only verified phases of an unlocked individual contest can be retracted.',
+                    ]);
+                }
                 $verification = ContestPhaseVerification::query()
                     ->where('contest_id', $contest->id)
                     ->where('phase', $phase)
@@ -346,6 +355,8 @@ class ValidatorController extends Controller
                     ->where('phase', $phase)
                     ->delete();
 
+                $revokedStandings = StandingPublication::revokePhaseForContest($contest, $phase);
+
                 AuditLog::create([
                     'user_id' => auth()->id(),
                     'action' => 'retracted_contest_phase',
@@ -363,6 +374,7 @@ class ValidatorController extends Controller
                         'reason' => $validated['reason'],
                         'reopened_score_sheets' => $reopenedSheets,
                         'cleared_phase_results' => $clearedResults,
+                        'revoked_standings' => $revokedStandings,
                     ],
                     'ip' => (string) request()->ip(),
                 ]);

@@ -82,7 +82,7 @@
                 @endphp
                 <section class="space-y-4" x-data="{ phase: 1 }">
                     <h3 class="text-lg font-semibold text-gray-900">Division Standings by Phase</h3>
-                    <p class="text-sm text-gray-600">Only verified results from active phases are included. Configured points apply to ranks 1–3; fractional ranks receive no points under the existing standings rules. These standings do not change overall standings or publications.</p>
+                    <p class="text-sm text-gray-600">Only verified results from active phases are included. Configured points apply to ranks 1–3; fractional ranks receive no points under the existing standings rules. Phase publications use all applicable contests and divisions, regardless of filters, and do not change overall publications.</p>
                     <div role="tablist" aria-label="Division standings phases" class="flex flex-wrap gap-2"
                          @keydown.right.prevent="phase = phase === 3 ? 1 : phase + 1; $nextTick(() => $refs['phaseTab' + phase].focus())"
                          @keydown.left.prevent="phase = phase === 1 ? 3 : phase - 1; $nextTick(() => $refs['phaseTab' + phase].focus())"
@@ -101,7 +101,10 @@
                     @foreach ($phaseStandings as $phase => $phaseDivisions)
                         <article id="phase-panel-{{ $phase }}" role="tabpanel" aria-labelledby="phase-tab-{{ $phase }}"
                                  x-show="phase === {{ $phase }}" class="overflow-hidden rounded-lg bg-white shadow-sm">
-                            <h4 class="border-b border-gray-200 px-6 py-4 font-semibold text-gray-900">Phase {{ $phase }} Division Standings</h4>
+                            <div class="border-b border-gray-200 px-6 py-4">
+                                <h4 class="font-semibold text-gray-900">Phase {{ $phase }} Division Standings</h4>
+                                <x-standing-publication-controls type="individual" :lens="'phase_'.$phase" :publication="$publications->get('phase_'.$phase)" :phase="true" />
+                            </div>
                             <div class="overflow-x-auto">
                                 <table class="min-w-full divide-y divide-gray-200">
                                     <thead class="bg-gray-50"><tr>

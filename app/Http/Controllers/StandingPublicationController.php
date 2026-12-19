@@ -17,15 +17,21 @@ class StandingPublicationController extends Controller
     {
         $validated = $request->validate([
             'dashboard_type' => ['required', Rule::in(array_keys(EventStandingDashboardService::TYPES))],
-            'lens' => ['required', Rule::in(array_keys(EventStandingDashboardService::LENSES))],
+            'lens' => ['required', Rule::in(array_keys(EventStandingDashboardService::LENSES + EventStandingDashboardService::PHASE_LENSES))],
             'action' => ['required', Rule::in(['publish', 'unpublish', 'open', 'close'])],
             'confirmed' => ['required', 'accepted'],
         ]);
+        $isPhase = isset(EventStandingDashboardService::PHASE_LENSES[$validated['lens']]);
+        if ($isPhase && $validated['dashboard_type'] !== 'individual') {
+            throw ValidationException::withMessages(['lens' => 'Phase standings are available only for individual events.']);
+        }
 
-        DB::transaction(function () use ($request, $dashboard, $validated): void {
+        DB::transaction(function () use ($request, $dashboard, $validated, $isPhase): void {
             $action = $validated['action'];
             $snapshot = $action === 'publish'
-                ? $dashboard->publicationData($validated['dashboard_type'], $validated['lens'])
+                ? ($isPhase
+                    ? $dashboard->phasePublicationData((int) substr($validated['lens'], -1))
+                    : $dashboard->publicationData($validated['dashboard_type'], $validated['lens']))
                 : null;
             $publication = StandingPublication::query()
                 ->where('dashboard_type', $validated['dashboard_type'])
@@ -38,7 +44,9 @@ class StandingPublicationController extends Controller
                     throw ValidationException::withMessages(['standings' => 'This table is already published. Refresh and try again.']);
                 }
                 if ($snapshot['entries'] === []) {
-                    throw ValidationException::withMessages(['standings' => 'There are no eligible standings from locked contests to publish.']);
+                    throw ValidationException::withMessages(['standings' => $isPhase
+                        ? 'There are no verified phase standings to publish.'
+                        : 'There are no eligible standings from locked contests to publish.']);
                 }
                 $publication = StandingPublication::create([
                     'dashboard_type' => $validated['dashboard_type'],

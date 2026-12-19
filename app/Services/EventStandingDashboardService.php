@@ -25,6 +25,12 @@ class EventStandingDashboardService
         'combined' => 'Combined Individual & Group',
     ];
 
+    public const PHASE_LENSES = [
+        'phase_1' => 'Phase 1 Division Standings',
+        'phase_2' => 'Phase 2 Division Standings',
+        'phase_3' => 'Phase 3 Division Standings',
+    ];
+
     public function __construct(
         private readonly OverallStandingsService $overallStandings,
         private readonly PlacementPointsService $placementPoints,
@@ -107,6 +113,25 @@ class EventStandingDashboardService
             'contest_ids' => $contestIds,
             'entries' => $lens === 'overall' ? $data['standings'] : $data['topFiveStandings'][$lens],
         ];
+    }
+
+    public function phasePublicationData(int $phase): array
+    {
+        $contests = Contest::query()
+            ->whereHas('category', fn ($query) => $query->where('type', 'individual'))
+            ->with('category')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        $standings = $this->individualPhaseStandings($contests);
+        $contestIds = $contests->filter(fn (Contest $contest): bool => in_array($phase, $contest->individualPhases(), true)
+            && $contest->isPhaseVerified($phase)
+            && $contest->phaseResults->contains(fn ($result): bool => (int) $result->phase === $phase
+                && $result->contestant->full_name !== 'NO ENTRY'))
+            ->modelKeys();
+
+        return ['contest_ids' => $contestIds, 'entries' => $standings[$phase]];
     }
 
     private function forTypes(array $types, ?array $contestIds = null, array $filters = []): array

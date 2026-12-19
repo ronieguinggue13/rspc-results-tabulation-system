@@ -55,7 +55,7 @@
                         <option value="award-{{ $publication->id }}">{{ $publication->award_data['display_title'] ?? $publication->award_title }} · {{ $publication->contest->category->name }} · {{ $publication->contest->level }} · {{ $publication->contest->language }}</option>
                     @endforeach
                     @foreach ($publishedStandings as $publication)
-                        <option value="standing-{{ $publication->id }}">{{ \App\Services\EventStandingDashboardService::TYPES[$publication->dashboard_type] }} · {{ \App\Services\EventStandingDashboardService::LENSES[$publication->lens] }}</option>
+                        <option value="standing-{{ $publication->id }}">{{ \App\Services\EventStandingDashboardService::TYPES[$publication->dashboard_type] }} · {{ (\App\Services\EventStandingDashboardService::LENSES + \App\Services\EventStandingDashboardService::PHASE_LENSES)[$publication->lens] }}</option>
                     @endforeach
                 </select>
             </label>
@@ -141,17 +141,17 @@
         @endforeach
         @foreach ($publishedStandings as $publication)
             @foreach (array_reverse($publication->entries) as $entry)
-                @php($standingRank = $publication->lens === 'overall' ? $entry['rank'] : $entry['standing_rank'])
+                @php($standingRank = $publication->usesPoints() ? $entry['rank'] : $entry['standing_rank'])
                 <section class="slide" data-contest-id="standing-{{ $publication->id }}" data-place="{{ $standingRank }}" aria-label="Standings - Rank {{ $standingRank }}" @if ($slideIndex++ > 0) hidden @endif>
                     <div class="conference">Regional Schools Press Conference</div>
                     <div class="category-label">{{ \App\Services\EventStandingDashboardService::TYPES[$publication->dashboard_type] }}</div>
-                    <h1 class="contest">{{ \App\Services\EventStandingDashboardService::LENSES[$publication->lens] }}</h1>
+                    <h1 class="contest">{{ (\App\Services\EventStandingDashboardService::LENSES + \App\Services\EventStandingDashboardService::PHASE_LENSES)[$publication->lens] }}</h1>
                     <h2 class="place">Rank {{ $standingRank }}</h2>
                     <div class="winners">
                         <div class="winner">
                             <div class="winner-name">{{ $entry['division_code'] }} · {{ $entry['division_name'] }}</div>
                             <div class="winner-detail">
-                                @if ($publication->lens === 'overall')
+                                @if ($publication->usesPoints())
                                     {{ number_format((float) $entry['total_points'], 2) }} points
                                 @else
                                     Top 5: {{ $entry['top_five_count'] }} · Rank sum: {{ $entry['rank_sum'] }} · Best: {{ $entry['best_rank'] }}

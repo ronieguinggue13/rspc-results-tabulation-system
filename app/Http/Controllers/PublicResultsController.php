@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Contest;
 use App\Models\SpecialAwardPublication;
 use App\Models\StandingPublication;
+use App\Services\EventStandingDashboardService;
 use App\Services\Reports\ReportDataService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
@@ -85,7 +86,10 @@ class PublicResultsController extends Controller
     private function publishedStandings(bool $isPresenter): Collection
     {
         return StandingPublication::query()
-            ->whereDoesntHave('contests', fn ($query) => $query->whereNotIn('status', ['locked', 'published']))
+            ->where(fn ($query) => $query
+                ->where(fn ($phase) => $phase->where('dashboard_type', 'individual')
+                    ->whereIn('lens', array_keys(EventStandingDashboardService::PHASE_LENSES)))
+                ->orWhereDoesntHave('contests', fn ($contest) => $contest->whereNotIn('status', ['locked', 'published'])))
             ->when(! $isPresenter, fn ($query) => $query->where('public_access', true))
             ->orderBy('dashboard_type')
             ->orderBy('lens')

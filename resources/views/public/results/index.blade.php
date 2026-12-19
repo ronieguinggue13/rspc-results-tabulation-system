@@ -67,7 +67,7 @@
                 @foreach ($publishedStandings as $publication)
                     <article class="border-b border-gray-200">
                         <div class="px-6 py-4">
-                            <h3 class="font-semibold">{{ \App\Services\EventStandingDashboardService::TYPES[$publication->dashboard_type] }} · {{ \App\Services\EventStandingDashboardService::LENSES[$publication->lens] }}</h3>
+                            <h3 class="font-semibold">{{ \App\Services\EventStandingDashboardService::TYPES[$publication->dashboard_type] }} · {{ (\App\Services\EventStandingDashboardService::LENSES + \App\Services\EventStandingDashboardService::PHASE_LENSES)[$publication->lens] }}</h3>
                             @if ($isPresenter)
                                 <p class="text-xs text-gray-500">{{ $publication->public_access ? 'Public access open' : 'Presenter only' }}</p>
                             @endif

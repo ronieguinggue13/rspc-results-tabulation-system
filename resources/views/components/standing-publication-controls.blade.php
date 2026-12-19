@@ -1,4 +1,4 @@
-@props(['type', 'lens', 'publication'])
+@props(['type', 'lens', 'publication', 'phase' => false])
 
 <div class="mt-2 text-xs text-gray-600">
     {{ $publication ? ($publication->public_access ? 'Published · Public access open' : 'Published · Presenter only') : 'Not published' }}
@@ -16,7 +16,7 @@
                 <input type="hidden" name="action" value="{{ $action }}">
                 <input type="hidden" name="confirmed" value="1">
                 <button type="submit"
-                        onclick="return confirm('{{ match ($action) { 'publish' => 'Publish locked-contest standings to presenters? Public access remains closed.', 'open' => 'Open these standings to the public?', 'close' => 'Close public access to these standings?', default => 'Unpublish these standings?' } }}')"
+                        onclick="return confirm('{{ match ($action) { 'publish' => $phase ? 'Publish verified phase standings to presenters? Public access remains closed.' : 'Publish locked-contest standings to presenters? Public access remains closed.', 'open' => 'Open these standings to the public?', 'close' => 'Close public access to these standings?', default => 'Unpublish these standings?' } }}')"
                         class="rounded-md border border-indigo-700 px-3 py-1 text-xs font-medium text-indigo-700">
                     {{ match ($action) { 'publish' => 'Publish to presenters', 'open' => 'Open public access', 'close' => 'Close public access', default => 'Unpublish' } }}
                 </button>
