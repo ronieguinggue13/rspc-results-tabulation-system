@@ -29,15 +29,8 @@
             <a href="{{ route('academy.registrar.id-cards', ['filters' => $filters]) }}" class="mt-4 inline-block text-sm text-indigo-700">Print Academy ID cards with these filters</a>
         </section>
         <section class="rounded-lg bg-white p-6 shadow-sm">
-            <h3 class="font-semibold">Attendance sheet</h3>
+            <h3 class="font-semibold">Activity attendance</h3>
             <a href="{{ route('academy.activities.index') }}" class="mt-2 inline-block text-sm text-indigo-700">Manage activities and daily attendance</a>
-            <p class="mt-2 text-sm text-gray-600">Uses the full enhancement cliniquing list, including automatic selections and provisional results, and enrolled TWGs. Speaker enrollment is not yet available.</p>
-            <form method="GET" action="{{ route('academy.registrar.attendance') }}" target="_blank" class="mt-4 flex flex-wrap items-end gap-3">
-                <label class="block text-sm">Attendance date
-                    <input type="date" name="date" required value="{{ old('date', now()->toDateString()) }}" class="mt-1 block rounded-md border-gray-300">
-                </label>
-                <button class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Preview attendance sheet</button>
-            </form>
         </section>
         <section class="rounded-lg bg-white p-6 shadow-sm" id="document-checklist" data-checkbox-save-group>
             <h3 class="font-semibold">Participant document checklist</h3>

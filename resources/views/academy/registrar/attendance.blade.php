@@ -32,11 +32,14 @@
         </div>
         <h1>Caraga Regional Journalism Academy</h1>
         <h2>Attendance Sheet</h2>
+        @isset($activity)
+            <p>Activity: {{ $activity->name }} · {{ $activity->venue }}</p>
+        @endisset
         <p>Date: {{ \Illuminate\Support\Carbon::parse($date)->format('F j, Y') }}</p>
     </header>
-    <p>Source: enhancement cliniquing list, including provisional results, and enrolled Academy TWGs. Names without a comma use the last word as the surname; coach employee numbers are unavailable.</p>
+    <p>Source: enhancement cliniquing list, including provisional results, and enrolled Academy TWGs.@isset($activity) Attendees removed from this activity are excluded.@endisset Names without a comma use the last word as the surname; coach employee numbers are unavailable.</p>
     <table>
-        <thead><tr><th>Index Number</th><th>LRN / Employee Number</th><th>Complete Name (Last Name, First Name)</th><th>Role and Category Code</th><th>Division Code</th><th>School / Office</th><th>Time</th><th class="signature">Signature</th></tr></thead>
+        <thead><tr><th>Index Number</th><th>LRN / Employee Number</th><th>Complete Name (Last Name, First Name)</th><th>Role and Category Code</th><th>Division Code</th><th>School / Office</th><th>Time In</th><th>Time Out</th><th class="signature">Signature</th></tr></thead>
         <tbody>
             @forelse ($rows as $row)
                 <tr>
@@ -46,14 +49,14 @@
                     <td>{{ $row['role'] }}@if ($row['category_code']) · {{ $row['category_code'] }}@endif</td>
                     <td>{{ $row['division'] }}</td>
                     <td>{{ $row['school'] }}</td>
-                    <td></td><td></td>
+                    <td></td><td></td><td></td>
                 </tr>
             @empty
-                <tr><td colspan="8">No learners selected for enhancement cliniquing or TWGs enrolled.</td></tr>
+                <tr><td colspan="9">@isset($activity) No attendees in this activity. @else No learners selected for enhancement cliniquing or TWGs enrolled. @endisset</td></tr>
             @endforelse
         </tbody>
         @if ($branding['footer'])
-            <tfoot><tr><td class="footer-cell" colspan="8"><img class="footer-image" src="{{ route('academy.branding.show', 'footer') }}" alt="Academy footer"></td></tr></tfoot>
+            <tfoot><tr><td class="footer-cell" colspan="9"><img class="footer-image" src="{{ route('academy.branding.show', 'footer') }}" alt="Academy footer"></td></tr></tfoot>
         @endif
     </table>
 </body>

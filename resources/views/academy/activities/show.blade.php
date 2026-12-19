@@ -20,6 +20,7 @@
             <form method="GET" action="{{ route('academy.activities.show', $activity) }}" class="mt-3 flex flex-wrap items-end gap-3">
                 <label class="text-sm">Attendance date<input type="date" name="date" required min="{{ $activity->start_date->toDateString() }}" max="{{ $activity->end_date->toDateString() }}" value="{{ $date }}" class="mt-1 block rounded-md border-gray-300"></label>
                 <button class="rounded-md border border-indigo-700 px-3 py-2 text-sm text-indigo-700">View day</button>
+                <button type="submit" formaction="{{ route('academy.activities.attendance-sheet', $activity) }}" formtarget="_blank" class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Preview attendance sheet</button>
             </form>
             <noscript><p class="mt-3 text-sm text-red-800">JavaScript is required to save attendance.</p></noscript>
             <form method="POST" action="{{ route('academy.activities.attendance', $activity) }}" class="mt-4"

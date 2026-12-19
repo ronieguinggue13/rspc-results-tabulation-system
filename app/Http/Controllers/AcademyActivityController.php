@@ -7,6 +7,7 @@ use App\Models\AcademyActivityAttendance;
 use App\Models\AppSetting;
 use App\Models\AuditLog;
 use App\Services\AcademyActivityRosterService;
+use App\Services\AcademyBrandingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -120,6 +121,20 @@ class AcademyActivityController extends Controller
         });
 
         return to_route('academy.activities.show', ['activity' => $activity, 'date' => $data['date']])->with('status', 'Attendance saved.');
+    }
+
+    public function attendanceSheet(Request $request, AcademyActivity $activity, AcademyActivityRosterService $roster, AcademyBrandingService $branding): Response
+    {
+        $data = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$activity->start_date->toDateString(), 'before_or_equal:'.$activity->end_date->toDateString()],
+        ]);
+
+        return response()->view('academy.registrar.attendance', [
+            'activity' => $activity,
+            'rows' => $roster->included($activity),
+            'date' => $data['date'],
+            'branding' => $branding->available(),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function exclude(Request $request, AcademyActivity $activity, AcademyActivityRosterService $roster): RedirectResponse

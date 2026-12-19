@@ -27,6 +27,45 @@ class AcademyTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_activity_attendance_sheet_uses_that_activitys_current_roster(): void
+    {
+        foreach (['registrar', 'judge'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $first = AcademyActivity::create(['name' => 'Cliniquing', 'venue' => 'Butuan', 'start_date' => '2026-12-19', 'end_date' => '2026-12-20']);
+        $other = AcademyActivity::create(['name' => 'Seminar', 'venue' => 'Hall', 'start_date' => '2026-12-19', 'end_date' => '2026-12-20']);
+        $twg = AcademyTwg::create(['name' => 'First Attendee']);
+        $second = AcademyTwg::create(['name' => 'Second Attendee']);
+        $sheet = route('academy.activities.attendance-sheet', ['activity' => $first, 'date' => '2026-12-20']);
+
+        $this->get($sheet)->assertRedirect(route('login'));
+        $this->actingAs($judge)->get($sheet)->assertForbidden();
+        $this->actingAs($registrar)->get(route('academy.registrar.index'))->assertDontSee('Preview attendance sheet');
+        $this->get(route('academy.activities.show', ['activity' => $first, 'date' => '2026-12-20']))
+            ->assertSee('Preview attendance sheet')->assertSee(route('academy.activities.attendance-sheet', $first));
+        $response = $this->get($sheet)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('Cliniquing')->assertSee('Butuan')->assertSee('December 20, 2026')
+            ->assertSee('ATTENDEE, FIRST')->assertSee('ATTENDEE, SECOND')->assertSee('Time In')->assertSee('Time Out');
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(9, $xpath->query('//table/thead/tr/th')->length);
+        $this->assertSame(9, $xpath->query('//table/tbody/tr[1]/td')->length);
+        $this->get(route('academy.activities.attendance-sheet', ['activity' => $first, 'date' => '2026-12-21']))->assertSessionHasErrors('date');
+
+        $this->post(route('academy.activities.exclude', $first), ['participant_key' => 'twg:'.$twg->id])->assertSessionHasNoErrors();
+        $this->get($sheet)->assertDontSee('ATTENDEE, FIRST')->assertSee('ATTENDEE, SECOND');
+        $this->get(route('academy.activities.attendance-sheet', ['activity' => $other, 'date' => '2026-12-20']))->assertSee('ATTENDEE, FIRST');
+        $this->post(route('academy.activities.exclude', $first), ['participant_key' => 'twg:'.$second->id])->assertSessionHasNoErrors();
+        $this->get($sheet)->assertSee('No attendees in this activity.')->assertSee('colspan="9"', false);
+        $this->post(route('academy.activities.restore', $first), ['participant_key' => 'twg:'.$twg->id])->assertSessionHasNoErrors();
+        $this->get($sheet)->assertSee('ATTENDEE, FIRST')->assertDontSee('ATTENDEE, SECOND');
+    }
+
     public function test_activity_attendance_certificates_and_activity_specific_roster(): void
     {
         foreach (['super_admin', 'registrar', 'judge'] as $role) {
@@ -733,7 +772,7 @@ class AcademyTest extends TestCase
         $this->actingAs($judge)->get($url)->assertForbidden();
         $this->actingAs($registrar)->get(route('academy.index'))->assertOk()
             ->assertSee('Academy registrar')->assertDontSee('Upload academy logo');
-        $this->get(route('academy.registrar.index'))->assertOk()->assertSee('Preview attendance sheet');
+        $this->get(route('academy.registrar.index'))->assertOk()->assertDontSee('Preview attendance sheet');
         $this->get($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
             ->assertSee('Caraga Regional Journalism Academy')->assertSee('December 19, 2026')
             ->assertSee('001234567890')->assertSee('LAST, FIRST')->assertSee('MEMBER, GROUP')
