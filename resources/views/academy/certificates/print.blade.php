@@ -9,7 +9,9 @@
         .toolbar { padding: 14px; text-align: center; background: white; }
         .toolbar button { padding: 10px 20px; cursor: pointer; }
         .certificate { box-sizing: border-box; position: relative; width: 10in; min-height: 7.5in; margin: 20px auto; padding: 0.45in 0.65in; border: 8px double #312e81; background: white; text-align: center; }
-        .logo { max-width: 90px; max-height: 70px; object-fit: contain; }
+        .logos { display: flex; justify-content: center; align-items: center; gap: 20px; }
+        .logo { max-width: 90px; max-height: 65px; object-fit: contain; }
+        .footer-image { display: block; max-width: 100%; max-height: 55px; margin: 20px auto 0; object-fit: contain; }
         .academy { font-size: 15px; font-weight: bold; text-transform: uppercase; }
         h1 { margin: 25px 0 15px; font-size: 36px; }
         .name { margin: 20px 0; font-size: 30px; font-weight: bold; overflow-wrap: anywhere; }
@@ -30,7 +32,11 @@
     <div class="toolbar"><button type="button" onclick="window.print()">Print certificates</button></div>
     @foreach ($participants as $participant)
         <article class="certificate">
-            @if ($hasLogo)<img class="logo" src="{{ route('academy.logo') }}" alt="Academy logo">@endif
+            <div class="logos">
+                @foreach (['deped', 'regional', 'journalism', 'academy'] as $asset)
+                    @if ($branding[$asset])<img class="logo" src="{{ route('academy.branding.show', $asset) }}" alt="{{ \App\Services\AcademyBrandingService::ASSETS[$asset]['label'] }}">@endif
+                @endforeach
+            </div>
             <div class="academy">Caraga Regional Journalism Academy</div>
             <h1>Certificate of Participation</h1>
             <p>This certificate is presented to</p>
@@ -51,6 +57,7 @@
                     <div class="signature"><strong>{{ $details['second_signatory_name'] }}</strong><span>{{ $details['second_signatory_title'] }}</span></div>
                 @endif
             </div>
+            @if ($branding['footer'])<img class="footer-image" src="{{ route('academy.branding.show', 'footer') }}" alt="Academy footer">@endif
         </article>
     @endforeach
 </body>

@@ -74,7 +74,7 @@
                             {{ __('Criteria') }}
                         </x-nav-link>
                     @endhasanyrole
-                    @hasanyrole('super_admin|registrar')
+                    @hasanyrole('super_admin|RTWG_admin|registrar')
                         <x-nav-link :href="route('academy.index')" :active="request()->routeIs('academy.*')">
                             {{ __('Journalism Academy') }}
                         </x-nav-link>
@@ -147,7 +147,7 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
-            @hasanyrole('super_admin|registrar')
+            @hasanyrole('super_admin|RTWG_admin|registrar')
                 <x-responsive-nav-link :href="route('academy.index')" :active="request()->routeIs('academy.*')">
                     {{ __('Journalism Academy') }}
                 </x-responsive-nav-link>

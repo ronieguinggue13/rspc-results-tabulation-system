@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AppSetting;
+use App\Services\AcademyBrandingService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -23,7 +23,7 @@ class AcademyCertificateController extends Controller
         return view('academy.certificates.create', ['roles' => self::ROLES]);
     }
 
-    public function print(Request $request): Response
+    public function print(Request $request, AcademyBrandingService $branding): Response
     {
         $data = $request->validate([
             'participants' => ['required', 'string', 'max:15000'],
@@ -51,7 +51,7 @@ class AcademyCertificateController extends Controller
         return response()->view('academy.certificates.print', [
             'details' => $data,
             'participants' => $participants,
-            'hasLogo' => AppSetting::query()->find('academy_logo') !== null,
+            'branding' => $branding->available(),
         ])->header('Cache-Control', 'private, no-store');
     }
 }

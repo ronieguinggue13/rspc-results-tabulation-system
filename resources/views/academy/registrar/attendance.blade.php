@@ -7,7 +7,9 @@
         @page { size: A4 landscape; margin: 12mm; }
         body { font-family: Georgia, serif; color: #111; }
         .heading { text-align: center; }
-        .logo { max-width: 90px; max-height: 75px; object-fit: contain; }
+        .logos { display: flex; justify-content: center; align-items: center; gap: 20px; }
+        .logo { max-width: 100px; max-height: 65px; object-fit: contain; }
+        .footer-image { display: block; max-width: 100%; max-height: 70px; margin: 15px auto 0; object-fit: contain; }
         h1 { font-size: 19px; margin: 8px; }
         h2 { font-size: 15px; margin: 8px; }
         p, table { font-size: 12px; }
@@ -22,23 +24,27 @@
 <body>
     <button class="print-button" type="button" onclick="window.print()">Print</button>
     <header class="heading">
-        @if ($hasLogo)<img class="logo" src="{{ route('academy.logo') }}" alt="Academy logo">@endif
+        <div class="logos">
+            @foreach (['deped', 'regional', 'journalism', 'academy'] as $asset)
+                @if ($branding[$asset])<img class="logo" src="{{ route('academy.branding.show', $asset) }}" alt="{{ \App\Services\AcademyBrandingService::ASSETS[$asset]['label'] }}">@endif
+            @endforeach
+        </div>
         <h1>Caraga Regional Journalism Academy</h1>
         <h2>Attendance Sheet</h2>
         <p>Date: {{ \Illuminate\Support\Carbon::parse($date)->format('F j, Y') }}</p>
     </header>
-    <p>Source: enhancement cliniquing list, including provisional results. Names are shown as recorded.</p>
+    <p>Source: enhancement cliniquing list, including provisional results. Coaches are provisional and shown once per category, division and school. Names are shown as recorded; coach employee numbers are unavailable.</p>
     <table>
         <thead><tr><th>Index Number</th><th>LRN / Employee Number</th><th>Complete Name (Last Name, First Name)</th><th>Role and Category Code</th><th>Division Code</th><th>School</th><th>Time</th><th class="signature">Signature</th></tr></thead>
         <tbody>
-            @forelse ($learners as $row)
+            @forelse ($rows as $row)
                 <tr>
                     <td>{{ $loop->iteration }}</td>
-                    <td>{{ $row['learner']->learnerContestant?->lrn ?? '—' }}</td>
-                    <td>{{ $row['learner']->name ?? $row['learner']->full_name }}</td>
-                    <td>Learner · {{ $row['contest']->category->eventCode() }}</td>
-                    <td>{{ $row['entry']->division->code }}</td>
-                    <td>{{ $row['learner']->school ?: $row['entry']->school }}</td>
+                    <td>{{ $row['number'] ?? '—' }}</td>
+                    <td>{{ $row['name'] }}</td>
+                    <td>{{ $row['role'] }} · {{ $row['category_code'] }}</td>
+                    <td>{{ $row['division'] }}</td>
+                    <td>{{ $row['school'] }}</td>
                     <td></td><td></td>
                 </tr>
             @empty
@@ -46,5 +52,6 @@
             @endforelse
         </tbody>
     </table>
+    @if ($branding['footer'])<img class="footer-image" src="{{ route('academy.branding.show', 'footer') }}" alt="Academy footer">@endif
 </body>
 </html>

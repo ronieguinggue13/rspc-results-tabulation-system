@@ -22,6 +22,30 @@ class ContestantRegistrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_broadcast_registration_lists_are_also_simulation_sheets(): void
+    {
+        $admin = $this->admin();
+        $broadcast = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Radio Script Writing & Broadcasting']), 'category'
+        )->create();
+        $publishing = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Online Publishing']), 'category'
+        )->create();
+        $television = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'TV Script Writing & Broadcasting']), 'category'
+        )->create();
+        Contestant::factory()->for($broadcast)->create(['full_name' => 'BROADCAST TEAM']);
+
+        $this->actingAs($admin)->get(route('admin.registrations.print', $broadcast))
+            ->assertOk()->assertSee('Registration List / Simulation Sheet')->assertSee('Simulation Sequence #')->assertSee('BROADCAST TEAM');
+        $this->get(route('admin.registrations.print-batch', ['contest_type' => 'group', 'phase' => 1, 'category_name' => 'Radio Script Writing & Broadcasting']))
+            ->assertOk()->assertSee('Simulation Sequence #');
+        $this->get(route('admin.registrations.print', $television))
+            ->assertOk()->assertSee('Simulation Sequence #')->assertSee('colspan="11"', false);
+        $this->get(route('admin.registrations.print', $publishing))
+            ->assertOk()->assertDontSee('Simulation Sequence #');
+    }
+
     public function test_team_member_coach_migration_preserves_coaches_for_each_contestant(): void
     {
         $migration = require database_path('migrations/2026_12_13_000002_move_team_member_coaches_to_contestants.php');

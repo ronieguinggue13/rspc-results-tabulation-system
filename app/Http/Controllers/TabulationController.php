@@ -214,7 +214,7 @@ class TabulationController extends Controller
 
         $validated = $request->validate([
             'is_national_qualifier' => ['required', 'boolean'],
-            'is_in_enhancement_cliniquing' => ['required', 'boolean'],
+            'is_in_enhancement_cliniquing' => ['sometimes', 'required', 'boolean'],
         ]);
         $learner = $teamMember ?? $contestant;
 

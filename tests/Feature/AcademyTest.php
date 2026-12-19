@@ -21,6 +21,151 @@ class AcademyTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_academy_branding_and_shared_event_field(): void
+    {
+        Storage::fake('local');
+        foreach (['super_admin', 'registrar', 'judge'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $event = ['year' => 2026, 'venue' => 'Butuan', 'level' => 'Region'];
+
+        $this->actingAs($registrar)->post(route('academy.event-field.update'), $event)->assertForbidden();
+        $this->actingAs($admin)->post(route('academy.event-field.update'), [...$event, 'level' => 'Unknown'])
+            ->assertSessionHasErrors('level');
+        $this->post(route('academy.event-field.update'), $event)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('audit_logs', ['action' => 'updated_academy_event_field']);
+        $this->actingAs($registrar)->get(route('academy.index'))->assertSee('2026 - Butuan - Region');
+        $this->get(route('academy.registrar.index'))->assertSee('DepEd / Bagong Pilipinas logo')->assertSee('Footer image');
+        foreach (['deped', 'regional', 'journalism', 'academy', 'footer'] as $asset) {
+            $this->post(route('academy.branding.upload', $asset), ['image' => UploadedFile::fake()->image($asset.'.png')])
+                ->assertSessionHasNoErrors();
+        }
+        $this->post(route('academy.branding.upload', 'unknown'), ['image' => UploadedFile::fake()->image('image.png')])->assertNotFound();
+        $attendance = $this->get(route('academy.registrar.attendance', ['date' => '2026-12-19']))->assertOk();
+        foreach (['deped', 'regional', 'journalism', 'academy', 'footer'] as $asset) {
+            $attendance->assertSee(route('academy.branding.show', $asset));
+            $this->get(route('academy.branding.show', $asset))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        }
+        $this->actingAs($judge)->get(route('academy.branding.show', 'footer'))->assertForbidden();
+        $this->post(route('academy.branding.upload', 'footer'), ['image' => UploadedFile::fake()->image('image.png')])->assertForbidden();
+        $this->actingAs($admin)->post(route('academy.certificates.print'), [
+            'participants' => 'Learner', 'role' => 'Learner', 'activity' => 'Workshop',
+            'start_date' => '2026-12-19', 'end_date' => '2026-12-19', 'venue' => 'Butuan',
+            'wording' => 'For participation in', 'signatory_name' => 'Director', 'signatory_title' => 'Director',
+        ])->assertOk()->assertSee(route('academy.branding.show', 'footer'))
+            ->assertSee(route('academy.branding.show', 'deped'));
+    }
+
+    public function test_cliniquing_selection_moves_to_academy_without_changing_national_qualifier(): void
+    {
+        foreach (['super_admin', 'RTWG_admin', 'registrar'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('RTWG_admin');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']), 'category'
+        )->create();
+        $person = Contestant::factory()->for($contest)->create([
+            'full_name' => 'Selected Learner', 'is_national_qualifier' => true,
+        ]);
+        FinalResult::create([
+            'contest_id' => $contest->id, 'contestant_id' => $person->id,
+            'rank_sum' => 2, 'final_rank' => 2, 'is_disqualified' => false,
+        ]);
+        $selectionUrl = route('academy.cliniquing.update', [$contest, $person]);
+        $this->actingAs($registrar)->get(route('academy.cliniquing.index'))->assertForbidden();
+        $this->patch($selectionUrl, ['is_in_enhancement_cliniquing' => 1])->assertForbidden();
+        $this->actingAs($admin)->get(route('academy.index'))->assertSee('Manage enhancement cliniquing');
+        $this->get(route('academy.cliniquing.index', ['contest_id' => $contest->id]))->assertOk()->assertSee('Selected Learner');
+        $this->get(route('admin.tabulation.show', $contest))->assertOk()
+            ->assertSee('National qualifier')->assertDontSee('name="is_in_enhancement_cliniquing"', false);
+        $this->patch($selectionUrl, ['is_in_enhancement_cliniquing' => 1])->assertSessionHasNoErrors();
+        $this->assertTrue($person->fresh()->is_in_enhancement_cliniquing);
+        $this->assertTrue($person->fresh()->is_national_qualifier);
+        $this->patch(route('admin.tabulation.selections', [$contest, $person]), ['is_national_qualifier' => 0])->assertSessionHasNoErrors();
+        $this->assertTrue($person->fresh()->is_in_enhancement_cliniquing);
+        $this->assertFalse($person->fresh()->is_national_qualifier);
+        $person->finalResult->update(['is_disqualified' => true]);
+        $this->patch($selectionUrl, ['is_in_enhancement_cliniquing' => 0])->assertStatus(422);
+    }
+
+    public function test_academy_cliniquing_selection_checks_group_membership(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Group Event']), 'category'
+        )->create();
+        $team = Contestant::factory()->for($contest)->create();
+        $member = TeamMember::factory()->for($team, 'contestant')->create(['name' => 'Team Learner']);
+        $other = TeamMember::factory()->create();
+        FinalResult::create([
+            'contest_id' => $contest->id, 'contestant_id' => $team->id,
+            'rank_sum' => 2, 'final_rank' => 2, 'is_disqualified' => false,
+        ]);
+        $this->actingAs($admin)->get(route('academy.cliniquing.index', ['contest_id' => $contest->id]))
+            ->assertOk()->assertSee('Team Learner');
+        $this->patch(route('academy.cliniquing.update', [$contest, $team, $other]), ['is_in_enhancement_cliniquing' => 1])
+            ->assertNotFound();
+        $this->patch(route('academy.cliniquing.update', [$contest, $team, $member]), ['is_in_enhancement_cliniquing' => 1])
+            ->assertSessionHasNoErrors();
+        $this->assertTrue($member->fresh()->is_in_enhancement_cliniquing);
+        $this->assertFalse($member->fresh()->is_national_qualifier);
+    }
+
+    public function test_attendance_includes_recorded_coaches_once_per_category_division_and_school(): void
+    {
+        Role::findOrCreate('registrar', 'web');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $division = Division::factory()->create(['code' => 'ADN']);
+        $news = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']);
+        $elementary = Contest::factory()->for($news, 'category')->create(['level' => 'Elementary', 'language' => 'English']);
+        $secondary = Contest::factory()->for($news, 'category')->create(['level' => 'Secondary', 'language' => 'English']);
+        $group = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Radio Script Writing & Broadcasting']), 'category'
+        )->create(['level' => 'Elementary', 'language' => 'Filipino']);
+        $person = Contestant::factory()->for($elementary)->for($division)->create([
+            'full_name' => 'Individual Learner', 'school' => 'Elementary School', 'coach' => 'Shared Coach',
+        ]);
+        $other = Contestant::factory()->for($secondary)->for($division)->create([
+            'full_name' => 'Secondary Learner', 'school' => 'Secondary School', 'coach' => 'Shared Coach',
+        ]);
+        $team = Contestant::factory()->for($group)->for($division)->create([
+            'school' => 'Team School', 'coach' => 'Coach One; Coach Two; coach one',
+        ]);
+        foreach (['Member One', 'Member Two'] as $name) {
+            TeamMember::factory()->for($team, 'contestant')->create([
+                'name' => $name, 'is_in_enhancement_cliniquing' => true,
+            ]);
+        }
+        foreach ([$person, $other, $team] as $entry) {
+            FinalResult::create([
+                'contest_id' => $entry->contest_id, 'contestant_id' => $entry->id,
+                'rank_sum' => 1, 'final_rank' => 1, 'is_disqualified' => false,
+            ]);
+        }
+
+        $response = $this->actingAs($registrar)->get(route('academy.registrar.attendance', ['date' => '2026-12-19']))->assertOk()
+            ->assertSeeInOrder(['Individual Learner', 'Shared Coach', 'Secondary Learner', 'Shared Coach', 'Member One', 'Member Two', 'Coach One', 'Coach Two'])
+            ->assertSee('Learner · NWEE')->assertSee('Learner · NWSE')->assertSee('Coach (provisional) · RSWBEF');
+        $rows = $response->viewData('rows');
+        $this->assertSame(8, $rows->count());
+        $this->assertSame(['NWEE', 'NWEE', 'NWSE', 'NWSE', 'RSWBEF', 'RSWBEF', 'RSWBEF', 'RSWBEF'], $rows->pluck('category_code')->all());
+        $this->assertNull($rows->firstWhere('name', 'Coach One')['number']);
+        $this->assertSame('Team School', $rows->firstWhere('name', 'Coach One')['school']);
+    }
+
     public function test_academy_registrar_attendance_uses_the_full_cliniquing_list(): void
     {
         foreach (['super_admin', 'registrar', 'judge'] as $role) {
@@ -35,7 +180,7 @@ class AcademyTest extends TestCase
         $division = Division::factory()->create(['code' => 'ADN']);
         $individual = Contest::factory()->for(
             ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']), 'category'
-        )->create();
+        )->create(['level' => 'Elementary', 'language' => 'English']);
         $group = Contest::factory()->for(
             ContestCategory::factory()->create(['type' => 'group', 'name' => 'Group Event']), 'category'
         )->create();
@@ -65,7 +210,7 @@ class AcademyTest extends TestCase
         $this->get($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
             ->assertSee('Caraga Regional Journalism Academy')->assertSee('December 19, 2026')
             ->assertSee('001234567890')->assertSee('LAST, FIRST')->assertSee('GROUP MEMBER')
-            ->assertDontSee('NOT SELECTED')->assertSee('Learner · NW')->assertSee('ADN')
+            ->assertDontSee('NOT SELECTED')->assertSee('Learner · NWEE')->assertSee('ADN')
             ->assertSee('Member School')->assertSee('Time')->assertSee('Signature');
         $this->get(route('academy.registrar.attendance', ['date' => 'invalid']))->assertSessionHasErrors('date');
         $this->actingAs($admin)->get($url)->assertOk()->assertSee('LAST, FIRST');
@@ -166,7 +311,7 @@ class AcademyTest extends TestCase
         $this->get(route('academy.index'))->assertSee(route('academy.logo'));
         $this->get(route('academy.logo'))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
         $this->get(route('academy.registrar.attendance', ['date' => '2026-12-19']))
-            ->assertOk()->assertSee('src="'.route('academy.logo').'"', false);
+            ->assertOk()->assertSee('src="'.route('academy.branding.show', 'academy').'"', false);
         $this->actingAs($registrar)->get(route('academy.logo'))->assertOk();
     }
 }

@@ -24,10 +24,6 @@
                    class="mt-4 ml-2 inline-flex rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
                     Memo-ready Results
                 </a>
-                <a href="{{ route('admin.reports.cliniquing') }}" target="_blank"
-                   class="mt-4 ml-2 inline-flex rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
-                    Print Enhancement Cliniquing List
-                </a>
                 <a href="{{ route('admin.reports.national-qualifiers') }}"
                    class="mt-4 ml-2 inline-flex rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
                     National Qualifier List

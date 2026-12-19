@@ -122,6 +122,22 @@ class Contest extends Model
         return $this->exclude_phase_three ? array_values(array_diff($phases, [3])) : $phases;
     }
 
+    public function eventLevelMediumCode(): string
+    {
+        $level = match ($this->level) {
+            'Elementary' => 'E',
+            'Secondary' => 'S',
+            default => 'X',
+        };
+        $medium = match ($this->language) {
+            'English' => 'E',
+            'Filipino' => 'F',
+            default => 'X',
+        };
+
+        return $this->category->eventCode().$level.$medium;
+    }
+
     public function phaseCodePhases(): array
     {
         return $this->category->type === 'individual' ? $this->individualPhases() : $this->category->phaseCodePhases();

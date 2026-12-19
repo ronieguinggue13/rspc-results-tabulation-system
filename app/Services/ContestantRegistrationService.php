@@ -728,17 +728,7 @@ class ContestantRegistrationService
     {
         do {
             $contest->load('category');
-            $levelCode = match ($contest->level) {
-                'Elementary' => 'E',
-                'Secondary' => 'S',
-                default => 'X',
-            };
-            $mediumCode = match ($contest->language) {
-                'English' => 'E',
-                'Filipino' => 'F',
-                default => 'X',
-            };
-            $registrationId = $contest->category->eventCode().$levelCode.$mediumCode.'-'.str_pad((string) random_int(0, 99999), 5, '0', STR_PAD_LEFT);
+            $registrationId = $contest->eventLevelMediumCode().'-'.str_pad((string) random_int(0, 99999), 5, '0', STR_PAD_LEFT);
         } while (
             Contestant::query()->where('registration_id', $registrationId)->exists()
             || LearnerEventHistory::query()->where('registration_id', $registrationId)->exists()

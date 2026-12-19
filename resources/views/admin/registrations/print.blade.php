@@ -51,13 +51,16 @@
     <article class="registration-sheet">
     <h1>Regional Schools Press Conference</h1>
     <h2>{{ $contest->category->name }}</h2>
-    <p>{{ $contest->level }} · {{ $contest->language }} · Registration List{{ $phase === null ? '' : ' · Phase '.$phase }}</p>
+    <p>{{ $contest->level }} · {{ $contest->language }} · {{ $contest->category->usesStationName() ? 'Registration List / Simulation Sheet' : 'Registration List' }}{{ $phase === null ? '' : ' · Phase '.$phase }}</p>
     <p class="confidentiality">Treat this document with highest confidentiality. Do not show to judges to ensure blind judging and abstraction.</p>
 
     <table>
         <thead>
             <tr>
                 <th>No.</th>
+                @if ($contest->category->usesStationName())
+                    <th>Simulation Sequence #</th>
+                @endif
                 <th>Division</th>
                 <th>Complete Name</th>
                 <th>Registration ID</th>
@@ -82,6 +85,9 @@
             @forelse ($contestants as $index => $contestant)
                 <tr>
                     <td>{{ $index + 1 }}</td>
+                    @if ($contest->category->usesStationName())
+                        <td></td>
+                    @endif
                     <td>{{ $contestant->division->code }} · {{ $contestant->division->name }}</td>
                     <td class="entry">{{ $contestant->full_name }}</td>
                     <td>{{ $contestant->registration_id }}</td>
@@ -131,7 +137,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="{{ $contest->category->type === 'group' ? 10 : 9 }}" style="text-align: center">No entries are registered for this contest.</td>
+                    <td colspan="{{ $contest->category->type === 'group' ? ($contest->category->usesStationName() ? 11 : 10) : ($contest->category->type === 'school_paper' ? 10 : 9) }}" style="text-align: center">No entries are registered for this contest.</td>
                 </tr>
             @endforelse
         </tbody>

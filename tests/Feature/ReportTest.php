@@ -265,7 +265,7 @@ class ReportTest extends TestCase
         $this->get(route('admin.reports.cliniquing'))
             ->assertOk()->assertSee('SELECTED MEMBER')->assertSee('MEMBER SCHOOL')->assertSee('SIXTH LEARNER')
             ->assertDontSee('UNSELECTED MEMBER')->assertDontSee('DQ LEARNER');
-        $this->get(route('admin.reports.index'))->assertSee('Print Top 5 Results')->assertSee('Print Enhancement Cliniquing List');
+        $this->get(route('admin.reports.index'))->assertSee('Print Top 5 Results')->assertDontSee('Print Enhancement Cliniquing List');
     }
 
     public function test_cliniquing_list_attendance_and_excel_include_learner_details(): void

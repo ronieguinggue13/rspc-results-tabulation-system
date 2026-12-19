@@ -342,7 +342,8 @@
             @if (in_array($contest->category->type, ['individual', 'group'], true))
                 <section class="mb-6 rounded-lg bg-white p-6 shadow-sm">
                     <h3 class="font-semibold text-gray-900">Winner selections</h3>
-                    <p class="mt-1 text-sm text-gray-600">Select national qualifiers and learners included in enhancement cliniquing. Save each learner separately.</p>
+                    <p class="mt-1 text-sm text-gray-600">Select national qualifiers. Enhancement cliniquing selections are managed on the academy page.</p>
+                    <a href="{{ route('academy.cliniquing.index', ['contest_id' => $contest->id]) }}" class="mt-2 inline-block text-sm text-indigo-700">Manage enhancement cliniquing</a>
                     <div class="mt-4 space-y-3">
                         @foreach ($contestants as $contestant)
                             @php
@@ -363,8 +364,6 @@
                                         <span class="font-medium text-gray-900">{{ $learner->name ?? $learner->full_name }} · {{ $contestant->division->code }} · Rank {{ $result->final_rank }}</span>
                                         <input type="hidden" name="is_national_qualifier" value="0">
                                         <label><input type="checkbox" name="is_national_qualifier" value="1" @checked($learner->is_national_qualifier || $isAutomaticallySelected) @disabled($isAutomaticallySelected)> National qualifier</label>
-                                        <input type="hidden" name="is_in_enhancement_cliniquing" value="0">
-                                        <label><input type="checkbox" name="is_in_enhancement_cliniquing" value="1" @checked($learner->is_in_enhancement_cliniquing || $isAutomaticallySelected) @disabled($isAutomaticallySelected)> Enhancement cliniquing</label>
                                         @if ($isAutomaticallySelected)
                                             <span class="text-xs text-green-700">Automatically included</span>
                                         @endif

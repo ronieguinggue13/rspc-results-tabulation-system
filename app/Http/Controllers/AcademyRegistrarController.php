@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AppSetting;
+use App\Services\AcademyAttendanceService;
+use App\Services\AcademyBrandingService;
 use App\Services\AutomaticLearnerSelectionService;
 use App\Services\CliniquingLearnersService;
 use Illuminate\Contracts\View\View;
@@ -11,19 +12,22 @@ use Illuminate\Http\Response;
 
 class AcademyRegistrarController extends Controller
 {
-    public function index(): View
+    public function index(AcademyBrandingService $branding): View
     {
-        return view('academy.registrar.index');
+        return view('academy.registrar.index', [
+            'assets' => AcademyBrandingService::ASSETS,
+            'branding' => $branding->available(),
+        ]);
     }
 
-    public function attendance(Request $request, CliniquingLearnersService $cliniquing, AutomaticLearnerSelectionService $automatic): Response
+    public function attendance(Request $request, CliniquingLearnersService $cliniquing, AutomaticLearnerSelectionService $automatic, AcademyAttendanceService $attendance, AcademyBrandingService $branding): Response
     {
         $validated = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
 
         return response()->view('academy.registrar.attendance', [
-            'learners' => $cliniquing->learners($automatic),
+            'rows' => $attendance->rows($cliniquing->learners($automatic)),
             'date' => $validated['date'],
-            'hasLogo' => AppSetting::query()->find('academy_logo') !== null,
+            'branding' => $branding->available(),
         ])->header('Cache-Control', 'private, no-store');
     }
 }

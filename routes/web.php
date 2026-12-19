@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\AcademyBrandingController;
 use App\Http\Controllers\AcademyCertificateController;
+use App\Http\Controllers\AcademyCliniquingController;
 use App\Http\Controllers\AcademyController;
 use App\Http\Controllers\AcademyRegistrarController;
 use App\Http\Controllers\AdminScoreEntryController;
@@ -35,15 +37,26 @@ Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
 
-Route::middleware(['auth', 'verified', 'role:super_admin|registrar'])->prefix('academy')->name('academy.')->group(function () {
+Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])->prefix('academy')->name('academy.')->group(function () {
     Route::get('/', [AcademyController::class, 'index'])->name('index');
     Route::get('/logo', [AcademyController::class, 'logo'])->name('logo');
+    Route::get('/branding/{asset}', [AcademyBrandingController::class, 'show'])->name('branding.show');
+});
+
+Route::middleware(['auth', 'verified', 'role:super_admin|registrar'])->prefix('academy')->name('academy.')->group(function () {
     Route::get('/registrar', [AcademyRegistrarController::class, 'index'])->name('registrar.index');
     Route::get('/registrar/attendance', [AcademyRegistrarController::class, 'attendance'])->name('registrar.attendance');
+    Route::post('/branding/{asset}', [AcademyBrandingController::class, 'upload'])->name('branding.upload');
+});
+
+Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])->prefix('academy')->name('academy.')->group(function () {
+    Route::get('/cliniquing', [AcademyCliniquingController::class, 'index'])->name('cliniquing.index');
+    Route::patch('/cliniquing/{contest}/{contestant}/{teamMember?}', [AcademyCliniquingController::class, 'update'])->name('cliniquing.update');
 });
 
 Route::middleware(['auth', 'verified', 'role:super_admin'])->prefix('academy')->name('academy.')->group(function () {
     Route::post('/logo', [AcademyController::class, 'uploadLogo'])->name('logo.upload');
+    Route::post('/event-field', [AcademyController::class, 'updateEventField'])->name('event-field.update');
     Route::get('/certificates', [AcademyCertificateController::class, 'create'])->name('certificates.create');
     Route::post('/certificates/print', [AcademyCertificateController::class, 'print'])->name('certificates.print');
 });

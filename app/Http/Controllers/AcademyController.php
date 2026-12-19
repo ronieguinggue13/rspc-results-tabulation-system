@@ -20,7 +20,33 @@ class AcademyController extends Controller
     {
         return view('academy.index', [
             'hasLogo' => AppSetting::query()->find(self::LOGO_KEY) !== null,
+            'eventField' => AppSetting::query()->find('academy_event_field')?->value,
         ]);
+    }
+
+    public function updateEventField(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'year' => ['required', 'integer', 'between:1900,2100'],
+            'venue' => ['required', 'string', 'max:200'],
+            'level' => ['required', 'in:Division,Region,Unit'],
+        ]);
+        DB::transaction(function () use ($validated, $request): void {
+            $setting = AppSetting::query()->whereKey('academy_event_field')->lockForUpdate()->first();
+            $old = $setting?->value;
+            AppSetting::query()->updateOrCreate(['key' => 'academy_event_field'], ['value' => $validated]);
+            AuditLog::create([
+                'user_id' => $request->user()->id,
+                'action' => 'updated_academy_event_field',
+                'model' => AppSetting::class,
+                'model_id' => 'academy_event_field',
+                'old' => $old,
+                'new' => $validated,
+                'ip' => (string) $request->ip(),
+            ]);
+        });
+
+        return back()->with('status', 'Shared event field updated.');
     }
 
     public function uploadLogo(Request $request): RedirectResponse
