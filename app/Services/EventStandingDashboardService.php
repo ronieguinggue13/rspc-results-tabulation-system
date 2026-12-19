@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Contest;
 use App\Services\Tabulation\OverallStandingsService;
 use App\Services\Tabulation\SchoolPaperStandingService;
+use Illuminate\Support\Collection;
 
 class EventStandingDashboardService
 {
@@ -33,6 +34,45 @@ class EventStandingDashboardService
     public function forIndividual(array $filters = []): array
     {
         return $this->forTypes(['individual'], filters: $filters);
+    }
+
+    public function individualPhaseStandings(Collection $contests, array $filters = []): array
+    {
+        $contests->load(['phaseVerifications', 'phaseResults.contestant.division', 'phaseResults.contestant.finalResult']);
+        $results = [1 => [], 2 => [], 3 => []];
+        foreach ($contests as $contest) {
+            foreach ($contest->phaseResults as $result) {
+                $phase = (int) $result->phase;
+                if (! in_array($phase, $contest->individualPhases(), true)
+                    || ! $contest->isPhaseVerified($phase)
+                    || $result->contestant->full_name === 'NO ENTRY') {
+                    continue;
+                }
+                $division = $result->contestant->division;
+                $results[$phase][] = [
+                    'division_id' => $division->id,
+                    'division_code' => $division->code,
+                    'division_name' => $division->name,
+                    'contest_id' => $contest->id,
+                    'contest_type' => 'individual',
+                    'rank' => $result->rank,
+                    'is_disqualified' => $result->rank === null || (bool) $result->contestant->finalResult?->is_disqualified,
+                ];
+            }
+        }
+
+        $points = $this->placementPoints->getPointsMap();
+        $standings = [];
+        foreach ($results as $phase => $phaseResults) {
+            $ranking = $this->overallStandings->calculate($phaseResults, $points);
+            if ($filters['division_id'] ?? null) {
+                $divisionId = (int) $filters['division_id'];
+                $ranking = array_values(array_filter($ranking, fn (array $row): bool => $row['division_id'] === $divisionId));
+            }
+            $standings[$phase] = $ranking;
+        }
+
+        return $standings;
     }
 
     public function forGroup(array $filters = []): array

@@ -16,6 +16,7 @@ class EventStandingDashboardController extends Controller
     public function individual(Request $request, EventStandingDashboardService $dashboard): View
     {
         $filters = DashboardFilters::fromRequest($request);
+        $data = $dashboard->forIndividual($filters);
 
         return view('dashboard.event-standing', [
             'title' => 'Individual Events Dashboard',
@@ -24,7 +25,8 @@ class EventStandingDashboardController extends Controller
             'publications' => StandingPublication::where('dashboard_type', 'individual')->get()->keyBy('lens'),
             'filters' => $filters,
             'filterOptions' => DashboardFilters::options(['individual']),
-            ...$dashboard->forIndividual($filters),
+            ...$data,
+            'phaseStandings' => $dashboard->individualPhaseStandings($data['contests'], $filters),
         ]);
     }
 

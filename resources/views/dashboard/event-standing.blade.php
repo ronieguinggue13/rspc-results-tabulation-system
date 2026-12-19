@@ -76,6 +76,57 @@
                 </div>
             </section>
 
+            @if ($reportType === 'individual')
+                @php
+                    $contestsById = $contests->keyBy('id');
+                @endphp
+                <section class="space-y-4">
+                    <h3 class="text-lg font-semibold text-gray-900">Division Standings by Phase</h3>
+                    <p class="text-sm text-gray-600">Only verified results from active phases are included. Configured points apply to ranks 1–3; fractional ranks receive no points under the existing standings rules. These standings do not change overall standings or publications.</p>
+                    @foreach ($phaseStandings as $phase => $phaseDivisions)
+                        <article class="overflow-hidden rounded-lg bg-white shadow-sm">
+                            <h4 class="border-b border-gray-200 px-6 py-4 font-semibold text-gray-900">Phase {{ $phase }} Division Standings</h4>
+                            <div class="overflow-x-auto">
+                                <table class="min-w-full divide-y divide-gray-200">
+                                    <thead class="bg-gray-50"><tr>
+                                        <th class="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Rank</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Division</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium uppercase text-gray-500">Points</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Breakdown</th>
+                                    </tr></thead>
+                                    <tbody class="divide-y divide-gray-100">
+                                        @forelse ($phaseDivisions as $division)
+                                            <tr>
+                                                <td class="px-6 py-4 text-sm">{{ $division['rank'] }}</td>
+                                                <td class="px-6 py-4 text-sm">{{ $division['division_code'] }} · {{ $division['division_name'] }}</td>
+                                                <td class="px-6 py-4 text-right text-sm">{{ number_format($division['total_points'], 2) }}</td>
+                                                <td class="px-6 py-4 text-sm">
+                                                    <details>
+                                                        <summary class="cursor-pointer rounded-md border border-indigo-700 px-3 py-1 text-indigo-700">View breakdown of points</summary>
+                                                        <ul class="mt-2 space-y-1">
+                                                            @forelse ($division['contest_breakdown'] as $placement)
+                                                                @php
+                                                                    $event = $contestsById->get($placement['contest_id']);
+                                                                @endphp
+                                                                <li>{{ $event->category->name }} · {{ $event->level }} / {{ $event->language }} — Rank {{ $placement['rank'] }}: {{ number_format($placement['points_awarded'], 2) }} points</li>
+                                                            @empty
+                                                                <li>No point-awarding placements.</li>
+                                                            @endforelse
+                                                        </ul>
+                                                    </details>
+                                                </td>
+                                            </tr>
+                                        @empty
+                                            <tr><td colspan="4" class="px-6 py-6 text-center text-sm text-gray-500">No verified phase results are available.</td></tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+                        </article>
+                    @endforeach
+                </section>
+            @endif
+
             @php
                 $topFiveLabels = \App\Services\EventStandingDashboardService::LENSES;
                 unset($topFiveLabels['overall']);

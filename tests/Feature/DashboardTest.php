@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AppSetting;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
@@ -11,6 +12,7 @@ use App\Models\Division;
 use App\Models\FinalResult;
 use App\Models\Judge;
 use App\Models\JudgeScoreSheet;
+use App\Models\PhaseResult;
 use App\Models\Score;
 use App\Models\User;
 use App\Services\JudgeSheetProgressService;
@@ -39,6 +41,61 @@ class DashboardTest extends TestCase
             ->assertSee('data-page-sections-content', false);
         $this->get(route('admin.reports.top-five'))->assertOk()
             ->assertDontSee('data-page-sections', false);
+    }
+
+    public function test_individual_phase_standings_use_verified_active_results_and_preserve_filtered_ranks(): void
+    {
+        Role::findOrCreate('tabulator', 'web');
+        $user = User::factory()->create();
+        $user->assignRole('tabulator');
+        AppSetting::create(['key' => 'placement_points', 'value' => ['first' => 12, 'second' => 8, 'third' => 6]]);
+        $first = Division::factory()->create(['code' => 'AAA', 'name' => 'First Division']);
+        $second = Division::factory()->create(['code' => 'BBB', 'name' => 'Second Division']);
+        $third = Division::factory()->create(['code' => 'CCC', 'name' => 'Third Division']);
+        $news = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']);
+        $feature = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'Feature Writing']);
+        $mobile = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'Mobile Journalism']);
+        $contest = Contest::factory()->for($news, 'category')->create(['level' => 'Elementary', 'language' => 'English']);
+        $other = Contest::factory()->for($feature, 'category')->create(['level' => 'Secondary', 'language' => 'Filipino', 'exclude_phase_three' => true]);
+        $single = Contest::factory()->for($mobile, 'category')->create(['level' => 'Elementary', 'language' => 'English']);
+        $a = Contestant::factory()->for($contest)->for($first)->create(['full_name' => 'Learner A']);
+        $b = Contestant::factory()->for($contest)->for($second)->create(['full_name' => 'Learner B']);
+        $c = Contestant::factory()->for($contest)->for($third)->create(['full_name' => 'Learner C']);
+        $placeholder = Contestant::factory()->for($contest)->for($third)->create(['full_name' => 'NO ENTRY']);
+        $disqualified = Contestant::factory()->for($other)->for($third)->create(['full_name' => 'Disqualified']);
+        FinalResult::create(['contest_id' => $other->id, 'contestant_id' => $disqualified->id, 'is_disqualified' => true]);
+        $otherA = Contestant::factory()->for($other)->for($first)->create();
+        $singleB = Contestant::factory()->for($single)->for($second)->create();
+        foreach ([
+            [$contest, $a, 1, 1], [$contest, $b, 1, 2], [$contest, $c, 1, 2.5],
+            [$contest, $placeholder, 1, 1], [$contest, $a, 2, 1], [$contest, $b, 3, 3],
+            [$other, $otherA, 1, 3], [$other, $disqualified, 1, 1], [$other, $otherA, 3, 1], [$single, $singleB, 2, 1],
+        ] as [$event, $entry, $phase, $rank]) {
+            PhaseResult::create(['contest_id' => $event->id, 'contestant_id' => $entry->id, 'phase' => $phase, 'rank' => $rank, 'total_score' => 90]);
+        }
+        foreach ([[$contest, 1], [$contest, 3], [$other, 1], [$other, 3], [$single, 2]] as [$event, $phase]) {
+            ContestPhaseVerification::create(['contest_id' => $event->id, 'phase' => $phase, 'verified_by' => $user->id, 'verified_at' => now()]);
+        }
+
+        $response = $this->actingAs($user)->get(route('dashboards.individual'))->assertOk()
+            ->assertSee('Phase 1 Division Standings')->assertSee('Phase 2 Division Standings')
+            ->assertSee('Phase 3 Division Standings')->assertSee('View breakdown of points')
+            ->assertSee('Feature Writing · Secondary / Filipino')->assertSee('12.00 points');
+        $phases = $response->viewData('phaseStandings');
+        $this->assertSame(['AAA', 'BBB', 'CCC'], array_column($phases[1], 'division_code'));
+        $this->assertSame([18.0, 8.0, 0.0], array_column($phases[1], 'total_points'));
+        $this->assertCount(2, $phases[1][0]['contest_breakdown']);
+        $this->assertSame([], $phases[2]);
+        $this->assertSame(['BBB'], array_column($phases[3], 'division_code'));
+        $this->assertSame(6.0, $phases[3][0]['total_points']);
+        $this->assertSame(0.0, $response->viewData('standings')[0]['total_points']);
+
+        $filtered = $this->get(route('dashboards.individual', ['level' => 'Elementary', 'division_id' => $second->id]))->assertOk()
+            ->viewData('phaseStandings');
+        $this->assertSame(2, $filtered[1][0]['rank']);
+        $this->assertSame(8.0, $filtered[1][0]['total_points']);
+        $this->assertSame([], $filtered[2]);
+        $this->get(route('dashboards.group'))->assertOk()->assertDontSee('Division Standings by Phase');
     }
 
     public function test_standings_filters_recalculate_contests_but_preserve_division_rank_in_dashboard_print_and_excel(): void
