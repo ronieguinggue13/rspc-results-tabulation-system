@@ -118,7 +118,7 @@ class ReportController extends Controller
         return view('reports.national-qualifiers', ['learners' => $learners->values(), 'excluded' => $excluded]);
     }
 
-    public function updateQualifierExclusion(Request $request, Contest $contest, Contestant $contestant, AutomaticLearnerSelectionService $automaticSelections, ?TeamMember $teamMember = null): RedirectResponse
+    public function updateQualifierExclusion(Request $request, Contest $contest, Contestant $contestant, AutomaticLearnerSelectionService $automaticSelections, ?TeamMember $teamMember = null): RedirectResponse|Response
     {
         abort_unless($contestant->contest_id === $contest->id, 404);
         abort_unless(
@@ -150,6 +150,10 @@ class ReportController extends Controller
                 'ip' => (string) $request->ip(),
             ]);
         });
+
+        if ($request->header('X-Batch-Checkbox-Save') === '1') {
+            return response()->noContent();
+        }
 
         return to_route('admin.reports.national-qualifiers')->with('status', $learner->is_excluded_from_national_qualifiers
             ? 'Learner removed from the national qualifier and cliniquing lists.'

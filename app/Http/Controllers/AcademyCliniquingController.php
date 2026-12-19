@@ -11,6 +11,7 @@ use App\Services\CliniquingLearnersService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 
 class AcademyCliniquingController extends Controller
@@ -32,7 +33,7 @@ class AcademyCliniquingController extends Controller
         ]);
     }
 
-    public function update(Request $request, Contest $contest, Contestant $contestant, ?TeamMember $teamMember = null): RedirectResponse
+    public function update(Request $request, Contest $contest, Contestant $contestant, ?TeamMember $teamMember = null): RedirectResponse|Response
     {
         abort_unless($contestant->contest_id === $contest->id, 404);
         abort_unless(
@@ -60,6 +61,8 @@ class AcademyCliniquingController extends Controller
             ]);
         });
 
-        return back()->with('status', 'Cliniquing selection saved.');
+        return $request->header('X-Batch-Checkbox-Save') === '1'
+            ? response()->noContent()
+            : back()->with('status', 'Cliniquing selection saved.');
     }
 }

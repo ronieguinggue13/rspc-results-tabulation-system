@@ -19,6 +19,7 @@ use App\Services\Tabulation\PhaseResultsComparisonService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -199,7 +200,7 @@ class TabulationController extends Controller
         return back()->with('status', 'Contest phases updated. Recompute the final ranking before using the results.');
     }
 
-    public function updateWinnerSelections(Request $request, Contest $contest, Contestant $contestant, ?TeamMember $teamMember = null): RedirectResponse
+    public function updateWinnerSelections(Request $request, Contest $contest, Contestant $contestant, ?TeamMember $teamMember = null): RedirectResponse|Response
     {
         abort_unless($contestant->contest_id === $contest->id, 404);
         abort_unless(
@@ -233,7 +234,9 @@ class TabulationController extends Controller
             ]);
         });
 
-        return back()->with('status', 'Winner selections saved.');
+        return $request->header('X-Batch-Checkbox-Save') === '1'
+            ? response()->noContent()
+            : back()->with('status', 'Winner selections saved.');
     }
 
     public function recompute(Contest $contest): RedirectResponse

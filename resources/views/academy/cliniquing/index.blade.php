@@ -16,8 +16,9 @@
             <button class="mt-3 rounded-md bg-indigo-700 px-4 py-2 text-sm text-white">Show learners</button>
         </form>
         @if ($contest)
-            <section class="space-y-3 rounded-lg bg-white p-6">
-                <p class="text-sm text-gray-600">Save each eligible learner separately. Automatic selections remain included.</p>
+            <section class="space-y-3 rounded-lg bg-white p-6" data-checkbox-save-group>
+                <p class="text-sm text-gray-600">Save individual learners or all changed checkboxes together. Automatic selections remain included.</p>
+                <x-checkbox-save-all />
                 @forelse ($contest->finalResults as $result)
                     @php
                         $entry = $result->contestant;
@@ -29,7 +30,7 @@
                                 ? isset($automaticSelections['contestants'][$contest->id][$learner->id])
                                 : isset($automaticSelections['team_members'][$contest->id][$learner->id]);
                         @endphp
-                        <form method="POST" action="{{ route('academy.cliniquing.update', ['contest' => $contest, 'contestant' => $entry, 'teamMember' => $contest->category->type === 'group' ? $learner : null]) }}" class="flex flex-wrap items-center gap-4 rounded-md border p-3 text-sm">
+                        <form method="POST" action="{{ route('academy.cliniquing.update', ['contest' => $contest, 'contestant' => $entry, 'teamMember' => $contest->category->type === 'group' ? $learner : null]) }}" class="flex flex-wrap items-center gap-4 rounded-md border p-3 text-sm" data-checkbox-save-form data-checkbox-save-label="{{ $learner->name ?? $learner->full_name }} · {{ $entry->division->code }}">
                             @csrf
                             @method('PATCH')
                             <span class="font-medium">{{ $learner->name ?? $learner->full_name }} · {{ $entry->division->code }} · Rank {{ $result->final_rank }}</span>

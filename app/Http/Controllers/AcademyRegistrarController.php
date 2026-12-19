@@ -91,7 +91,7 @@ class AcademyRegistrarController extends Controller
         return $this->registrarRedirect($filters)->with('status', 'TWG enrollment removed.');
     }
 
-    public function updateChecklist(Request $request, CliniquingLearnersService $cliniquing, AutomaticLearnerSelectionService $automatic, AcademyAttendanceService $attendance, AcademyRosterFilters $rosterFilters): RedirectResponse
+    public function updateChecklist(Request $request, CliniquingLearnersService $cliniquing, AutomaticLearnerSelectionService $automatic, AcademyAttendanceService $attendance, AcademyRosterFilters $rosterFilters): RedirectResponse|Response
     {
         $filters = $rosterFilters->validate($request);
         $validated = $request->validate([
@@ -116,7 +116,9 @@ class AcademyRegistrarController extends Controller
             ]);
         });
 
-        return $this->registrarRedirect($filters)->with('status', 'Document checklist saved.');
+        return $request->header('X-Batch-Checkbox-Save') === '1'
+            ? response()->noContent()
+            : $this->registrarRedirect($filters)->with('status', 'Document checklist saved.');
     }
 
     public function attendance(Request $request, CliniquingLearnersService $cliniquing, AutomaticLearnerSelectionService $automatic, AcademyAttendanceService $attendance, AcademyBrandingService $branding): Response

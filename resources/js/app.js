@@ -3,15 +3,21 @@
 import Alpine from 'alpinejs';
 import QRCode from 'qrcode';
 import { initPageSections } from './page-sections';
+import { initCheckboxSaveAll } from './checkbox-save-all';
 
 window.Alpine = Alpine;
 
 Alpine.start();
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initPageSections);
-} else {
+const initPageControls = () => {
     initPageSections();
+    initCheckboxSaveAll();
+};
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPageControls);
+} else {
+    initPageControls();
 }
 
 document.querySelectorAll('[data-code-filter]').forEach((container) => {

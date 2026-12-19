@@ -38,13 +38,14 @@
                 <button class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Preview attendance sheet</button>
             </form>
         </section>
-        <section class="rounded-lg bg-white p-6 shadow-sm" id="document-checklist">
+        <section class="rounded-lg bg-white p-6 shadow-sm" id="document-checklist" data-checkbox-save-group>
             <h3 class="font-semibold">Participant document checklist</h3>
             <p class="mt-2 text-sm text-gray-600">Mark copies received for learners, coaches, and enrolled TWGs. This records a checklist only; it does not upload documents.</p>
+            <x-checkbox-save-all />
             <div class="mt-4 space-y-3">
                 @forelse ($participants as $participant)
                     @php($checklist = $checklists->get($participant['participant_key']))
-                    <form method="POST" action="{{ route('academy.registrar.checklist.update') }}" class="border-t pt-3">
+                    <form method="POST" action="{{ route('academy.registrar.checklist.update') }}" class="border-t pt-3" data-checkbox-save-form data-checkbox-save-label="{{ $participant['name'] }} · {{ $participant['role'] }} · {{ $participant['division'] }}">
                         @csrf
                         @include('academy.registrar.filter-hidden')
                         <input type="hidden" name="participant_key" value="{{ $participant['participant_key'] }}">

@@ -340,10 +340,11 @@
             </div>
 
             @if (in_array($contest->category->type, ['individual', 'group'], true))
-                <section class="mb-6 rounded-lg bg-white p-6 shadow-sm">
+                <section class="mb-6 rounded-lg bg-white p-6 shadow-sm" data-checkbox-save-group>
                     <h3 class="font-semibold text-gray-900">Winner selections</h3>
                     <p class="mt-1 text-sm text-gray-600">Select national qualifiers. Enhancement cliniquing selections are managed on the academy page.</p>
                     <a href="{{ route('academy.cliniquing.index', ['contest_id' => $contest->id]) }}" class="mt-2 inline-block text-sm text-indigo-700">Manage enhancement cliniquing</a>
+                    <x-checkbox-save-all />
                     <div class="mt-4 space-y-3">
                         @foreach ($contestants as $contestant)
                             @php
@@ -358,7 +359,7 @@
                                             : isset($automaticSelections['team_members'][$contest->id][$learner->id]);
                                     @endphp
                                     <form method="POST" action="{{ route('admin.tabulation.selections', ['contest' => $contest, 'contestant' => $contestant, 'teamMember' => $contest->category->type === 'group' ? $learner : null]) }}"
-                                          class="flex flex-wrap items-center gap-4 rounded-md border border-gray-200 p-3 text-sm">
+                                          class="flex flex-wrap items-center gap-4 rounded-md border border-gray-200 p-3 text-sm" data-checkbox-save-form data-checkbox-save-label="{{ $learner->name ?? $learner->full_name }} · {{ $contestant->division->code }}">
                                         @csrf
                                         @method('PATCH')
                                         <span class="font-medium text-gray-900">{{ $learner->name ?? $learner->full_name }} · {{ $contestant->division->code }} · Rank {{ $result->final_rank }}</span>

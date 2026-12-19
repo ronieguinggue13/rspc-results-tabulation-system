@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header"><h2 class="font-semibold text-xl">National Qualifier List</h2></x-slot>
-    <div class="mx-auto max-w-7xl space-y-4 p-6">
+    <div class="mx-auto max-w-7xl space-y-4 p-6" data-checkbox-save-group data-checkbox-save-confirm="Apply these removal and restoration changes? Removed entries are also excluded from cliniquing and Academy attendance." data-checkbox-save-refresh-note=" Reload the page to refresh the qualifier and removed-entry lists.">
         <h1 class="print-title">National Qualifier List</h1>
         <p>Includes automatic and manually selected qualifiers. Announced rank overrides affect official reports only, not calculated rankings or qualification. Team ranks apply to every member.</p>
         @role('super_admin')
@@ -11,6 +11,7 @@
         @if ($errors->any())<div role="alert">{{ $errors->first() }}</div>@endif
         <button type="button" onclick="window.print()">Print</button>
         <a href="{{ route('admin.reports.index') }}">Back to reports</a>
+        @role('super_admin')<x-checkbox-save-all />@endrole
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
                 <thead><tr><th>No.</th><th>Learner</th><th>Role / assigned task</th><th>Division</th><th>School</th><th>Contest</th><th>Level / medium</th><th>Announced rank</th>@role('super_admin')<th class="no-print">Remove</th>@endrole</tr></thead>
@@ -59,7 +60,7 @@
                             </td>
                             @role('super_admin')
                                 <td class="no-print">
-                                    <form method="POST" action="{{ route('admin.reports.qualifiers.exclusion', ['contest' => $contest, 'contestant' => $entry, 'teamMember' => $learner instanceof \App\Models\TeamMember ? $learner : null]) }}" onsubmit="return confirm('Apply this removal? The entry will also be excluded from cliniquing and Academy attendance.')">
+                                    <form method="POST" action="{{ route('admin.reports.qualifiers.exclusion', ['contest' => $contest, 'contestant' => $entry, 'teamMember' => $learner instanceof \App\Models\TeamMember ? $learner : null]) }}" onsubmit="return confirm('Apply this removal? The entry will also be excluded from cliniquing and Academy attendance.')" data-checkbox-save-form data-checkbox-save-label="{{ $learner->name ?? $learner->full_name }} · {{ $contest->category->name }} · {{ $entry->division->code }}">
                                         @csrf @method('PATCH')
                                         <input type="hidden" name="is_excluded_from_national_qualifiers" value="0">
                                         <label><input type="checkbox" name="is_excluded_from_national_qualifiers" value="1"> Remove {{ $learner->name ?? $learner->full_name }}</label>
@@ -84,7 +85,7 @@
                         $learner = $row['learner'];
                         $contest = $row['contest'];
                     @endphp
-                    <form method="POST" action="{{ route('admin.reports.qualifiers.exclusion', ['contest' => $contest, 'contestant' => $entry, 'teamMember' => $learner instanceof \App\Models\TeamMember ? $learner : null]) }}" class="my-2 rounded border p-2">
+                    <form method="POST" action="{{ route('admin.reports.qualifiers.exclusion', ['contest' => $contest, 'contestant' => $entry, 'teamMember' => $learner instanceof \App\Models\TeamMember ? $learner : null]) }}" class="my-2 rounded border p-2" data-checkbox-save-form data-checkbox-save-label="{{ $learner->name ?? $learner->full_name }} · {{ $contest->category->name }} · {{ $entry->division->code }}">
                         @csrf @method('PATCH')
                         <span>{{ $learner->name ?? $learner->full_name }} · {{ $entry->division->name }} · {{ $contest->category->name }} · {{ $contest->level }} / {{ $contest->language }}</span>
                         <input type="hidden" name="is_excluded_from_national_qualifiers" value="0">

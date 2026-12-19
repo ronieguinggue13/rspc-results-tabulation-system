@@ -201,6 +201,51 @@ class AcademyTest extends TestCase
         $this->assertFalse($member->fresh()->is_national_qualifier);
     }
 
+    public function test_checkbox_save_all_requests_keep_validation_permissions_and_audit(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        Role::findOrCreate('registrar', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']), 'category'
+        )->create();
+        $learner = Contestant::factory()->for($contest)->create(['full_name' => 'Saved Learner']);
+        FinalResult::create(['contest_id' => $contest->id, 'contestant_id' => $learner->id, 'rank_sum' => 2, 'final_rank' => 2]);
+        $clinic = route('academy.cliniquing.update', [$contest, $learner]);
+        $qualifier = route('admin.tabulation.selections', [$contest, $learner]);
+        $exclusion = route('admin.reports.qualifiers.exclusion', [$contest, $learner]);
+        $headers = ['X-Batch-Checkbox-Save' => '1', 'Accept' => 'application/json'];
+
+        $this->actingAs($registrar)->withHeaders($headers)->patch($clinic, ['is_in_enhancement_cliniquing' => 1])->assertForbidden();
+        $this->actingAs($admin)->get(route('academy.cliniquing.index', ['contest_id' => $contest->id]))
+            ->assertOk()->assertSee('Save all checkbox changes')->assertSee('data-checkbox-save-form', false);
+        $this->patch($clinic, ['is_in_enhancement_cliniquing' => 1])->assertNoContent();
+        $this->assertTrue($learner->fresh()->is_in_enhancement_cliniquing);
+        $this->get(route('admin.tabulation.show', $contest))->assertSee('Save all checkbox changes');
+        $this->patch($qualifier, ['is_national_qualifier' => 1])->assertNoContent();
+        $this->get(route('admin.reports.national-qualifiers'))->assertSee('Save all checkbox changes');
+        $this->patch($exclusion, ['is_excluded_from_national_qualifiers' => 'invalid'])->assertUnprocessable();
+        $this->assertFalse($learner->fresh()->is_excluded_from_national_qualifiers);
+        $this->patch($exclusion, ['is_excluded_from_national_qualifiers' => 1])->assertNoContent();
+        $this->assertTrue($learner->fresh()->is_excluded_from_national_qualifiers);
+        $this->patch($exclusion, ['is_excluded_from_national_qualifiers' => 0])->assertNoContent();
+        $this->assertDatabaseHas('audit_logs', ['action' => 'updated_national_qualifier_exclusion', 'model_id' => $learner->id]);
+
+        $this->actingAs($registrar)->get(route('academy.registrar.index'))->assertSee('Save all checkbox changes');
+        $this->post(route('academy.registrar.checklist.update'), [
+            'participant_key' => 'contestant:'.$learner->id, 'authority_to_travel' => 1, 'legal_basis' => 0,
+        ])->assertNoContent();
+        $this->assertDatabaseHas('academy_document_checklists', [
+            'participant_key' => 'contestant:'.$learner->id, 'authority_to_travel' => true, 'legal_basis' => false,
+        ]);
+        $this->post(route('academy.registrar.checklist.update'), [
+            'participant_key' => 'contestant:999999', 'authority_to_travel' => 1, 'legal_basis' => 1,
+        ])->assertNotFound();
+    }
+
     public function test_attendance_groups_coach_codes_and_formats_names_and_roles(): void
     {
         Role::findOrCreate('registrar', 'web');

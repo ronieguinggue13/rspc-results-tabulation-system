@@ -66,6 +66,6 @@
     }
 
     @media print {
-        .page-sections { display: none !important; }
+        .page-sections, [data-checkbox-save-controls] { display: none !important; }
     }
 }
