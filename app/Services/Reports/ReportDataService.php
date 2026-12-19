@@ -2,9 +2,11 @@
 
 namespace App\Services\Reports;
 
+use App\Models\AcademyTwg;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\Division;
+use App\Models\SchoolOfficeOption;
 use App\Services\PlacementPointsService;
 use App\Services\Tabulation\OverallStandingsService;
 use App\Support\CoachList;
@@ -343,6 +345,24 @@ class ReportDataService
             }
         }
 
+        foreach (SchoolOfficeOption::query()->orderBy('name')->pluck('name') as $name) {
+            $name = trim($name);
+            $schools[strtolower($name)] ??= ['name' => $name, 'entry_count' => 0, 'divisions' => []];
+        }
+
+        foreach (AcademyTwg::query()->with('division')->whereNotNull('school_office')->get() as $twg) {
+            $name = trim($twg->school_office);
+            if ($name === '') {
+                continue;
+            }
+            $key = strtolower($name);
+            $schools[$key] ??= ['name' => $name, 'entry_count' => 0, 'divisions' => []];
+            $schools[$key]['entry_count']++;
+            if ($twg->division) {
+                $schools[$key]['divisions'][$twg->division->id] = $twg->division->name;
+            }
+        }
+
         $sortPeople = static function (array $people): array {
             foreach ($people as &$person) {
                 $person['schools'] = array_values($person['schools']);
@@ -359,7 +379,7 @@ class ReportDataService
         $roles = $sortPeople($roles);
 
         foreach ($schools as &$school) {
-            $school['divisions'] = array_values($school['divisions']);
+            $school['divisions'] = array_values($school['divisions'] ?? []);
             sort($school['divisions'], SORT_NATURAL | SORT_FLAG_CASE);
         }
         unset($school);

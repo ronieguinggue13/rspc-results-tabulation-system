@@ -18,7 +18,8 @@
         </div>
     </header>
 
-    <main class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <x-page-sections />
+    <main data-page-sections-content class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <section class="overflow-hidden rounded-lg bg-white shadow-sm">
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-gray-200 text-sm">

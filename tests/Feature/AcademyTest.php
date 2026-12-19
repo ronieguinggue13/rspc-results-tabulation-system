@@ -16,6 +16,9 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Facades\Excel;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -281,7 +284,7 @@ class AcademyTest extends TestCase
         ]);
 
         $store = route('academy.registrar.twgs.store');
-        $data = ['name' => 'Jane Cruz', 'employee_number' => '00123', 'division_id' => $division->id, 'school_office' => 'Regional Office'];
+        $data = ['name' => 'Jane Cruz', 'designation' => 'Academy TWG', 'contest_categories' => ['not_applicable'], 'employee_number' => '00123', 'division_id' => $division->id, 'school_office' => 'Regional Office'];
         $this->post($store, $data)->assertRedirect(route('login'));
         $this->actingAs($judge)->post($store, $data)->assertForbidden();
         $this->actingAs($rtwg)->post($store, $data)->assertForbidden();
@@ -309,7 +312,7 @@ class AcademyTest extends TestCase
         $this->actingAs($registrar)->put($update, ['name' => '', 'division_id' => 99999])
             ->assertSessionHasErrors(['name', 'division_id']);
         $this->assertSame('Jane Cruz', $twg->fresh()->name);
-        $this->actingAs($registrar)->put($update, ['name' => 'Cruz, Maria', 'employee_number' => '', 'division_id' => '', 'school_office' => ''])
+        $this->actingAs($registrar)->put($update, ['name' => 'Cruz, Maria', 'designation' => 'Academy TWG', 'contest_categories' => ['not_applicable'], 'employee_number' => '', 'division_id' => '', 'school_office' => ''])
             ->assertSessionHasNoErrors();
         $this->get($url)->assertSee('CRUZ, MARIA')->assertDontSee('CRUZ, JANE');
         $row = $this->get($url)->viewData('rows')->last();
@@ -327,10 +330,207 @@ class AcademyTest extends TestCase
 
         $admin = User::factory()->create();
         $admin->assignRole('super_admin');
-        $this->actingAs($admin)->post($store, ['name' => 'Cher'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post($store, ['name' => 'Cher', 'designation' => 'Academy TWG', 'contest_categories' => ['not_applicable']])->assertSessionHasNoErrors();
         $learner->finalResult->delete();
         $response = $this->get($url)->assertOk()->assertSee('CHER')->assertDontSee('No learners selected for enhancement cliniquing or TWGs enrolled.');
         $this->assertCount(1, $response->viewData('rows'));
+    }
+
+    public function test_twg_school_office_uses_and_adds_to_the_shared_masterlist(): void
+    {
+        Role::findOrCreate('registrar', 'web');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $division = Division::factory()->create();
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual']), 'category'
+        )->create();
+        Contestant::factory()->for($contest)->for($division)->create(['school' => 'Existing School']);
+        AcademyTwg::create(['name' => 'Legacy TWG', 'school_office' => 'Legacy Office']);
+
+        $this->actingAs($registrar)->get(route('academy.registrar.index'))->assertOk()
+            ->assertSee('Add a new school / office')
+            ->assertViewHas('schoolOffices', fn (array $names): bool => count(array_intersect(
+                ['Existing School', 'Legacy Office', 'Regional Office', 'Division Office'], $names
+            )) === 4);
+
+        $this->post(route('academy.registrar.twgs.store'), ['name' => 'New TWG', 'designation' => 'Academy TWG', 'contest_categories' => ['not_applicable'], 'school_office' => 'New School'])
+            ->assertSessionHasNoErrors();
+        $twg = AcademyTwg::query()->where('name', 'New TWG')->sole();
+        $this->assertDatabaseHas('school_office_options', ['name' => 'New School']);
+        $this->put(route('academy.registrar.twgs.update', $twg), ['name' => 'New TWG', 'designation' => 'Academy TWG', 'contest_categories' => ['not_applicable'], 'school_office' => 'new school'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(1, \App\Models\SchoolOfficeOption::query()->whereRaw('LOWER(name) = ?', ['new school'])->count());
+        $this->delete(route('academy.registrar.twgs.destroy', $twg))->assertSessionHasNoErrors();
+        $this->get(route('academy.registrar.index'))->assertViewHas('schoolOffices', fn (array $names): bool => in_array('New School', $names, true));
+
+        $this->from(route('academy.registrar.index'))->post(route('academy.registrar.twgs.store'), [
+            '_twg_form' => 'new', 'name' => '', 'school_office' => 'Unfinished School',
+        ])->assertSessionHasErrors('name');
+        $this->assertDatabaseMissing('school_office_options', ['name' => 'Unfinished School']);
+    }
+
+    public function test_school_masterlist_merge_and_rename_update_academy_twgs_and_saved_options(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $division = Division::factory()->create();
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual']), 'category'
+        )->create();
+        $entry = Contestant::factory()->for($contest)->for($division)->create(['school' => 'Existing School']);
+        $twg = AcademyTwg::create(['name' => 'TWG', 'school_office' => 'Existing School']);
+        $this->actingAs($admin)->post(route('academy.registrar.twgs.store'), ['name' => 'Second TWG', 'designation' => 'Academy TWG', 'contest_categories' => ['not_applicable'], 'school_office' => 'Another School'])
+            ->assertSessionHasNoErrors();
+        $this->patch(route('admin.reports.masterlists.schools.merge'), [
+            'schools' => ['Existing School', 'Another School'], 'canonical_name' => 'Unified School',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('Unified School', $entry->fresh()->school);
+        $this->assertSame('Unified School', $twg->fresh()->school_office);
+        $this->assertDatabaseHas('school_office_options', ['name' => 'Unified School']);
+        $this->assertDatabaseMissing('school_office_options', ['name' => 'Another School']);
+
+        $this->patch(route('admin.reports.masterlists.update', 'school'), [
+            'old_name' => 'Unified School', 'new_name' => 'Renamed School',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('Renamed School', $entry->fresh()->school);
+        $this->assertSame('Renamed School', $twg->fresh()->school_office);
+        $this->assertDatabaseHas('school_office_options', ['name' => 'Renamed School']);
+        $this->assertDatabaseMissing('school_office_options', ['name' => 'Unified School']);
+
+        $this->patch(route('admin.reports.masterlists.update', 'school'), [
+            'old_name' => 'Division Office', 'new_name' => 'Division Office Updated',
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('school_office_options', ['name' => 'Division Office Updated']);
+        $this->get(route('admin.reports.masterlists'))->assertOk()->assertSee('Division Office Updated')->assertSee('Renamed School');
+    }
+
+    public function test_twg_designations_and_categories_are_required_and_filterable(): void
+    {
+        Role::findOrCreate('registrar', 'web');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $first = ContestCategory::factory()->create(['name' => 'News Writing', 'type' => 'individual']);
+        $second = ContestCategory::factory()->create(['name' => 'Broadcasting', 'type' => 'group']);
+        $store = route('academy.registrar.twgs.store');
+        $this->actingAs($registrar)->get(route('academy.registrar.index'))->assertOk()
+            ->assertSee('Academy TWG')->assertSee('Learning Resource Facilitator')->assertSee('Regional Officer/Secretariat')
+            ->assertSee('Not applicable');
+        $this->post($store, ['name' => 'Person'])->assertSessionHasErrors(['designation', 'contest_categories']);
+        $this->post($store, ['name' => 'Person', 'designation' => 'Academy TWG', 'contest_categories' => ['not_applicable', $first->id]])
+            ->assertSessionHasErrors('contest_categories');
+        $this->post($store, ['name' => 'Person', 'designation' => 'Workshop Lead', 'contest_categories' => [$first->id, $second->id]])
+            ->assertSessionHasNoErrors();
+        $twg = AcademyTwg::query()->where('name', 'Person')->sole();
+        $this->assertSame([$first->id, $second->id], $twg->categories()->orderBy('contest_categories.id')->pluck('contest_categories.id')->all());
+        $this->assertDatabaseHas('academy_designations', ['name' => 'Workshop Lead']);
+        $this->get(route('academy.registrar.index', ['filters' => ['participant_type' => 'twg', 'category_id' => $first->id]]))
+            ->assertViewHas('twgs', fn ($twgs): bool => $twgs->contains('id', $twg->id));
+        $this->put(route('academy.registrar.twgs.update', $twg), ['name' => 'Person', 'designation' => 'Workshop Lead', 'contest_categories' => ['not_applicable']])
+            ->assertSessionHasNoErrors();
+        $this->assertTrue($twg->fresh()->categories_not_applicable);
+        $this->assertCount(0, $twg->fresh()->categories);
+        $this->get(route('academy.registrar.index', ['filters' => ['participant_type' => 'twg', 'category_id' => $first->id]]))
+            ->assertViewHas('twgs', fn ($twgs): bool => $twgs->isEmpty());
+    }
+
+    public function test_twg_validation_preserves_new_school_and_designation_inputs(): void
+    {
+        Role::findOrCreate('registrar', 'web');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $this->actingAs($registrar)->from(route('academy.registrar.index'))->followingRedirects()
+            ->post(route('academy.registrar.twgs.store'), [
+                '_twg_form' => 'new', 'name' => '', 'designation' => 'New Designation',
+                'school_office' => 'New School', 'contest_categories' => ['not_applicable'],
+            ])->assertOk()->assertSee('New Designation')->assertSee('New School');
+        $this->assertDatabaseMissing('academy_designations', ['name' => 'New Designation']);
+        $this->assertDatabaseMissing('school_office_options', ['name' => 'New School']);
+    }
+
+    public function test_twg_import_updates_matches_and_reports_invalid_and_ambiguous_rows(): void
+    {
+        Role::findOrCreate('registrar', 'web');
+        Role::findOrCreate('judge', 'web');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $division = Division::factory()->create(['code' => 'ADN', 'name' => 'Agusan del Norte']);
+        $first = ContestCategory::factory()->create(['name' => 'News Writing', 'type' => 'individual']);
+        $second = ContestCategory::factory()->create(['name' => 'Broadcasting', 'type' => 'group']);
+        $existing = AcademyTwg::create(['name' => 'Old Name', 'employee_number' => 'ABC-123']);
+        AcademyTwg::create(['name' => 'Duplicate Name']);
+        AcademyTwg::create(['name' => 'Duplicate Name']);
+        $rows = [
+            ['New Name', 'Learning Resource Facilitator', 'ABC-123', 'ADN', 'Regional Office', 'News Writing; Broadcasting'],
+            ['Added Person', 'Workshop Lead', '', 'Agusan del Norte', 'New Campus', 'Not applicable'],
+            ['Duplicate Name', 'Academy TWG', '', '', '', 'Not applicable'],
+            ['Bad Category', 'Academy TWG', '', '', '', 'Unknown'],
+            ['Missing Designation', '', '', '', '', 'Not applicable'],
+            ['Invalid Combination', 'Academy TWG', '', '', '', 'Not applicable; News Writing'],
+        ];
+        $url = route('academy.registrar.twgs.import');
+        $this->actingAs($judge)->post($url, ['file' => $this->twgWorkbook($rows)])->assertForbidden();
+        $this->actingAs($registrar)->followingRedirects()->post($url, ['file' => $this->twgWorkbook($rows)])
+            ->assertOk()->assertSee('1 created')->assertSee('1 updated')->assertSee('4 failed')
+            ->assertSee('Sheet 1, row 4')->assertSee('More than one TWG matches')
+            ->assertSee('Sheet 1, row 5')->assertSee('Unknown');
+        $existing->refresh();
+        $this->assertSame('New Name', $existing->name);
+        $this->assertSame($division->id, $existing->division_id);
+        $this->assertSame([$first->id, $second->id], $existing->categories()->orderBy('contest_categories.id')->pluck('contest_categories.id')->all());
+        $this->assertDatabaseHas('academy_twgs', ['name' => 'Added Person', 'categories_not_applicable' => true]);
+        $this->assertDatabaseHas('school_office_options', ['name' => 'New Campus']);
+        $this->assertDatabaseHas('academy_designations', ['name' => 'Workshop Lead']);
+        $this->assertDatabaseMissing('academy_twgs', ['name' => 'Bad Category']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'updated_academy_twg', 'model_id' => $existing->id]);
+    }
+
+    public function test_twg_csv_import_updates_by_name_and_rejects_missing_headings(): void
+    {
+        Role::findOrCreate('registrar', 'web');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $existing = AcademyTwg::create(['name' => 'Existing Person']);
+        $url = route('academy.registrar.twgs.import');
+        $this->actingAs($registrar)->followingRedirects()->post($url, [
+            'file' => $this->twgWorkbook([['Existing Person', 'Academy TWG', '', '', '', 'Not applicable']], true),
+        ])->assertOk()->assertSee('1 updated')->assertSee('0 failed');
+        $this->assertSame('Academy TWG', $existing->fresh()->designation);
+        $numbered = AcademyTwg::create(['name' => 'Numbered Person', 'employee_number' => '00123']);
+        $this->followingRedirects()->post($url, ['file' => UploadedFile::fake()->createWithContent('twgs.csv',
+            "Name,Designation,Employee Number,Division,School Office,Contest Categories\nRenamed,Academy TWG,00123,,,Not applicable\n")])
+            ->assertOk()->assertSee('1 updated')->assertSee('0 failed');
+        $this->assertSame('00123', $numbered->fresh()->employee_number);
+        $this->assertSame('Renamed', $numbered->fresh()->name);
+        $this->post($url, ['file' => UploadedFile::fake()->createWithContent('twgs.csv', "Name,Designation\nPerson,Academy TWG\n")])
+            ->assertSessionHas('twg_import_report', fn (array $report): bool => $report['failed'] === 1
+                && str_contains($report['errors'][0]['message'], 'Missing required headings'));
+    }
+
+    private function twgWorkbook(array $rows, bool $csv = false): \Illuminate\Http\Testing\File
+    {
+        $export = new class($rows) implements FromArray, WithHeadings
+        {
+            public function __construct(private readonly array $rows) {}
+
+            public function array(): array
+            {
+                return $this->rows;
+            }
+
+            public function headings(): array
+            {
+                return ['Name', 'Designation', 'Employee Number', 'Division', 'School Office', 'Contest Categories'];
+            }
+        };
+
+        return UploadedFile::fake()->createWithContent(
+            $csv ? 'twgs.csv' : 'twgs.xlsx',
+            Excel::raw($export, $csv ? \Maatwebsite\Excel\Excel::CSV : \Maatwebsite\Excel\Excel::XLSX),
+        );
     }
 
     public function test_linked_learner_has_one_checklist_across_contest_entries(): void

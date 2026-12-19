@@ -6,4 +6,66 @@
     body, button, input, select, textarea {
         font-family: "Bookman Old Style", "URW Bookman", Georgia, serif;
     }
+
+    .page-sections {
+        background: #fff;
+        border-bottom: 1px solid #e5e7eb;
+    }
+
+    .page-sections[hidden] {
+        display: none;
+    }
+
+    .page-sections__inner {
+        max-width: 80rem;
+        margin: auto;
+        padding: .75rem 1rem;
+        display: flex;
+        align-items: center;
+        gap: .75rem;
+    }
+
+    .page-sections__label {
+        flex: none;
+        color: #4b5563;
+        font-size: .75rem;
+        font-weight: 600;
+    }
+
+    .page-sections__links {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        gap: .5rem;
+        overflow-x: auto;
+        padding: .15rem;
+    }
+
+    .page-sections__link {
+        flex: none;
+        border: 1px solid #c7d2fe;
+        border-radius: .375rem;
+        padding: .35rem .65rem;
+        color: #3730a3;
+        font-size: .875rem;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .page-sections__link:hover {
+        background: #eef2ff;
+    }
+
+    .page-sections__link:focus-visible {
+        outline: 2px solid #4338ca;
+        outline-offset: 2px;
+    }
+
+    .page-sections-target {
+        scroll-margin-top: 1rem;
+    }
+
+    @media print {
+        .page-sections { display: none !important; }
+    }
 }

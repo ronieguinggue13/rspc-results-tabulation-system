@@ -2,25 +2,32 @@
 
 namespace App\Http\Controllers;
 
+use App\Imports\AcademyTwgImport;
 use App\Models\AcademyDocumentChecklist;
+use App\Models\AcademyDesignation;
 use App\Models\AcademyTwg;
 use App\Models\AuditLog;
 use App\Models\Division;
 use App\Services\AcademyAttendanceService;
 use App\Services\AcademyBrandingService;
 use App\Services\AcademyRosterFilters;
+use App\Services\AcademyTwgService;
 use App\Services\AutomaticLearnerSelectionService;
 use App\Services\CliniquingLearnersService;
+use App\Services\Reports\ReportDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Reader\Exception as SpreadsheetReaderException;
 
 class AcademyRegistrarController extends Controller
 {
-    public function index(Request $request, AcademyBrandingService $branding, CliniquingLearnersService $cliniquing, AutomaticLearnerSelectionService $automatic, AcademyAttendanceService $attendance, AcademyRosterFilters $rosterFilters): Response
+    public function index(Request $request, AcademyBrandingService $branding, CliniquingLearnersService $cliniquing, AutomaticLearnerSelectionService $automatic, AcademyAttendanceService $attendance, AcademyRosterFilters $rosterFilters, ReportDataService $reports): Response
     {
         $filters = $rosterFilters->validate($request);
         $checklists = AcademyDocumentChecklist::query()->get()->keyBy('participant_key');
@@ -31,47 +38,55 @@ class AcademyRegistrarController extends Controller
             'assets' => AcademyBrandingService::ASSETS,
             'branding' => $branding->available(),
             'divisions' => Division::query()->orderBy('name')->get(),
+            'schoolOffices' => collect($reports->editableMasterlists()['schools'])->pluck('name')->filter()->values()->all(),
+            'designations' => AcademyDesignation::query()->orderBy('name')->pluck('name')->all(),
             'categories' => $rosterFilters->categories(),
             'filters' => $filters,
-            'twgs' => AcademyTwg::query()->with('division')->orderBy('name')->orderBy('id')->get()
+            'twgs' => AcademyTwg::query()->with(['division', 'categories'])->orderBy('name')->orderBy('id')->get()
                 ->filter(fn (AcademyTwg $twg): bool => in_array('twg:'.$twg->id, $twgKeys, true)),
             'participants' => $rows->unique('participant_key'),
             'checklists' => $checklists,
         ])->header('Cache-Control', 'private, no-store');
     }
 
-    public function storeTwg(Request $request, AcademyRosterFilters $rosterFilters): RedirectResponse
+    public function storeTwg(Request $request, AcademyRosterFilters $rosterFilters, AcademyTwgService $twgs): RedirectResponse
     {
         $filters = $rosterFilters->validate($request);
-        $validated = $this->validateTwg($request);
-        DB::transaction(function () use ($validated, $request): void {
-            $twg = AcademyTwg::create($validated);
-            $this->auditTwg($request, $twg, 'enrolled_academy_twg');
-        });
+        $validated = $request->validate(AcademyTwgService::rules());
+        $twgs->save($validated, $request->user(), (string) $request->ip());
 
         return $this->registrarRedirect($filters)->with('status', 'TWG enrolled.');
     }
 
-    public function updateTwg(Request $request, AcademyTwg $twg, AcademyRosterFilters $rosterFilters): RedirectResponse
+    public function importTwgs(Request $request, AcademyRosterFilters $rosterFilters, AcademyTwgService $twgs): RedirectResponse
     {
         $filters = $rosterFilters->validate($request);
-        $validated = $this->validateTwg($request);
-        DB::transaction(function () use ($validated, $request, $twg): void {
-            $twg->update($validated);
-            $this->auditTwg($request, $twg, 'updated_academy_twg');
-        });
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'extensions:xlsx,csv', 'max:10240'],
+        ]);
+        $import = new AcademyTwgImport($twgs, $request->user(), (string) $request->ip());
+        try {
+            Excel::import($import, $validated['file']);
+        } catch (SpreadsheetReaderException) {
+            throw ValidationException::withMessages(['file' => 'The file could not be read as a valid Excel or CSV file.']);
+        }
+
+        return $this->registrarRedirect($filters)->with('twg_import_report', $import->report());
+    }
+
+    public function updateTwg(Request $request, AcademyTwg $twg, AcademyRosterFilters $rosterFilters, AcademyTwgService $twgs): RedirectResponse
+    {
+        $filters = $rosterFilters->validate($request);
+        $validated = $request->validate(AcademyTwgService::rules());
+        $twgs->save($validated, $request->user(), (string) $request->ip(), $twg);
 
         return $this->registrarRedirect($filters)->with('status', 'TWG enrollment updated.');
     }
 
-    public function destroyTwg(Request $request, AcademyTwg $twg, AcademyRosterFilters $rosterFilters): RedirectResponse
+    public function destroyTwg(Request $request, AcademyTwg $twg, AcademyRosterFilters $rosterFilters, AcademyTwgService $twgs): RedirectResponse
     {
         $filters = $rosterFilters->validate($request);
-        DB::transaction(function () use ($request, $twg): void {
-            $this->auditTwg($request, $twg, 'removed_academy_twg');
-            AcademyDocumentChecklist::query()->where('participant_key', 'twg:'.$twg->id)->delete();
-            $twg->delete();
-        });
+        $twgs->delete($twg, $request->user(), (string) $request->ip());
 
         return $this->registrarRedirect($filters)->with('status', 'TWG enrollment removed.');
     }
@@ -188,34 +203,11 @@ class AcademyRegistrarController extends Controller
 
     private function attendanceRows(CliniquingLearnersService $cliniquing, AutomaticLearnerSelectionService $automatic, AcademyAttendanceService $attendance): Collection
     {
-        return $attendance->rows($cliniquing->learners($automatic), AcademyTwg::query()->with('division')->get());
+        return $attendance->rows($cliniquing->learners($automatic), AcademyTwg::query()->with(['division', 'categories'])->get());
     }
 
     private function registrarRedirect(array $filters): RedirectResponse
     {
         return redirect()->route('academy.registrar.index', $filters === [] ? [] : ['filters' => $filters]);
-    }
-
-    private function validateTwg(Request $request): array
-    {
-        return $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'employee_number' => ['nullable', 'string', 'max:50'],
-            'division_id' => ['nullable', 'integer', 'exists:divisions,id'],
-            'school_office' => ['nullable', 'string', 'max:255'],
-        ]);
-    }
-
-    private function auditTwg(Request $request, AcademyTwg $twg, string $action): void
-    {
-        AuditLog::create([
-            'user_id' => $request->user()->id,
-            'action' => $action,
-            'model' => AcademyTwg::class,
-            'model_id' => $twg->id,
-            'old' => null,
-            'new' => null,
-            'ip' => (string) $request->ip(),
-        ]);
     }
 }

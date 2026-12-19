@@ -15,7 +15,7 @@ class AcademyRosterFilters
         $validated = $request->validate([
             'filters' => ['nullable', 'array:participant_type,category_id,division_id,name,document_status'],
             'filters.participant_type' => ['nullable', Rule::in(['learner', 'coach', 'twg', 'speaker_internal', 'speaker_external'])],
-            'filters.category_id' => ['nullable', 'integer', Rule::exists('contest_categories', 'id')->whereIn('type', ['individual', 'group'])],
+            'filters.category_id' => ['nullable', 'integer', Rule::exists('contest_categories', 'id')],
             'filters.division_id' => ['nullable', 'integer', 'exists:divisions,id'],
             'filters.name' => ['nullable', 'string', 'max:255'],
             'filters.document_status' => ['nullable', Rule::in(['complete', 'missing_any', 'missing_authority', 'missing_legal'])],
@@ -26,7 +26,7 @@ class AcademyRosterFilters
 
     public function categories(): Collection
     {
-        return ContestCategory::query()->whereIn('type', ['individual', 'group'])->orderBy('name')->get();
+        return ContestCategory::query()->orderBy('name')->get();
     }
 
     public function apply(Collection $rows, array $filters, Collection $checklists): Collection

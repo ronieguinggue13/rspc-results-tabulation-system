@@ -22,7 +22,8 @@
         </div>
     </header>
 
-    <main class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <x-page-sections />
+    <main data-page-sections-content class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <section class="overflow-hidden rounded-lg bg-white shadow-sm" x-data="{ contestType: '' }">
             <div class="border-b border-gray-200 px-6 py-4">
                 <h2 class="font-semibold">Contests</h2>

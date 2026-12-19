@@ -85,7 +85,7 @@ class AcademyAttendanceService
             $rows->push([
                 'participant_key' => 'twg:'.$twg->id,
                 'participant_type' => 'twg',
-                'category_ids' => [],
+                'category_ids' => $twg->categories->modelKeys(),
                 'category_code' => null,
                 'sort_code' => '',
                 'role' => 'TWG',

@@ -22,8 +22,8 @@
             @endif
 
             <section class="rounded-lg bg-white p-6 shadow-sm">
-                <h3 class="font-semibold text-gray-900">Schools</h3>
-                <p class="mt-1 text-sm text-gray-600">Select spelling variants and enter the name to keep. Matching registrations and group members will be reassigned to that school name.</p>
+                <h3 class="font-semibold text-gray-900">Schools and offices</h3>
+                <p class="mt-1 text-sm text-gray-600">Select spelling variants and enter the name to keep. Matching registrations, group members and Academy TWGs will be reassigned to that name.</p>
                 <form id="merge-schools" method="POST" action="{{ route('admin.reports.masterlists.schools.merge') }}">
                     @csrf
                     @method('PATCH')

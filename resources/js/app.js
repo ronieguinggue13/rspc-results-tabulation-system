@@ -2,10 +2,17 @@
 
 import Alpine from 'alpinejs';
 import QRCode from 'qrcode';
+import { initPageSections } from './page-sections';
 
 window.Alpine = Alpine;
 
 Alpine.start();
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPageSections);
+} else {
+    initPageSections();
+}
 
 document.querySelectorAll('[data-code-filter]').forEach((container) => {
     const search = container.querySelector('[data-code-search]');

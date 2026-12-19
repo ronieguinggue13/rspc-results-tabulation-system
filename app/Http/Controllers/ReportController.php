@@ -8,6 +8,7 @@ use App\Exports\DivisionResultsExport;
 use App\Exports\JudgeScoreSheetExport;
 use App\Exports\OfficialResultsExport;
 use App\Exports\OverallStandingsExport;
+use App\Models\AcademyTwg;
 use App\Models\AnnouncedRankOverride;
 use App\Models\AuditLog;
 use App\Models\Contest;
@@ -16,6 +17,7 @@ use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\Judge;
 use App\Models\PrintLog;
+use App\Models\SchoolOfficeOption;
 use App\Models\TeamMember;
 use App\Models\User;
 use App\Services\AutomaticLearnerSelectionService;
@@ -303,20 +305,35 @@ class ReportController extends Controller
             $teamMembers = TeamMember::query()
                 ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'))
                 ->where($matchingSchools);
-            $entryCount = $contestants->count() + $teamMembers->count();
+            $twgs = AcademyTwg::query()->where(function ($query) use ($selectedSchoolNames): void {
+                foreach ($selectedSchoolNames as $name) {
+                    $query->orWhereRaw('LOWER(TRIM(school_office)) = LOWER(?)', [$name]);
+                }
+            });
+            $options = SchoolOfficeOption::query()->where(function ($query) use ($selectedSchoolNames): void {
+                foreach ($selectedSchoolNames as $name) {
+                    $query->orWhereRaw('LOWER(TRIM(name)) = LOWER(?)', [$name]);
+                }
+            });
+            $entryCount = $contestants->count() + $teamMembers->count() + $twgs->count();
 
-            if ($entryCount === 0) {
+            if ($entryCount === 0 && ! $options->exists()) {
                 throw ValidationException::withMessages([
-                    'schools' => 'The selected schools have no matching registrations or team members to merge.',
+                    'schools' => 'The selected schools have no matching records to merge.',
                 ]);
             }
 
             $contestants->update(['school' => $canonicalName]);
             $teamMembers->update(['school' => $canonicalName]);
+            $twgs->update(['school_office' => $canonicalName]);
+            $options->delete();
+            if (! SchoolOfficeOption::query()->whereRaw('LOWER(TRIM(name)) = LOWER(?)', [$canonicalName])->exists()) {
+                SchoolOfficeOption::create(['name' => $canonicalName]);
+            }
             AuditLog::create([
                 'user_id' => $request->user()->id,
                 'action' => 'merged_school_masterlist_entries',
-                'model' => Contestant::class.' / '.TeamMember::class,
+                'model' => Contestant::class.' / '.TeamMember::class.' / '.AcademyTwg::class.' / '.SchoolOfficeOption::class,
                 'model_id' => $canonicalName,
                 'old' => ['schools' => $selectedSchoolNames],
                 'new' => ['school' => $canonicalName, 'updated_entries' => $entryCount],
@@ -327,7 +344,7 @@ class ReportController extends Controller
         });
 
         return to_route('admin.reports.masterlists')
-            ->with('status', $affected.' registration or team member record(s) merged under '.$canonicalName.'.');
+            ->with('status', $affected.' participant or entry record(s) merged under '.$canonicalName.'.');
     }
 
     public function updateMasterlist(Request $request, string $kind): RedirectResponse
@@ -396,6 +413,8 @@ class ReportController extends Controller
                     $teamMembers = TeamMember::query()
                         ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'))
                         ->whereRaw('LOWER(TRIM(school)) = LOWER(?)', [$oldName]);
+                    $twgs = AcademyTwg::query()->whereRaw('LOWER(TRIM(school_office)) = LOWER(?)', [$oldName]);
+                    $options = SchoolOfficeOption::query()->whereRaw('LOWER(TRIM(name)) = LOWER(?)', [$oldName]);
                 } elseif ($kind === 'school-paper') {
                     $school = trim($validated['school']);
                     $contestants
@@ -409,7 +428,7 @@ class ReportController extends Controller
                         ->whereRaw('LOWER(TRIM(school_paper_name)) = LOWER(?)', [$oldName]);
                 }
 
-                $affected = $contestants->count() + ($kind === 'school' ? $teamMembers->count() : 0);
+                $affected = $contestants->count() + ($kind === 'school' ? $teamMembers->count() + $twgs->count() + $options->count() : 0);
             }
 
             if ($affected === 0) {
@@ -456,8 +475,13 @@ class ReportController extends Controller
                 $contestants->update([$column => $newName]);
                 if ($kind === 'school') {
                     $teamMembers->update(['school' => $newName]);
+                    $twgs->update(['school_office' => $newName]);
+                    $options->delete();
+                    if (! SchoolOfficeOption::query()->whereRaw('LOWER(TRIM(name)) = LOWER(?)', [$newName])->exists()) {
+                        SchoolOfficeOption::create(['name' => $newName]);
+                    }
                 }
-                $model = $kind === 'school' ? Contestant::class.' / '.TeamMember::class : Contestant::class;
+                $model = $kind === 'school' ? Contestant::class.' / '.TeamMember::class.' / '.AcademyTwg::class.' / '.SchoolOfficeOption::class : Contestant::class;
             }
 
             $oldValues = ['name' => $oldName];
@@ -479,7 +503,7 @@ class ReportController extends Controller
         });
 
         return ($kind === 'role' ? $this->masterlistRoleRedirect($validated['role_category_id'] ?? null) : to_route('admin.reports.masterlists'))
-            ->with('status', $affected.' registration(s) updated.');
+            ->with('status', $kind === 'school' ? $affected.' record(s) updated.' : $affected.' registration(s) updated.');
     }
 
     private function masterlistRoleRedirect(int|string|null $categoryId): RedirectResponse

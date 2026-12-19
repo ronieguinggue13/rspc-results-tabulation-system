@@ -48,6 +48,7 @@ Route::middleware(['auth', 'verified', 'role:super_admin|registrar'])->prefix('a
     Route::get('/registrar/attendance', [AcademyRegistrarController::class, 'attendance'])->name('registrar.attendance');
     Route::match(['get', 'post'], '/registrar/id-cards', [AcademyRegistrarController::class, 'idCards'])->name('registrar.id-cards');
     Route::post('/registrar/twgs', [AcademyRegistrarController::class, 'storeTwg'])->name('registrar.twgs.store');
+    Route::post('/registrar/twgs/import', [AcademyRegistrarController::class, 'importTwgs'])->name('registrar.twgs.import');
     Route::put('/registrar/twgs/{twg}', [AcademyRegistrarController::class, 'updateTwg'])->name('registrar.twgs.update');
     Route::delete('/registrar/twgs/{twg}', [AcademyRegistrarController::class, 'destroyTwg'])->name('registrar.twgs.destroy');
     Route::post('/registrar/checklist', [AcademyRegistrarController::class, 'updateChecklist'])->name('registrar.checklist.update');

@@ -24,6 +24,23 @@ class DashboardTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_interactive_layouts_include_section_navigation_but_print_reports_do_not(): void
+    {
+        foreach ([route('login'), route('public.results.index')] as $url) {
+            $this->get($url)->assertOk()
+                ->assertSee('data-page-sections aria-label="Page sections"', false)
+                ->assertSee('data-page-sections-content', false);
+        }
+
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('super_admin', 'web'));
+        $this->actingAs($admin)->get(route('dashboard'))->assertOk()
+            ->assertSee('data-page-sections aria-label="Page sections"', false)
+            ->assertSee('data-page-sections-content', false);
+        $this->get(route('admin.reports.top-five'))->assertOk()
+            ->assertDontSee('data-page-sections', false);
+    }
+
     public function test_standings_filters_recalculate_contests_but_preserve_division_rank_in_dashboard_print_and_excel(): void
     {
         Role::findOrCreate('tabulator', 'web');

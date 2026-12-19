@@ -29,7 +29,8 @@
             @endisset
 
             <!-- Page Content -->
-            <main>
+            <x-page-sections />
+            <main data-page-sections-content>
                 {{ $slot }}
             </main>
         </div>
