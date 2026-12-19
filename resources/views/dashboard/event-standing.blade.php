@@ -80,11 +80,27 @@
                 @php
                     $contestsById = $contests->keyBy('id');
                 @endphp
-                <section class="space-y-4">
+                <section class="space-y-4" x-data="{ phase: 1 }">
                     <h3 class="text-lg font-semibold text-gray-900">Division Standings by Phase</h3>
                     <p class="text-sm text-gray-600">Only verified results from active phases are included. Configured points apply to ranks 1–3; fractional ranks receive no points under the existing standings rules. These standings do not change overall standings or publications.</p>
+                    <div role="tablist" aria-label="Division standings phases" class="flex flex-wrap gap-2"
+                         @keydown.right.prevent="phase = phase === 3 ? 1 : phase + 1; $nextTick(() => $refs['phaseTab' + phase].focus())"
+                         @keydown.left.prevent="phase = phase === 1 ? 3 : phase - 1; $nextTick(() => $refs['phaseTab' + phase].focus())"
+                         @keydown.home.prevent="phase = 1; $nextTick(() => $refs.phaseTab1.focus())"
+                         @keydown.end.prevent="phase = 3; $nextTick(() => $refs.phaseTab3.focus())">
+                        @foreach ($phaseStandings as $phase => $phaseDivisions)
+                            <button type="button" role="tab" id="phase-tab-{{ $phase }}" x-ref="phaseTab{{ $phase }}"
+                                    aria-controls="phase-panel-{{ $phase }}" :aria-selected="phase === {{ $phase }}"
+                                    :tabindex="phase === {{ $phase }} ? 0 : -1" @click="phase = {{ $phase }}"
+                                    :class="phase === {{ $phase }} ? 'bg-indigo-700 text-white' : 'bg-white text-indigo-700'"
+                                    class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700">
+                                Phase {{ $phase }}
+                            </button>
+                        @endforeach
+                    </div>
                     @foreach ($phaseStandings as $phase => $phaseDivisions)
-                        <article class="overflow-hidden rounded-lg bg-white shadow-sm">
+                        <article id="phase-panel-{{ $phase }}" role="tabpanel" aria-labelledby="phase-tab-{{ $phase }}"
+                                 x-show="phase === {{ $phase }}" class="overflow-hidden rounded-lg bg-white shadow-sm">
                             <h4 class="border-b border-gray-200 px-6 py-4 font-semibold text-gray-900">Phase {{ $phase }} Division Standings</h4>
                             <div class="overflow-x-auto">
                                 <table class="min-w-full divide-y divide-gray-200">

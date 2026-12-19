@@ -80,6 +80,8 @@ class DashboardTest extends TestCase
         $response = $this->actingAs($user)->get(route('dashboards.individual'))->assertOk()
             ->assertSee('Phase 1 Division Standings')->assertSee('Phase 2 Division Standings')
             ->assertSee('Phase 3 Division Standings')->assertSee('View breakdown of points')
+            ->assertSee('role="tablist"', false)->assertSee('aria-controls="phase-panel-2"', false)
+            ->assertSee('id="phase-panel-3" role="tabpanel"', false)
             ->assertSee('Feature Writing · Secondary / Filipino')->assertSee('12.00 points');
         $phases = $response->viewData('phaseStandings');
         $this->assertSame(['AAA', 'BBB', 'CCC'], array_column($phases[1], 'division_code'));

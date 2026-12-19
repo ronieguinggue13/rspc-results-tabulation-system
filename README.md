@@ -86,7 +86,7 @@ The registrar checklist, cliniquing selections, contest qualifier selections and
 
 The individual, group, combined and school-paper standings dashboards, and the broadcast and publishing special-awards dashboards, support contest, level, medium and division filters. Contest, level and medium selections recalculate standings from matching contests; division filtering preserves the ranks calculated across all divisions. Event counts and category entries remain for all divisions. Printed reports and standings Excel exports retain and identify these filters; publication actions still use the full unfiltered data.
 
-The individual dashboard also shows division standings for each active, verified phase, with per-division point breakdowns. It uses the configured rank 1–3 placement points and the existing fractional-rank rules; phase standings do not alter overall results or publications and are not included in the existing standings printout or Excel export.
+The individual dashboard also shows division standings in separate phase tabs for active, verified results, with per-division point breakdowns. It uses the configured rank 1–3 placement points and the existing fractional-rank rules; phase standings do not alter overall results or publications and are not included in the existing standings printout or Excel export.
 
 Super administrators can preview and print academy certificates of participation by entering names (up to 100 per batch), role, activity, dates, venue, wording, and signatories. Each batch shares one role and set of details; this manual workflow does not enroll participants or save the entered details.
 
