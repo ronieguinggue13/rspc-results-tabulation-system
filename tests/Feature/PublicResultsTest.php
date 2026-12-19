@@ -24,6 +24,74 @@ class PublicResultsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_published_point_standings_show_snapshot_breakdowns_and_support_older_snapshots(): void
+    {
+        foreach (['super_admin', 'presenter'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $presenter = User::factory()->create();
+        $presenter->assignRole('presenter');
+        $phaseCategory = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']);
+        $overallCategory = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'Feature Writing']);
+        $phaseContest = Contest::factory()->for($phaseCategory, 'category')->create([
+            'status' => 'ongoing', 'level' => 'Secondary', 'language' => 'Filipino',
+        ]);
+        $overallContest = Contest::factory()->for($overallCategory, 'category')->create([
+            'status' => 'locked', 'level' => 'Elementary', 'language' => 'English',
+        ]);
+        $division = Division::factory()->create(['code' => 'AAA', 'name' => 'Awarded Division']);
+        $otherDivision = Division::factory()->create(['code' => 'BBB', 'name' => 'No Points Division']);
+        $phaseEntry = Contestant::factory()->for($phaseContest)->for($division)->create();
+        $noPointsEntry = Contestant::factory()->for($phaseContest)->for($otherDivision)->create();
+        $overallEntry = Contestant::factory()->for($overallContest)->for($division)->create();
+        foreach ([[$phaseEntry, 1], [$noPointsEntry, 4]] as [$entry, $rank]) {
+            PhaseResult::create(['contest_id' => $phaseContest->id, 'contestant_id' => $entry->id, 'phase' => 1, 'rank' => $rank, 'total_score' => 90]);
+        }
+        ContestPhaseVerification::create(['contest_id' => $phaseContest->id, 'phase' => 1, 'verified_by' => $admin->id, 'verified_at' => now()]);
+        FinalResult::factory()->create(['contest_id' => $overallContest->id, 'contestant_id' => $overallEntry->id, 'final_rank' => 2, 'is_disqualified' => false]);
+        $url = route('admin.standings.publication');
+        $payload = ['dashboard_type' => 'individual', 'action' => 'publish', 'confirmed' => 1];
+        $this->actingAs($admin);
+        foreach (['phase_1', 'overall', 'elementary_english'] as $lens) {
+            $this->post($url, [...$payload, 'lens' => $lens])->assertSessionHasNoErrors();
+        }
+
+        $phasePublication = StandingPublication::where('lens', 'phase_1')->firstOrFail();
+        $this->assertSame('News Writing · Secondary / Filipino', $phasePublication->entries[0]['contest_breakdown'][0]['contest_label']);
+        $this->assertSame('Feature Writing · Elementary / English', StandingPublication::where('lens', 'overall')->firstOrFail()->entries[0]['contest_breakdown'][0]['contest_label']);
+        $phaseCategory->update(['name' => 'Renamed News']);
+        $overallCategory->update(['name' => 'Renamed Feature']);
+        PhaseResult::where('contest_id', $phaseContest->id)->where('contestant_id', $phaseEntry->id)->update(['rank' => 2]);
+        FinalResult::where('contest_id', $overallContest->id)->update(['final_rank' => 3]);
+
+        $response = $this->actingAs($presenter)->get(route('public.results.index'))->assertOk()
+            ->assertSee('News Writing · Secondary / Filipino')->assertSee('Feature Writing · Elementary / English')
+            ->assertSee('Rank 1: 10.00 points')->assertSee('Rank 2: 7.00 points')
+            ->assertSee('No point-awarding placements.')->assertDontSee('Renamed News')->assertDontSee('Renamed Feature');
+        $document = new DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new DOMXPath($document);
+        $this->assertSame(3, $xpath->query('//summary[contains(., "View breakdown of points")]')->length);
+        $this->assertSame(0, $xpath->query('//article[.//h3[contains(., "Top 5 Performing Divisions")]]//summary[contains(., "View breakdown of points")]')->length);
+
+        auth()->logout();
+        $this->get(route('public.results.index'))->assertDontSee('News Writing · Secondary / Filipino');
+        $this->actingAs($admin)->post($url, [...$payload, 'lens' => 'phase_1', 'action' => 'open'])->assertSessionHasNoErrors();
+        auth()->logout();
+        $this->get(route('public.results.index'))->assertSee('News Writing · Secondary / Filipino')->assertDontSee('Feature Writing · Elementary / English');
+
+        $entries = $phasePublication->entries;
+        unset($entries[0]['contest_breakdown'][0]['contest_label']);
+        $phasePublication->update(['entries' => $entries]);
+        $this->get(route('public.results.index'))->assertSee('Renamed News · Secondary / Filipino (current contest details)')
+            ->assertSee('Rank 1: 10.00 points');
+        $phasePublication->contests()->detach($phaseContest);
+        $this->get(route('public.results.index'))->assertSee('Contest #'.$phaseContest->id.' (details unavailable)')
+            ->assertSee('Rank 1: 10.00 points');
+    }
+
     public function test_phase_standings_publish_unfiltered_verified_active_results_with_independent_access(): void
     {
         foreach (['super_admin', 'tabulator', 'presenter'] as $role) {

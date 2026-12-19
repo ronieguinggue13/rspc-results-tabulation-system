@@ -111,7 +111,9 @@ class EventStandingDashboardService
 
         return [
             'contest_ids' => $contestIds,
-            'entries' => $lens === 'overall' ? $data['standings'] : $data['topFiveStandings'][$lens],
+            'entries' => $lens === 'overall'
+                ? $this->snapshotBreakdownLabels($data['standings'], $data['contests'])
+                : $data['topFiveStandings'][$lens],
         ];
     }
 
@@ -131,7 +133,22 @@ class EventStandingDashboardService
                 && $result->contestant->full_name !== 'NO ENTRY'))
             ->modelKeys();
 
-        return ['contest_ids' => $contestIds, 'entries' => $standings[$phase]];
+        return ['contest_ids' => $contestIds, 'entries' => $this->snapshotBreakdownLabels($standings[$phase], $contests)];
+    }
+
+    private function snapshotBreakdownLabels(array $standings, Collection $contests): array
+    {
+        $contestsById = $contests->keyBy('id');
+        foreach ($standings as &$division) {
+            foreach ($division['contest_breakdown'] as &$placement) {
+                $contest = $contestsById[$placement['contest_id']];
+                $placement['contest_label'] = "{$contest->category->name} · {$contest->level} / {$contest->language}";
+            }
+            unset($placement);
+        }
+        unset($division);
+
+        return $standings;
     }
 
     private function forTypes(array $types, ?array $contestIds = null, array $filters = []): array

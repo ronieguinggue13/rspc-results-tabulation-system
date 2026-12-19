@@ -29,7 +29,7 @@ class PublicResultsController extends Controller
             'standings' => $reports->standings(publicOnly: ! $isPresenter),
             'isPresenter' => $isPresenter,
             'specialAwards' => $this->specialAwards($isPresenter),
-            'publishedStandings' => $this->publishedStandings($isPresenter),
+            'publishedStandings' => $this->publishedStandings($isPresenter)->load('contests.category'),
         ]);
     }
 

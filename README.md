@@ -142,6 +142,8 @@ Administrators can publish each configured special award with eligible entries f
 
 On the individual, group, and combined event dashboards, administrators can publish the overall standings or any level/medium top-five table separately. Those snapshots use only locked or published contests. The individual dashboard also allows each phase's division standings to be published separately from verified results in active phases, including ongoing contests. All publications use unfiltered data, are initially available to presenters only, and have independent public-access controls. Unlocking a contest removes standings snapshots that included it; retracting a phase verification or disabling phase 3 removes the affected phase snapshot. Publish again to refresh or restore a removed snapshot.
 
+Published points-based standings include a per-division breakdown of contest placements and awarded points. New snapshots retain contest labels as published; older snapshots show current contest details when available.
+
 These three dashboards also provide Excel downloads with a summary, overall standings, level/medium standings, and category events. The workbook reflects the whole dashboard, including unlocked contests, regardless of the category list's on-screen filter.
 
 On an unlocked three-phase individual contest's tabulation page, administrators can choose to use only Phases 1 and 2. Phase 3 scoring and verification are then not required. Changing the option clears the saved final ranking, points, and tie decisions; recompute the results afterward. Phase 3 data is retained and becomes available again if all three phases are restored.
