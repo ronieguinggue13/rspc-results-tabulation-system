@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\AcademyCertificateController;
 use App\Http\Controllers\AcademyController;
+use App\Http\Controllers\AcademyRegistrarController;
 use App\Http\Controllers\AdminScoreEntryController;
 use App\Http\Controllers\AdminSettingController;
 use App\Http\Controllers\BroadcastSpecialAwardsDashboardController;
@@ -33,10 +35,17 @@ Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
 
-Route::middleware(['auth', 'verified', 'role:super_admin'])->prefix('academy')->name('academy.')->group(function () {
+Route::middleware(['auth', 'verified', 'role:super_admin|registrar'])->prefix('academy')->name('academy.')->group(function () {
     Route::get('/', [AcademyController::class, 'index'])->name('index');
-    Route::post('/logo', [AcademyController::class, 'uploadLogo'])->name('logo.upload');
     Route::get('/logo', [AcademyController::class, 'logo'])->name('logo');
+    Route::get('/registrar', [AcademyRegistrarController::class, 'index'])->name('registrar.index');
+    Route::get('/registrar/attendance', [AcademyRegistrarController::class, 'attendance'])->name('registrar.attendance');
+});
+
+Route::middleware(['auth', 'verified', 'role:super_admin'])->prefix('academy')->name('academy.')->group(function () {
+    Route::post('/logo', [AcademyController::class, 'uploadLogo'])->name('logo.upload');
+    Route::get('/certificates', [AcademyCertificateController::class, 'create'])->name('certificates.create');
+    Route::post('/certificates/print', [AcademyCertificateController::class, 'print'])->name('certificates.print');
 });
 
 Route::get('/dashboard/school-papers', SchoolPaperDashboardController::class)

@@ -74,10 +74,12 @@
                             {{ __('Criteria') }}
                         </x-nav-link>
                     @endhasanyrole
-                    @role('super_admin')
+                    @hasanyrole('super_admin|registrar')
                         <x-nav-link :href="route('academy.index')" :active="request()->routeIs('academy.*')">
                             {{ __('Journalism Academy') }}
                         </x-nav-link>
+                    @endhasanyrole
+                    @role('super_admin')
                         <x-nav-link :href="route('admin.settings.index')" :active="request()->routeIs('admin.settings.*')">
                             {{ __('Settings') }}
                         </x-nav-link>
@@ -145,11 +147,11 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
-            @role('super_admin')
+            @hasanyrole('super_admin|registrar')
                 <x-responsive-nav-link :href="route('academy.index')" :active="request()->routeIs('academy.*')">
                     {{ __('Journalism Academy') }}
                 </x-responsive-nav-link>
-            @endrole
+            @endhasanyrole
             @role('presenter')
                 <x-responsive-nav-link :href="route('public.results.index')" :active="request()->routeIs('public.results.index')">
                     {{ __('Published Results') }}

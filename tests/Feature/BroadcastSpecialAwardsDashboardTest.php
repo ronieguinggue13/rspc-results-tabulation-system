@@ -93,6 +93,8 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
         $this->assertArrayHasKey($winnerMember->id, $automatic);
         $this->get(route('admin.reports.national-qualifiers'))->assertOk()->assertSee('Announced Member');
         $this->get(route('admin.reports.cliniquing'))->assertOk()->assertSee('Announced Member');
+        $this->get(route('academy.registrar.attendance', ['date' => '2026-12-19']))
+            ->assertOk()->assertSee('Announced Member');
         $download = $this->get(route('admin.reports.cliniquing.xlsx'))->assertOk();
         $path = $download->baseResponse->getFile()->getPathname();
         try {
