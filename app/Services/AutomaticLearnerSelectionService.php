@@ -24,10 +24,16 @@ class AutomaticLearnerSelectionService
                 }
 
                 if ($contest->category->type === 'individual') {
+                    if ($result->contestant->is_excluded_from_national_qualifiers) {
+                        continue;
+                    }
                     $automatic['contestants'][$contest->id][$result->contestant_id] = true;
                     $this->recordQualifier($qualifiers, $contest, $result->contestant, $result->contestant, $result, 'Individual contest rank 1');
                 } elseif (in_array($contest->category->name, ['Collaborative Desktop Publishing', 'Online Publishing'], true)) {
                     foreach ($result->contestant->teamMembers as $member) {
+                        if ($member->is_excluded_from_national_qualifiers) {
+                            continue;
+                        }
                         $automatic['team_members'][$contest->id][$member->id] = true;
                         $this->recordQualifier($qualifiers, $contest, $result->contestant, $member, $result, 'Team rank 1');
                     }
@@ -61,11 +67,11 @@ class AutomaticLearnerSelectionService
 
                 foreach (array_filter($award['entries'], fn (array $entry): bool => $entry['award_rank'] <= $limit) as $entry) {
                     if ($entry['team_member_id'] !== null) {
-                        $automatic['team_members'][$contest->id][$entry['team_member_id']] = true;
                         $member = $contest->contestants->firstWhere('id', $entry['contestant_id'])
                             ?->teamMembers->firstWhere('id', $entry['team_member_id']);
                         $contestant = $contest->contestants->firstWhere('id', $entry['contestant_id']);
-                        if ($member && $contestant) {
+                        if ($member && $contestant && ! $member->is_excluded_from_national_qualifiers) {
+                            $automatic['team_members'][$contest->id][$entry['team_member_id']] = true;
                             $this->recordQualifier($qualifiers, $contest, $contestant, $member, $contestant->finalResult, $title);
                         }
 
@@ -74,6 +80,9 @@ class AutomaticLearnerSelectionService
 
                     $team = $contest->contestants->firstWhere('id', $entry['contestant_id']);
                     foreach ($team?->teamMembers ?? [] as $member) {
+                        if ($member->is_excluded_from_national_qualifiers) {
+                            continue;
+                        }
                         $automatic['team_members'][$contest->id][$member->id] = true;
                         if ($team) {
                             $this->recordQualifier($qualifiers, $contest, $team, $member, $team->finalResult, $title);

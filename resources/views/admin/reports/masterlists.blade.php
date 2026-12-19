@@ -169,13 +169,38 @@
                 </div>
             </section>
 
-            <section class="rounded-lg bg-white p-6 shadow-sm">
+            <section id="group-roles" class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">Group event roles / tasks</h3>
-                <p class="mt-1 text-sm text-gray-600">Role values are comma-separated on team members. Renaming a role updates only the matching role token.</p>
+                <p class="mt-1 text-sm text-gray-600">Includes registered broadcasting and publishing team roles. The category filter changes the list only: renames and merges update matching role tokens across all group categories, levels and media.</p>
+                <p class="mt-1 text-sm text-gray-600">Each role is a single comma-free token; other roles assigned to a team member are preserved.</p>
+                <p class="mt-1 text-sm text-amber-800">Changing roles may affect special-award eligibility and automatic qualifiers. Published award snapshots do not change automatically and must be republished if needed.</p>
+                <form method="GET" action="{{ route('admin.reports.masterlists') }}#group-roles" class="mt-4 flex flex-wrap items-end gap-3">
+                    <label class="text-sm" for="role-category">Filter roles by category
+                        <select id="role-category" name="role_category_id" class="mt-1 block rounded-md border-gray-300">
+                            <option value="">All group categories</option>
+                            @foreach ($roleCategories as $category)
+                                <option value="{{ $category->id }}" @selected($roleCategoryId === $category->id)>{{ $category->name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <button class="rounded-md border border-indigo-700 px-3 py-2 text-sm text-indigo-700">Filter roles</button>
+                </form>
+                <form id="merge-roles" method="POST" action="{{ route('admin.reports.masterlists.roles.merge') }}" onsubmit="return confirm('Merge these roles across all group categories? This may affect special awards and qualifiers.')">
+                    @csrf
+                    @method('PATCH')
+                    @if ($roleCategoryId)<input type="hidden" name="role_category_id" value="{{ $roleCategoryId }}">@endif
+                </form>
+                <div class="mt-4 flex flex-wrap items-end gap-3">
+                    <label for="canonical-role-name" class="text-sm">Merge selected roles into
+                        <input id="canonical-role-name" form="merge-roles" name="canonical_name" required maxlength="255" pattern="[^,]+" class="mt-1 block rounded-md border-gray-300" placeholder="Role to keep">
+                    </label>
+                    <button type="submit" form="merge-roles" class="rounded-md bg-indigo-700 px-4 py-2 text-sm text-white">Merge selected roles</button>
+                </div>
                 <div class="mt-4 overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
                         <thead class="bg-gray-50 text-xs uppercase text-gray-600">
                             <tr>
+                                <th class="px-3 py-2">Select</th>
                                 <th class="px-3 py-2">Role / task</th>
                                 <th class="px-3 py-2">School(s)</th>
                                 <th class="px-3 py-2">Learner-contestants</th>
@@ -187,16 +212,20 @@
                             @forelse ($masterlists['roles'] as $index => $role)
                                 @php($formId = 'rename-role-'.$index)
                                 <tr>
+                                    <td class="px-3 py-2">
+                                        <input type="checkbox" name="roles[]" value="{{ $role['name'] }}" form="merge-roles" class="rounded border-gray-300" aria-label="Select {{ $role['name'] }} for merging">
+                                    </td>
                                     <td class="px-3 py-2">{{ $role['name'] }}</td>
                                     <td class="px-3 py-2">{{ $role['schools'] === [] ? '—' : implode(', ', $role['schools']) }}</td>
                                     <td class="px-3 py-2">{{ $role['entry_count'] }}</td>
                                     <td class="px-3 py-2">
-                                        <form id="{{ $formId }}" method="POST" action="{{ route('admin.reports.masterlists.update', 'role') }}">
+                                        <form id="{{ $formId }}" method="POST" action="{{ route('admin.reports.masterlists.update', 'role') }}" onsubmit="return confirm('Rename this role across all group categories? This may affect special awards and qualifiers.')">
                                             @csrf
                                             @method('PATCH')
                                             <input type="hidden" name="old_name" value="{{ $role['name'] }}">
+                                            @if ($roleCategoryId)<input type="hidden" name="role_category_id" value="{{ $roleCategoryId }}">@endif
                                         </form>
-                                        <input type="text" name="new_name" value="{{ $role['name'] }}" form="{{ $formId }}" required maxlength="255"
+                                        <input type="text" name="new_name" value="{{ $role['name'] }}" form="{{ $formId }}" required maxlength="255" pattern="[^,]+"
                                                class="w-64 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                                     </td>
                                     <td class="px-3 py-2">
@@ -204,7 +233,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td class="px-3 py-3 text-gray-500" colspan="5">No group event roles or tasks found.</td></tr>
+                                <tr><td class="px-3 py-3 text-gray-500" colspan="6">No group event roles or tasks found.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

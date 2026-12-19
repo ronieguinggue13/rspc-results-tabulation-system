@@ -21,6 +21,7 @@ class TeamMember extends Model
         'absent_at',
         'absent_by',
         'is_national_qualifier',
+        'is_excluded_from_national_qualifiers',
         'is_in_enhancement_cliniquing',
     ];
 
@@ -29,6 +30,7 @@ class TeamMember extends Model
         return [
             'absent_at' => 'datetime',
             'is_national_qualifier' => 'boolean',
+            'is_excluded_from_national_qualifiers' => 'boolean',
             'is_in_enhancement_cliniquing' => 'boolean',
         ];
     }

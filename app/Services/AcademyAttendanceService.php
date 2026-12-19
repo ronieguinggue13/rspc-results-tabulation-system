@@ -27,6 +27,8 @@ class AcademyAttendanceService
                 'participant_key' => $learner->learner_contestant_id
                     ? 'learner:'.$learner->learner_contestant_id
                     : ($learner instanceof TeamMember ? 'member:' : 'contestant:').$learner->id,
+                'participant_type' => 'learner',
+                'category_ids' => [(int) $row['contest']->category_id],
                 'category_code' => $categoryCode,
                 'sort_code' => $categoryCode,
                 'role' => match ($row['contest']->category->type) {
@@ -37,6 +39,7 @@ class AcademyAttendanceService
                 'name' => $this->formatName($learner->name ?? $learner->full_name),
                 'number' => $learner->learnerContestant?->lrn,
                 'division' => $entry->division->code,
+                'division_id' => $entry->division_id,
                 'school' => $learner->school ?: $entry->school,
                 'type_order' => $typeOrder,
                 'role_order' => 0,
@@ -51,15 +54,19 @@ class AcademyAttendanceService
                 ], JSON_THROW_ON_ERROR);
                 $coaches[$key] ??= [
                     'participant_key' => 'coach:'.hash('sha256', $key),
+                    'participant_type' => 'coach',
+                    'category_ids' => [],
                     'codes' => [],
                     'role' => 'Coach',
                     'name' => $formattedName,
                     'number' => null,
                     'division' => $entry->division->code,
+                    'division_id' => $entry->division_id,
                     'school' => $entry->school,
                     'role_order' => 1,
                 ];
                 $coaches[$key]['codes'][$categoryCode] = $typeOrder;
+                $coaches[$key]['category_ids'][(int) $row['contest']->category_id] = true;
             }
         }
 
@@ -67,6 +74,7 @@ class AcademyAttendanceService
             $codes = $coach['codes'];
             uksort($codes, fn (string $first, string $second): int => ($codes[$first] <=> $codes[$second]) ?: strcmp($first, $second));
             unset($coach['codes']);
+            $coach['category_ids'] = array_keys($coach['category_ids']);
             $coach['type_order'] = reset($codes);
             $coach['sort_code'] = array_key_first($codes);
             $coach['category_code'] = implode(', ', array_keys($codes));
@@ -76,12 +84,15 @@ class AcademyAttendanceService
         foreach ($twgs as $twg) {
             $rows->push([
                 'participant_key' => 'twg:'.$twg->id,
+                'participant_type' => 'twg',
+                'category_ids' => [],
                 'category_code' => null,
                 'sort_code' => '',
                 'role' => 'TWG',
                 'name' => $this->formatName($twg->name),
                 'number' => $twg->employee_number,
                 'division' => $twg->division?->code ?? '—',
+                'division_id' => $twg->division_id,
                 'school' => $twg->school_office ?? '—',
                 'type_order' => 3,
                 'role_order' => 0,
@@ -98,7 +109,7 @@ class AcademyAttendanceService
         ])->values();
     }
 
-    private function formatName(string $name): string
+    public function formatName(string $name): string
     {
         $name = trim($name);
         if (! str_contains($name, ',')) {

@@ -46,6 +46,7 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
 Route::middleware(['auth', 'verified', 'role:super_admin|registrar'])->prefix('academy')->name('academy.')->group(function () {
     Route::get('/registrar', [AcademyRegistrarController::class, 'index'])->name('registrar.index');
     Route::get('/registrar/attendance', [AcademyRegistrarController::class, 'attendance'])->name('registrar.attendance');
+    Route::match(['get', 'post'], '/registrar/id-cards', [AcademyRegistrarController::class, 'idCards'])->name('registrar.id-cards');
     Route::post('/registrar/twgs', [AcademyRegistrarController::class, 'storeTwg'])->name('registrar.twgs.store');
     Route::put('/registrar/twgs/{twg}', [AcademyRegistrarController::class, 'updateTwg'])->name('registrar.twgs.update');
     Route::delete('/registrar/twgs/{twg}', [AcademyRegistrarController::class, 'destroyTwg'])->name('registrar.twgs.destroy');
@@ -324,11 +325,15 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
                 ->name('reports.contest.rank');
             Route::patch('/contests/{contest}/reports/qualifiers/{contestant}/{teamMember}/role', [ReportController::class, 'updateQualifierRole'])
                 ->name('reports.qualifiers.role');
+            Route::patch('/contests/{contest}/reports/qualifiers/{contestant}/exclusion/{teamMember?}', [ReportController::class, 'updateQualifierExclusion'])
+                ->name('reports.qualifiers.exclusion');
         });
         Route::get('/reports/masterlists', [ReportController::class, 'masterlists'])
             ->name('reports.masterlists');
         Route::patch('/reports/masterlists/schools/merge', [ReportController::class, 'mergeSchools'])
             ->name('reports.masterlists.schools.merge');
+        Route::patch('/reports/masterlists/roles/merge', [ReportController::class, 'mergeRoles'])
+            ->name('reports.masterlists.roles.merge');
         Route::patch('/reports/masterlists/{kind}', [ReportController::class, 'updateMasterlist'])
             ->whereIn('kind', ['school', 'school-paper', 'learner', 'coach', 'role'])
             ->name('reports.masterlists.update');

@@ -217,6 +217,7 @@ class TabulationController extends Controller
             'is_in_enhancement_cliniquing' => ['sometimes', 'required', 'boolean'],
         ]);
         $learner = $teamMember ?? $contestant;
+        abort_if($learner->is_excluded_from_national_qualifiers, 422, 'Restore this learner on the national qualifier list before changing their selections.');
 
         DB::transaction(function () use ($request, $learner, $validated): void {
             $old = $learner->only(array_keys($validated));

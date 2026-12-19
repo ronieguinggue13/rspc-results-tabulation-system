@@ -26,6 +26,39 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_unranked_broadcast_award_qualifier_can_be_removed_and_restored(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Radio Script Writing & Broadcasting']), 'category'
+        )->create();
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'name' => 'Infomercial', 'group_name' => 'Overall Production',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $judge = Judge::factory()->create();
+        $contest->judges()->attach($judge, ['phase' => null]);
+        JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'submitted']);
+        $team = Contestant::factory()->for($contest)->create(['full_name' => 'Award Team']);
+        $member = TeamMember::factory()->for($team, 'contestant')->create(['name' => 'Award Learner']);
+        Score::create([
+            'contest_id' => $contest->id, 'contestant_id' => $team->id,
+            'judge_id' => $judge->id, 'criterion_id' => $criterion->id, 'raw_score' => 90,
+        ]);
+        $url = route('admin.reports.qualifiers.exclusion', [$contest, $team, $member]);
+        $this->actingAs($admin)->get(route('admin.reports.national-qualifiers'))->assertSee('Award Learner');
+        $this->patch($url, ['is_excluded_from_national_qualifiers' => 1])->assertSessionHasNoErrors();
+        $this->assertArrayNotHasKey($member->id, app(AutomaticLearnerSelectionService::class)->forContest($contest)['team_members'][$contest->id] ?? []);
+        $this->assertCount(0, $this->get(route('admin.reports.national-qualifiers'))->viewData('learners'));
+        $this->get(route('admin.reports.cliniquing'))->assertDontSee('Award Learner');
+        $this->get(route('dashboards.broadcast-special-awards'))->assertSee('Award Team');
+        $this->patch($url, ['is_excluded_from_national_qualifiers' => 0])->assertSessionHasNoErrors();
+        $this->get(route('admin.reports.national-qualifiers'))->assertSee('Award Learner');
+        $this->get(route('admin.reports.cliniquing'))->assertSee('Award Learner');
+    }
+
     public function test_broadcast_filters_preserve_award_ranks_and_apply_to_print(): void
     {
         Role::findOrCreate('tabulator', 'web');

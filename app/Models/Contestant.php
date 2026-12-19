@@ -31,6 +31,7 @@ class Contestant extends Model
         'school_head',
         'station_name',
         'is_national_qualifier',
+        'is_excluded_from_national_qualifiers',
         'is_in_enhancement_cliniquing',
     ];
 
@@ -39,6 +40,7 @@ class Contestant extends Model
         return [
             'absent_at' => 'datetime',
             'is_national_qualifier' => 'boolean',
+            'is_excluded_from_national_qualifiers' => 'boolean',
             'is_in_enhancement_cliniquing' => 'boolean',
         ];
     }

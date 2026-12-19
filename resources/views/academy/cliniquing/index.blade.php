@@ -33,7 +33,9 @@
                             @csrf
                             @method('PATCH')
                             <span class="font-medium">{{ $learner->name ?? $learner->full_name }} · {{ $entry->division->code }} · Rank {{ $result->final_rank }}</span>
-                            @if ($isAutomatic)
+                            @if ($learner->is_excluded_from_national_qualifiers)
+                                <span class="text-xs text-amber-700">Removed by a super administrator; restore on the national qualifier list to change selections.</span>
+                            @elseif ($isAutomatic)
                                 <span class="text-xs text-green-700">Automatically included</span>
                             @else
                                 <input type="hidden" name="is_in_enhancement_cliniquing" value="0">

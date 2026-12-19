@@ -362,12 +362,16 @@
                                         @csrf
                                         @method('PATCH')
                                         <span class="font-medium text-gray-900">{{ $learner->name ?? $learner->full_name }} · {{ $contestant->division->code }} · Rank {{ $result->final_rank }}</span>
-                                        <input type="hidden" name="is_national_qualifier" value="0">
-                                        <label><input type="checkbox" name="is_national_qualifier" value="1" @checked($learner->is_national_qualifier || $isAutomaticallySelected) @disabled($isAutomaticallySelected)> National qualifier</label>
-                                        @if ($isAutomaticallySelected)
-                                            <span class="text-xs text-green-700">Automatically included</span>
+                                        @if ($learner->is_excluded_from_national_qualifiers)
+                                            <span class="text-xs text-amber-700">Removed by a super administrator; restore on the national qualifier list to change selections.</span>
+                                        @else
+                                            <input type="hidden" name="is_national_qualifier" value="0">
+                                            <label><input type="checkbox" name="is_national_qualifier" value="1" @checked($learner->is_national_qualifier || $isAutomaticallySelected) @disabled($isAutomaticallySelected)> National qualifier</label>
+                                            @if ($isAutomaticallySelected)
+                                                <span class="text-xs text-green-700">Automatically included</span>
+                                            @endif
+                                            <button type="submit" class="rounded-md bg-indigo-700 px-3 py-2 font-medium text-white">Save</button>
                                         @endif
-                                        <button type="submit" class="rounded-md bg-indigo-700 px-3 py-2 font-medium text-white">Save</button>
                                     </form>
                                 @endforeach
                             @endif

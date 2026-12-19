@@ -238,7 +238,7 @@ class ReportDataService
         ];
     }
 
-    public function editableMasterlists(): array
+    public function editableMasterlists(?int $roleCategoryId = null): array
     {
         $contestants = Contestant::query()
             ->with(['contest.category', 'division', 'teamMembers'])
@@ -290,8 +290,10 @@ class ReportDataService
                     ];
                     $schools[$schoolKey]['entry_count']++;
                     $addPerson($learners, $member->name, $memberSchool);
-                    foreach (RoleTaskList::parse($member->role) as $roleName) {
-                        $addPerson($roles, $roleName, $memberSchool);
+                    if ($roleCategoryId === null || (int) $contestant->contest->category_id === $roleCategoryId) {
+                        foreach (RoleTaskList::parse($member->role) as $roleName) {
+                            $addPerson($roles, $roleName, $memberSchool);
+                        }
                     }
                 }
             } elseif ($contestant->contest->category->type === 'group') {

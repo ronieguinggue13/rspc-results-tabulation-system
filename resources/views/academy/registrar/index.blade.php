@@ -5,6 +5,16 @@
         @if (session('status'))<p class="rounded-md bg-green-50 p-4 text-green-800">{{ session('status') }}</p>@endif
         @if ($errors->any())<div class="rounded-md bg-red-50 p-4 text-red-800"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
         <section class="rounded-lg bg-white p-6 shadow-sm">
+            <h3 class="font-semibold">Filter registrar participants</h3>
+            <p class="mt-2 text-sm text-gray-600">Filters apply to the participant checklist and TWG list. Category filtering excludes TWGs, who have no contest category. Attendance printing remains unfiltered.</p>
+            <form method="GET" action="{{ route('academy.registrar.index') }}" class="mt-4 space-y-3">
+                @include('academy.registrar.filter-fields', ['includeSpeakers' => in_array($filters['participant_type'] ?? '', ['speaker_internal', 'speaker_external'], true)])
+                <button class="rounded-md bg-indigo-700 px-4 py-2 text-sm text-white">Apply filters</button>
+                <a href="{{ route('academy.registrar.index') }}" class="px-3 text-sm text-indigo-700">Clear</a>
+            </form>
+            <a href="{{ route('academy.registrar.id-cards', ['filters' => $filters]) }}" class="mt-4 inline-block text-sm text-indigo-700">Print Academy ID cards with these filters</a>
+        </section>
+        <section class="rounded-lg bg-white p-6 shadow-sm">
             <h3 class="font-semibold">Attendance sheet</h3>
             <p class="mt-2 text-sm text-gray-600">Uses the full enhancement cliniquing list, including automatic selections and provisional results, and enrolled TWGs. Speaker enrollment is not yet available.</p>
             <form method="GET" action="{{ route('academy.registrar.attendance') }}" target="_blank" class="mt-4 flex flex-wrap items-end gap-3">
@@ -22,6 +32,7 @@
                     @php($checklist = $checklists->get($participant['participant_key']))
                     <form method="POST" action="{{ route('academy.registrar.checklist.update') }}" class="border-t pt-3">
                         @csrf
+                        @include('academy.registrar.filter-hidden')
                         <input type="hidden" name="participant_key" value="{{ $participant['participant_key'] }}">
                         <p class="font-medium">{{ $participant['name'] }} <span class="text-sm font-normal text-gray-600">({{ $participant['role'] }} · {{ $participant['division'] }} · {{ $participant['school'] }})</span></p>
                         <div class="mt-2 flex flex-wrap items-center gap-4 text-sm">
@@ -42,6 +53,7 @@
             <p class="mt-2 text-sm text-gray-600">Enrolled TWGs appear on the Academy attendance sheet. Only the name is required.</p>
             <form method="POST" action="{{ route('academy.registrar.twgs.store') }}" class="mt-4 space-y-3">
                 @csrf
+                @include('academy.registrar.filter-hidden')
                 @include('academy.registrar.twg-fields', ['twg' => null])
                 <button class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Enroll TWG</button>
             </form>
@@ -52,12 +64,14 @@
                     <form method="POST" action="{{ route('academy.registrar.twgs.update', $twg) }}" class="mt-3 space-y-3">
                         @csrf
                         @method('PUT')
+                        @include('academy.registrar.filter-hidden')
                         @include('academy.registrar.twg-fields', ['twg' => $twg])
                         <button class="rounded-md border border-indigo-700 px-3 py-2 text-sm text-indigo-700">Save changes</button>
                     </form>
                     <form method="POST" action="{{ route('academy.registrar.twgs.destroy', $twg) }}" class="mt-3" onsubmit="return confirm('Remove this TWG enrollment?')">
                         @csrf
                         @method('DELETE')
+                        @include('academy.registrar.filter-hidden')
                         <button class="rounded-md border border-red-700 px-3 py-2 text-sm text-red-700">Remove enrollment</button>
                     </form>
                 </details>

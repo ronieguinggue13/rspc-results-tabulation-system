@@ -87,17 +87,71 @@ class ReportController extends Controller
         foreach ($contests as $contest) {
             foreach ($contest->finalResults as $result) {
                 $entry = $result->contestant;
-                if ($contest->category->type === 'individual' && $entry->is_national_qualifier) {
+                if ($contest->category->type === 'individual' && ! $entry->is_excluded_from_national_qualifiers && $entry->is_national_qualifier) {
                     $learners->put('contestant-'.$entry->id, compact('contest', 'entry', 'result') + ['learner' => $entry]);
                 } elseif ($contest->category->type === 'group') {
-                    foreach ($entry->teamMembers->where('is_national_qualifier', true) as $member) {
+                    foreach ($entry->teamMembers->where('is_national_qualifier', true)->where('is_excluded_from_national_qualifiers', false) as $member) {
                         $learners->put('member-'.$member->id, compact('contest', 'entry', 'result') + ['learner' => $member]);
                     }
                 }
             }
         }
 
-        return view('reports.national-qualifiers', ['learners' => $learners->values()]);
+        $excluded = collect();
+        if (auth()->user()->hasRole('super_admin')) {
+            $individuals = Contestant::query()->where('is_excluded_from_national_qualifiers', true)
+                ->whereHas('contest.category', fn ($query) => $query->where('type', 'individual'))
+                ->with(['contest.category', 'division'])->get();
+            foreach ($individuals as $entry) {
+                $excluded->push(['contest' => $entry->contest, 'entry' => $entry, 'learner' => $entry]);
+            }
+            $members = TeamMember::query()->where('is_excluded_from_national_qualifiers', true)
+                ->whereHas('contestant.contest.category', fn ($query) => $query->where('type', 'group'))
+                ->with(['contestant.contest.category', 'contestant.division'])->get();
+            foreach ($members as $member) {
+                $excluded->push(['contest' => $member->contestant->contest, 'entry' => $member->contestant, 'learner' => $member]);
+            }
+        }
+
+        return view('reports.national-qualifiers', ['learners' => $learners->values(), 'excluded' => $excluded]);
+    }
+
+    public function updateQualifierExclusion(Request $request, Contest $contest, Contestant $contestant, AutomaticLearnerSelectionService $automaticSelections, ?TeamMember $teamMember = null): RedirectResponse
+    {
+        abort_unless($contestant->contest_id === $contest->id, 404);
+        abort_unless(
+            ($contest->category->type === 'individual' && $teamMember === null)
+            || ($contest->category->type === 'group' && $teamMember !== null && $teamMember->contestant_id === $contestant->id),
+            404
+        );
+        $validated = $request->validate(['is_excluded_from_national_qualifiers' => ['required', 'boolean']]);
+        $learner = $teamMember ?? $contestant;
+        if ((bool) $validated['is_excluded_from_national_qualifiers'] && ! $learner->is_excluded_from_national_qualifiers) {
+            $automatic = $automaticSelections->forContest($contest);
+            $isAutomatic = $teamMember
+                ? isset($automatic['team_members'][$contest->id][$teamMember->id])
+                : isset($automatic['contestants'][$contest->id][$contestant->id]);
+            $isManual = $learner->is_national_qualifier && $contestant->full_name !== 'NO ENTRY'
+                && $contestant->finalResult()->where('is_disqualified', false)->where('final_rank', '>', 0)->exists();
+            abort_unless($isAutomatic || $isManual, 422, 'Only current national qualifiers can be removed.');
+        }
+        DB::transaction(function () use ($request, $learner, $validated): void {
+            $old = $learner->is_excluded_from_national_qualifiers;
+            $learner->update($validated);
+            AuditLog::create([
+                'user_id' => $request->user()->id,
+                'action' => 'updated_national_qualifier_exclusion',
+                'model' => $learner::class,
+                'model_id' => $learner->id,
+                'old' => ['is_excluded_from_national_qualifiers' => $old],
+                'new' => ['is_excluded_from_national_qualifiers' => $learner->is_excluded_from_national_qualifiers],
+                'ip' => (string) $request->ip(),
+            ]);
+        });
+
+        return to_route('admin.reports.national-qualifiers')->with('status', $learner->is_excluded_from_national_qualifiers
+            ? 'Learner removed from the national qualifier and cliniquing lists.'
+            : 'Removal cleared. The learner will appear again when eligible or selected.');
     }
 
     public function cliniquing(Request $request, AutomaticLearnerSelectionService $automaticSelections): View
@@ -144,11 +198,71 @@ class ReportController extends Controller
         ]);
     }
 
-    public function masterlists(ReportDataService $reports): View
+    public function masterlists(Request $request, ReportDataService $reports): View
     {
-        return view('admin.reports.masterlists', [
-            'masterlists' => $reports->editableMasterlists(),
+        $validated = $request->validate([
+            'role_category_id' => ['nullable', 'integer', Rule::exists('contest_categories', 'id')->where('type', 'group')],
         ]);
+        $roleCategoryId = isset($validated['role_category_id']) ? (int) $validated['role_category_id'] : null;
+
+        return view('admin.reports.masterlists', [
+            'masterlists' => $reports->editableMasterlists($roleCategoryId),
+            'roleCategories' => ContestCategory::query()->where('type', 'group')->orderBy('name')->get(),
+            'roleCategoryId' => $roleCategoryId,
+        ]);
+    }
+
+    public function mergeRoles(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'roles' => ['required', 'array', 'min:2', 'max:100'],
+            'roles.*' => ['required', 'string', 'max:255', 'not_regex:/,/', 'distinct:ignore_case'],
+            'canonical_name' => ['required', 'string', 'max:255', 'not_regex:/,/'],
+            'role_category_id' => ['nullable', 'integer', Rule::exists('contest_categories', 'id')->where('type', 'group')],
+        ]);
+        $selected = array_map('trim', $validated['roles']);
+        if (count(array_unique(array_map('strtolower', $selected))) < 2) {
+            throw ValidationException::withMessages(['roles' => 'Select at least two differently named roles to merge.']);
+        }
+        $canonical = trim($validated['canonical_name']);
+
+        $affected = DB::transaction(function () use ($request, $selected, $canonical): int {
+            $members = TeamMember::query()
+                ->whereHas('contestant.contest.category', fn ($query) => $query->where('type', 'group'))
+                ->lockForUpdate()
+                ->get(['id', 'role']);
+            foreach ($selected as $role) {
+                if (! $members->contains(fn (TeamMember $member): bool => RoleTaskList::contains($member->role, $role))) {
+                    throw ValidationException::withMessages(['roles' => 'One or more selected roles are no longer available.']);
+                }
+            }
+            $matching = $members->filter(fn (TeamMember $member): bool => collect($selected)
+                ->contains(fn (string $role): bool => RoleTaskList::contains($member->role, $role)));
+            foreach ($matching as $member) {
+                $roles = (string) $member->role;
+                foreach ($selected as $role) {
+                    $roles = RoleTaskList::rename($roles, $role, $canonical);
+                }
+                if (mb_strlen($roles) > 255) {
+                    throw ValidationException::withMessages(['canonical_name' => 'The merged team role list must not exceed 255 characters.']);
+                }
+                $member->update(['role' => $roles]);
+            }
+            AuditLog::create([
+                'user_id' => $request->user()->id,
+                'action' => 'merged_role_masterlist_entries',
+                'model' => TeamMember::class,
+                'model_id' => $canonical,
+                'old' => ['roles' => $selected],
+                'new' => ['role' => $canonical, 'updated_entries' => $matching->count()],
+                'ip' => (string) $request->ip(),
+            ]);
+
+            return $matching->count();
+        });
+
+        return $this->masterlistRoleRedirect($validated['role_category_id'] ?? null)
+            ->with('status', $affected.' team member record(s) merged under '.$canonical.'.');
     }
 
     public function mergeSchools(Request $request, ReportDataService $reports): RedirectResponse
@@ -238,7 +352,8 @@ class ReportController extends Controller
             ],
             'role' => [
                 'old_name' => ['required', 'string', 'max:255'],
-                'new_name' => ['required', 'string', 'max:255', 'different:old_name'],
+                'new_name' => ['required', 'string', 'max:255', 'not_regex:/,/', 'different:old_name'],
+                'role_category_id' => ['nullable', 'integer', Rule::exists('contest_categories', 'id')->where('type', 'group')],
             ],
             default => abort(404),
         };
@@ -323,8 +438,12 @@ class ReportController extends Controller
                 $model = Contestant::class;
             } elseif ($kind === 'role') {
                 foreach ($matchingTeamMembers as $member) {
+                    $renamedRoles = RoleTaskList::rename((string) $member->role, $oldName, $newName);
+                    if (mb_strlen($renamedRoles) > 255) {
+                        throw ValidationException::withMessages(['new_name' => 'The renamed team role list must not exceed 255 characters.']);
+                    }
                     $member->update([
-                        'role' => RoleTaskList::rename((string) $member->role, $oldName, $newName),
+                        'role' => $renamedRoles,
                     ]);
                 }
 
@@ -359,8 +478,17 @@ class ReportController extends Controller
             return $affected;
         });
 
-        return to_route('admin.reports.masterlists')
+        return ($kind === 'role' ? $this->masterlistRoleRedirect($validated['role_category_id'] ?? null) : to_route('admin.reports.masterlists'))
             ->with('status', $affected.' registration(s) updated.');
+    }
+
+    private function masterlistRoleRedirect(int|string|null $categoryId): RedirectResponse
+    {
+        if ($categoryId === null) {
+            return to_route('admin.reports.masterlists');
+        }
+
+        return redirect()->to(route('admin.reports.masterlists', ['role_category_id' => $categoryId]).'#group-roles');
     }
 
     public function contestPdf(ReportDataService $reports, Contest $contest): Response

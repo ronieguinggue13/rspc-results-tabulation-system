@@ -167,10 +167,93 @@ class ReportTest extends TestCase
         $this->assertSame(2, $team->fresh()->finalResult->final_rank);
         $response = $this->get(route('admin.reports.national-qualifiers'))->assertOk()
             ->assertSee('Anchor 1')->assertSee('MANUAL QUALIFIER')->assertSee('Save rank');
-        $this->assertSame(1, substr_count($response->getContent(), 'AUTO AND MANUAL MEMBER'));
+        $this->assertCount(1, $response->viewData('learners')->filter(
+            fn (array $row): bool => ($row['learner']->name ?? $row['learner']->full_name) === 'AUTO AND MANUAL MEMBER'
+        ));
         $this->assertDatabaseHas('audit_logs', ['action' => 'updated_qualifier_role', 'model_id' => (string) $member->id]);
         $other = TeamMember::factory()->create();
         $this->patch(route('admin.reports.qualifiers.role', [$group, $team, $other]), ['role' => 'Anchor'])->assertNotFound();
+    }
+
+    public function test_super_admin_can_remove_and_restore_qualifier_entries_from_both_lists(): void
+    {
+        foreach (['super_admin', 'RTWG_admin'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $rtwg = User::factory()->create();
+        $rtwg->assignRole('RTWG_admin');
+        $individual = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']), 'category'
+        )->create();
+        $otherContest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'individual', 'name' => 'Feature Writing']), 'category'
+        )->create();
+        $linkedLearner = LearnerContestant::create(['full_name' => 'Auto Winner', 'lrn' => '001234567890']);
+        $winner = Contestant::factory()->for($individual)->create([
+            'full_name' => 'Auto Winner', 'learner_contestant_id' => $linkedLearner->id,
+            'is_national_qualifier' => true, 'is_in_enhancement_cliniquing' => true,
+        ]);
+        FinalResult::create(['contest_id' => $individual->id, 'contestant_id' => $winner->id, 'rank_sum' => 1, 'final_rank' => 1]);
+        $otherEntry = Contestant::factory()->for($otherContest)->create([
+            'full_name' => 'Other Entry', 'learner_contestant_id' => $linkedLearner->id,
+            'is_national_qualifier' => true, 'is_in_enhancement_cliniquing' => true,
+        ]);
+        FinalResult::create(['contest_id' => $otherContest->id, 'contestant_id' => $otherEntry->id, 'rank_sum' => 2, 'final_rank' => 2]);
+        $group = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Collaborative Desktop Publishing']), 'category'
+        )->create();
+        $team = Contestant::factory()->for($group)->create();
+        $member = TeamMember::factory()->for($team, 'contestant')->create(['name' => 'Auto Member', 'is_in_enhancement_cliniquing' => true]);
+        $otherMember = TeamMember::factory()->for($team, 'contestant')->create(['name' => 'Other Member']);
+        FinalResult::create(['contest_id' => $group->id, 'contestant_id' => $team->id, 'rank_sum' => 1, 'final_rank' => 1]);
+
+        $individualUrl = route('admin.reports.qualifiers.exclusion', [$individual, $winner]);
+        $memberUrl = route('admin.reports.qualifiers.exclusion', [$group, $team, $member]);
+        $payload = ['is_excluded_from_national_qualifiers' => 1];
+        $this->patch($individualUrl, $payload)->assertRedirect(route('login'));
+        $this->actingAs($rtwg)->patch($individualUrl, $payload)->assertForbidden();
+        $this->actingAs($admin)->get(route('admin.reports.national-qualifiers'))->assertOk()
+            ->assertSee('Remove Auto Winner')->assertSee('Remove Auto Member');
+        $this->patch($individualUrl, ['is_excluded_from_national_qualifiers' => 'invalid'])->assertSessionHasErrors('is_excluded_from_national_qualifiers');
+        $this->patch(route('admin.reports.qualifiers.exclusion', [$group, $team, TeamMember::factory()->create()]), $payload)->assertNotFound();
+        $this->patch($individualUrl, $payload)->assertRedirect(route('admin.reports.national-qualifiers'));
+        $this->patch($memberUrl, $payload)->assertRedirect(route('admin.reports.national-qualifiers'));
+        $this->assertTrue($winner->fresh()->is_national_qualifier);
+        $this->assertTrue($winner->fresh()->is_in_enhancement_cliniquing);
+        $this->assertSame(1, $winner->finalResult->final_rank);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'updated_national_qualifier_exclusion', 'model_id' => $member->id]);
+        $response = $this->get(route('admin.reports.national-qualifiers'))->assertOk()->assertSee('Removed entries (2)');
+        $names = $response->viewData('learners')->map(fn ($row) => $row['learner']->name ?? $row['learner']->full_name)->all();
+        $this->assertNotContains('Auto Winner', $names);
+        $this->assertNotContains('Auto Member', $names);
+        $this->assertContains('Other Entry', $names);
+        $this->assertContains('Other Member', $names);
+        $this->actingAs($rtwg)->get(route('admin.reports.national-qualifiers'))->assertDontSee('Auto Winner')->assertDontSee('Auto Member')->assertDontSee('Removed entries');
+        $this->get(route('admin.reports.cliniquing'))->assertDontSee('Auto Winner')->assertDontSee('Auto Member')->assertSee('Other Member');
+        $this->actingAs($admin)->get(route('academy.registrar.attendance', ['date' => '2026-12-19']))
+            ->assertDontSee('WINNER, AUTO')->assertDontSee('MEMBER, AUTO')->assertSee('MEMBER, OTHER');
+        $this->get(route('academy.registrar.id-cards'))->assertDontSee('WINNER, AUTO')->assertDontSee('MEMBER, AUTO');
+        $topFive = $this->get(route('admin.reports.top-five'))->assertOk();
+        $this->assertArrayNotHasKey($winner->id, $topFive->viewData('automaticSelections')['contestants'][$individual->id] ?? []);
+        $this->assertArrayNotHasKey($member->id, $topFive->viewData('automaticSelections')['team_members'][$group->id] ?? []);
+        $this->get(route('academy.cliniquing.index', ['contest_id' => $group->id]))->assertSee('Removed by a super administrator');
+        $this->get(route('admin.tabulation.show', $individual))->assertSee('Removed by a super administrator');
+        $this->patch(route('admin.tabulation.selections', [$individual, $winner]), ['is_national_qualifier' => 1])->assertStatus(422);
+        $this->patch(route('academy.cliniquing.update', [$group, $team, $member]), ['is_in_enhancement_cliniquing' => 1])->assertStatus(422);
+        $this->patch($memberUrl, ['is_excluded_from_national_qualifiers' => 0])->assertRedirect();
+        $this->patch($individualUrl, ['is_excluded_from_national_qualifiers' => 0])->assertRedirect();
+        $this->get(route('admin.reports.national-qualifiers'))->assertSee('Auto Winner')->assertSee('Auto Member');
+        $this->get(route('admin.reports.cliniquing'))->assertSee('Auto Winner')->assertSee('Auto Member');
+        $this->assertTrue($member->fresh()->is_in_enhancement_cliniquing);
+        $this->assertFalse($otherMember->fresh()->is_excluded_from_national_qualifiers);
+        $otherUrl = route('admin.reports.qualifiers.exclusion', [$otherContest, $otherEntry]);
+        $this->patch($otherUrl, $payload)->assertSessionHasNoErrors();
+        $this->actingAs($rtwg)->get(route('admin.reports.national-qualifiers'))->assertDontSee('Other Entry');
+        $this->get(route('admin.reports.cliniquing'))->assertDontSee('Other Entry');
+        $this->actingAs($admin)->patch($otherUrl, ['is_excluded_from_national_qualifiers' => 0])->assertSessionHasNoErrors();
+        $this->get(route('admin.reports.national-qualifiers'))->assertSee('Other Entry');
     }
 
     public function test_admin_can_save_winner_selections_for_individuals_and_team_members(): void
@@ -1043,6 +1126,74 @@ class ReportTest extends TestCase
             'id' => $groupEntry->id,
             'coach' => 'Coach Updated',
         ]);
+    }
+
+    public function test_role_masterlist_category_filter_and_global_rename_and_merge(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        Role::findOrCreate('judge', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $broadcast = ContestCategory::factory()->create(['type' => 'group', 'name' => 'Radio Script Writing & Broadcasting']);
+        $publishing = ContestCategory::factory()->create(['type' => 'group', 'name' => 'Online Publishing']);
+        $individual = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']);
+        $broadcastContest = Contest::factory()->for($broadcast, 'category')->create();
+        $publishingContest = Contest::factory()->for($publishing, 'category')->create();
+        $broadcastTeam = Contestant::factory()->for($broadcastContest)->create();
+        $publishingTeam = Contestant::factory()->for($publishingContest)->create();
+        $first = TeamMember::factory()->for($broadcastTeam, 'contestant')->create(['role' => 'Anchor 1, Reporter, Writer']);
+        $second = TeamMember::factory()->for($publishingTeam, 'contestant')->create(['role' => 'anchor 1, Reporter, Editor']);
+        $url = route('admin.reports.masterlists', ['role_category_id' => $broadcast->id]);
+        $response = $this->actingAs($admin)->get($url)->assertOk()
+            ->assertSee('Filter roles by category')->assertSee('Merge selected roles')->assertSee('all group categories');
+        $this->assertSame(['Anchor 1', 'Reporter', 'Writer'], collect($response->viewData('masterlists')['roles'])->pluck('name')->all());
+        $response = $this->get(route('admin.reports.masterlists', ['role_category_id' => $publishing->id]))->assertOk();
+        $this->assertSame(['anchor 1', 'Editor', 'Reporter'], collect($response->viewData('masterlists')['roles'])->pluck('name')->all());
+        $this->get(route('admin.reports.masterlists', ['role_category_id' => $individual->id]))->assertSessionHasErrors('role_category_id');
+
+        $rename = route('admin.reports.masterlists.update', 'role');
+        $data = ['old_name' => 'Anchor 1', 'new_name' => 'Main Anchor', 'role_category_id' => $broadcast->id];
+        $this->actingAs($judge)->patch($rename, $data)->assertForbidden();
+        $this->actingAs($admin)->patch($rename, $data)
+            ->assertRedirect($url.'#group-roles')->assertSessionHasNoErrors();
+        $this->assertSame('Main Anchor, Reporter, Writer', $first->fresh()->role);
+        $this->assertSame('Main Anchor, Reporter, Editor', $second->fresh()->role);
+
+        $third = TeamMember::factory()->for($broadcastTeam, 'contestant')->create(['role' => 'Writer, News Writer, Writer Assistant']);
+        $merge = route('admin.reports.masterlists.roles.merge');
+        $payload = ['roles' => ['Reporter', 'Writer'], 'canonical_name' => 'News Writer', 'role_category_id' => $broadcast->id];
+        $this->actingAs($judge)->patch($merge, $payload)->assertForbidden();
+        $this->actingAs($admin)->patch($merge, $payload)->assertRedirect($url.'#group-roles')->assertSessionHasNoErrors();
+        $this->assertSame('Main Anchor, News Writer', $first->fresh()->role);
+        $this->assertSame('Main Anchor, News Writer, Editor', $second->fresh()->role);
+        $this->assertSame('News Writer, Writer Assistant', $third->fresh()->role);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'merged_role_masterlist_entries', 'model_id' => 'News Writer']);
+        $this->get($url)->assertViewHas('masterlists', fn (array $lists): bool => collect($lists['roles'])->pluck('name')->all() === ['Main Anchor', 'News Writer', 'Writer Assistant']);
+    }
+
+    public function test_role_merge_validates_tokens_and_rolls_back_when_a_role_list_is_too_long(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')->create();
+        $team = Contestant::factory()->for($contest)->create();
+        $first = TeamMember::factory()->for($team, 'contestant')->create(['role' => 'Writer, Editor']);
+        $long = TeamMember::factory()->for($team, 'contestant')->create(['role' => 'Writer, '.str_repeat('X', 247)]);
+        $url = route('admin.reports.masterlists.roles.merge');
+        $this->actingAs($admin)->patch($url, ['roles' => ['Writer', 'Missing'], 'canonical_name' => 'Author'])
+            ->assertSessionHasErrors('roles');
+        $this->patch($url, ['roles' => ['Writer', 'Editor'], 'canonical_name' => 'Author, Editor'])
+            ->assertSessionHasErrors('canonical_name');
+        $this->patch($url, ['roles' => ['Writer', 'Editor'], 'canonical_name' => 'Longer Author'])
+            ->assertSessionHasErrors('canonical_name');
+        $this->assertSame('Writer, Editor', $first->fresh()->role);
+        $this->assertSame('Writer, '.str_repeat('X', 247), $long->fresh()->role);
+        $this->patch(route('admin.reports.masterlists.update', 'role'), ['old_name' => 'Writer', 'new_name' => 'Longer Author'])
+            ->assertSessionHasErrors('new_name');
+        $this->assertSame('Writer, Editor', $first->fresh()->role);
     }
 
     public function test_masterlist_school_merge_updates_group_member_schools(): void

@@ -47,13 +47,13 @@
                                 </td>
                                 <td>{{ $entry->school }}</td>
                                 <td>
-                                    @if ($contest->category->type === 'individual' && ($entry->is_national_qualifier || isset($automaticContestants[$entry->id]))) Yes
-                                    @elseif ($contest->category->type === 'group') {{ $entry->teamMembers->filter(fn ($member) => $member->is_national_qualifier || isset($automaticMembers[$member->id]))->pluck('name')->implode(', ') ?: '—' }}
+                                    @if ($contest->category->type === 'individual' && ! $entry->is_excluded_from_national_qualifiers && ($entry->is_national_qualifier || isset($automaticContestants[$entry->id]))) Yes
+                                    @elseif ($contest->category->type === 'group') {{ $entry->teamMembers->filter(fn ($member) => ! $member->is_excluded_from_national_qualifiers && ($member->is_national_qualifier || isset($automaticMembers[$member->id])))->pluck('name')->implode(', ') ?: '—' }}
                                     @else — @endif
                                 </td>
                                 <td>
-                                    @if ($contest->category->type === 'individual' && ($entry->is_in_enhancement_cliniquing || isset($automaticContestants[$entry->id]))) Yes
-                                    @elseif ($contest->category->type === 'group') {{ $entry->teamMembers->filter(fn ($member) => $member->is_in_enhancement_cliniquing || isset($automaticMembers[$member->id]))->pluck('name')->implode(', ') ?: '—' }}
+                                    @if ($contest->category->type === 'individual' && ! $entry->is_excluded_from_national_qualifiers && ($entry->is_in_enhancement_cliniquing || isset($automaticContestants[$entry->id]))) Yes
+                                    @elseif ($contest->category->type === 'group') {{ $entry->teamMembers->filter(fn ($member) => ! $member->is_excluded_from_national_qualifiers && ($member->is_in_enhancement_cliniquing || isset($automaticMembers[$member->id])))->pluck('name')->implode(', ') ?: '—' }}
                                     @else — @endif
                                 </td>
                             </tr>

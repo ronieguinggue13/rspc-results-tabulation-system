@@ -19,6 +19,7 @@ class CliniquingLearnersService
             foreach ($contest->finalResults as $result) {
                 $entry = $result->contestant;
                 if ($contest->category->type === 'individual'
+                    && ! $entry->is_excluded_from_national_qualifiers
                     && ($entry->is_in_enhancement_cliniquing || isset($automatic['contestants'][$contest->id][$entry->id]))) {
                     $learners->put('contestant-'.$entry->id, [
                         'contest' => $contest, 'result' => $result, 'entry' => $entry, 'learner' => $entry,
@@ -26,6 +27,9 @@ class CliniquingLearnersService
                     ]);
                 } elseif ($contest->category->type === 'group') {
                     foreach ($entry->teamMembers as $member) {
+                        if ($member->is_excluded_from_national_qualifiers) {
+                            continue;
+                        }
                         $isAutomatic = isset($automatic['team_members'][$contest->id][$member->id]);
                         if (! $member->is_in_enhancement_cliniquing && ! $isAutomatic) {
                             continue;

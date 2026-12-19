@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademyDocumentChecklist;
 use App\Models\AcademyTwg;
 use App\Models\AppSetting;
 use App\Models\Contest;
@@ -21,6 +22,79 @@ use Tests\TestCase;
 class AcademyTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_registrar_filters_checklists_and_id_cards_use_the_same_participant_roster(): void
+    {
+        foreach (['registrar', 'judge'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $firstDivision = Division::factory()->create(['code' => 'ADN']);
+        $secondDivision = Division::factory()->create(['code' => 'ADS']);
+        $news = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']);
+        $broadcast = ContestCategory::factory()->create(['type' => 'group', 'name' => 'Radio Script Writing & Broadcasting']);
+        $individual = Contest::factory()->for($news, 'category')->create(['level' => 'Elementary', 'language' => 'English']);
+        $group = Contest::factory()->for($broadcast, 'category')->create(['level' => 'Elementary', 'language' => 'Filipino']);
+        $learner = LearnerContestant::create(['full_name' => 'Jane Cruz', 'lrn' => '001234567890']);
+        $person = Contestant::factory()->for($individual)->for($firstDivision)->create([
+            'full_name' => 'Jane Cruz', 'school' => 'Shared School', 'coach' => 'Shared Coach', 'learner_contestant_id' => $learner->id,
+        ]);
+        $team = Contestant::factory()->for($group)->for($firstDivision)->create([
+            'school' => 'Shared School', 'coach' => 'Shared Coach',
+        ]);
+        TeamMember::factory()->for($team, 'contestant')->create([
+            'name' => 'Group Member', 'role' => 'Anchor', 'is_in_enhancement_cliniquing' => true,
+        ]);
+        TeamMember::factory()->for($team, 'contestant')->create([
+            'name' => 'Jane Cruz', 'role' => 'Writer', 'learner_contestant_id' => $learner->id, 'is_in_enhancement_cliniquing' => true,
+        ]);
+        foreach ([$person, $team] as $entry) {
+            FinalResult::create(['contest_id' => $entry->contest_id, 'contestant_id' => $entry->id, 'rank_sum' => 1, 'final_rank' => 1]);
+        }
+        $twg = AcademyTwg::create(['name' => 'Twg Person', 'division_id' => $secondDivision->id, 'employee_number' => '0012']);
+        AcademyDocumentChecklist::create(['participant_key' => 'learner:'.$learner->id, 'authority_to_travel' => true, 'legal_basis' => true]);
+        AcademyDocumentChecklist::create(['participant_key' => 'twg:'.$twg->id, 'authority_to_travel' => true, 'legal_basis' => false]);
+        $url = route('academy.registrar.index');
+        $this->actingAs($judge)->get($url)->assertForbidden();
+        $this->actingAs($registrar)->get(route('academy.index'))->assertSee('Print Academy ID cards');
+        $response = $this->get(route('academy.registrar.index', ['filters' => ['category_id' => $broadcast->id, 'participant_type' => 'coach']]))->assertOk();
+        $this->assertSame(['COACH, SHARED'], $response->viewData('participants')->pluck('name')->all());
+        $this->assertCount(0, $response->viewData('twgs'));
+        $response = $this->get(route('academy.registrar.index', ['filters' => ['name' => 'Jane Cruz', 'document_status' => 'complete']]))->assertOk();
+        $this->assertSame(['CRUZ, JANE'], $response->viewData('participants')->pluck('name')->all());
+        $response = $this->get(route('academy.registrar.index', ['filters' => ['division_id' => $secondDivision->id, 'document_status' => 'missing_legal']]))->assertOk();
+        $this->assertSame(['PERSON, TWG'], $response->viewData('participants')->pluck('name')->all());
+        $this->assertCount(1, $response->viewData('twgs'));
+        $filters = ['participant_type' => 'twg', 'division_id' => $secondDivision->id];
+        $this->post(route('academy.registrar.checklist.update'), [
+            'participant_key' => 'twg:'.$twg->id, 'authority_to_travel' => 1, 'legal_basis' => 1, 'filters' => $filters,
+        ])->assertRedirect(route('academy.registrar.index', ['filters' => $filters]));
+        $this->get(route('academy.registrar.index', ['filters' => ['document_status' => 'complete']]))
+            ->assertViewHas('participants', fn ($list): bool => $list->count() === 2);
+
+        $cardsUrl = route('academy.registrar.id-cards');
+        $this->actingAs($judge)->get($cardsUrl)->assertForbidden();
+        $response = $this->actingAs($registrar)->get(route('academy.registrar.id-cards', ['filters' => ['category_id' => $broadcast->id, 'participant_type' => 'coach']]))
+            ->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertSee('Caraga Regional Journalism Academy')
+            ->assertSee('COACH, SHARED')->assertSee('NWEE, RSWBEF')->assertDontSee('MEMBER, GROUP');
+        $this->assertCount(1, $response->viewData('cards'));
+        $this->assertStringStartsWith('CRJA-', $response->viewData('cards')[0]['identifier']);
+        $allCards = $this->get($cardsUrl)->assertOk()->viewData('cards');
+        $this->assertCount(1, $allCards->where('name', 'CRUZ, JANE'));
+        $this->assertSame('NWEE, RSWBEF', $allCards->firstWhere('name', 'CRUZ, JANE')['codes']);
+        $response = $this->post($cardsUrl, ['internal_speakers' => "Speaker One\nSpeaker Two", 'external_speakers' => 'Speaker Three', 'filters' => ['participant_type' => 'speaker_internal']])
+            ->assertOk()->assertSee('ONE, SPEAKER')->assertSee('TWO, SPEAKER')->assertDontSee('THREE, SPEAKER');
+        $this->assertCount(2, $response->viewData('cards'));
+        $this->assertStringStartsWith('CRJA-TEMP-', $response->viewData('cards')[0]['identifier']);
+        $this->get($cardsUrl)->assertDontSee('ONE, SPEAKER');
+        $this->post($cardsUrl, ['internal_speakers' => 'Speaker One', 'filters' => ['document_status' => 'missing_any']])
+            ->assertOk()->assertDontSee('ONE, SPEAKER');
+        $this->post($cardsUrl, ['internal_speakers' => implode("\n", array_fill(0, 101, 'Speaker'))])->assertSessionHasErrors('speakers');
+        $this->get(route('academy.registrar.index', ['filters' => ['document_status' => 'invalid']]))->assertSessionHasErrors('filters.document_status');
+    }
 
     public function test_academy_branding_and_shared_event_field(): void
     {
