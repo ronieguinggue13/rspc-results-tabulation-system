@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\EventStandingDashboardExport;
 use App\Models\StandingPublication;
 use App\Services\EventStandingDashboardService;
 use Illuminate\Contracts\View\View;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class EventStandingDashboardController extends Controller
 {
@@ -55,5 +58,17 @@ class EventStandingDashboardController extends Controller
             'title' => $title,
             'generatedAt' => now(),
         ]);
+    }
+
+    public function export(string $type, EventStandingDashboardService $dashboard): BinaryFileResponse
+    {
+        $data = match ($type) {
+            'individual' => $dashboard->forIndividual(),
+            'group' => $dashboard->forGroup(),
+            'combined' => $dashboard->forCombined(),
+            default => abort(404),
+        };
+
+        return Excel::download(new EventStandingDashboardExport($data), $type.'-standings.xlsx');
     }
 }

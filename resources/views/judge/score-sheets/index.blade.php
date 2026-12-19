@@ -52,6 +52,10 @@
                                 </p>
                             </div>
                             <div class="flex items-center gap-4">
+                                <a class="text-sm font-medium text-indigo-700"
+                                   href="{{ route('scanned-score-sheets.index', ['contest' => $contest, 'phase' => $phase ?? 0]) }}">
+                                    Scanned sheets
+                                </a>
                                 <span class="rounded-full px-3 py-1 text-xs font-medium
                                     {{ $assignment['sheet_status'] === 'submitted'
                                         ? 'bg-green-100 text-green-800'

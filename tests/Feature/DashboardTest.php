@@ -15,12 +15,61 @@ use App\Models\Score;
 use App\Models\User;
 use App\Services\JudgeSheetProgressService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_event_dashboard_excel_exports_match_the_dashboard_and_require_access(): void
+    {
+        Role::findOrCreate('tabulator', 'web');
+        Role::findOrCreate('presenter', 'web');
+        $category = ContestCategory::factory()->create(['type' => 'individual', 'name' => '=Example']);
+        $contest = Contest::factory()->for($category, 'category')->create([
+            'level' => 'Elementary', 'language' => 'English', 'status' => 'locked',
+        ]);
+        $division = Division::factory()->create(['name' => 'Example Division']);
+        $contestant = Contestant::factory()->for($contest)->for($division)->create();
+        FinalResult::create([
+            'contest_id' => $contest->id, 'contestant_id' => $contestant->id,
+            'rank_sum' => 1, 'final_rank' => 1, 'is_disqualified' => false,
+        ]);
+        $presenter = User::factory()->create();
+        $presenter->assignRole('presenter');
+        $this->actingAs($presenter)->get(route('dashboards.standings.excel', 'individual'))->assertForbidden();
+
+        $tabulator = User::factory()->create();
+        $tabulator->assignRole('tabulator');
+        $this->actingAs($tabulator)->get(route('dashboards.individual'))
+            ->assertOk()->assertSee('Export dashboard to Excel');
+
+        foreach (['individual', 'group', 'combined'] as $type) {
+            $response = $this->get(route('dashboards.standings.excel', $type))->assertOk();
+            $path = $response->baseResponse->getFile()->getPathname();
+            try {
+                $workbook = IOFactory::load($path);
+                $this->assertSame(9, $workbook->getSheetCount());
+                $this->assertSame($type === 'group' ? 0 : 1, $workbook->getSheetByName('Summary')->getCell('B2')->getValue());
+                if ($type !== 'group') {
+                    $this->assertSame('Example Division', $workbook->getSheetByName('Overall')->getCell('C2')->getValue());
+                    $this->assertSame('Example Division', $workbook->getSheetByName('Elementary English')->getCell('C2')->getValue());
+                    $cell = $workbook->getSheetByName('Category Events')->getCell('A2');
+                    $this->assertSame('=Example', $cell->getValue());
+                    $this->assertSame(DataType::TYPE_STRING, $cell->getDataType());
+                } else {
+                    $this->assertNull($workbook->getSheetByName('Overall')->getCell('C2')->getValue());
+                }
+            } finally {
+                if (is_file($path)) {
+                    unlink($path);
+                }
+            }
+        }
+    }
 
     public function test_progress_charts_count_only_assigned_submitted_and_previously_validated_sheets(): void
     {

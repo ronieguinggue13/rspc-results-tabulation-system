@@ -128,7 +128,7 @@ class ReportController extends Controller
                 $entry = $result->contestant;
                 if ($contest->category->type === 'individual'
                     && ($entry->is_in_enhancement_cliniquing || isset($automatic['contestants'][$contest->id][$entry->id]))) {
-                    $learners->push([
+                    $learners->put('contestant-'.$entry->id, [
                         'contest' => $contest, 'result' => $result, 'entry' => $entry, 'learner' => $entry,
                         'is_national_qualifier' => $entry->is_national_qualifier || isset($automatic['contestants'][$contest->id][$entry->id]),
                     ]);
@@ -138,7 +138,7 @@ class ReportController extends Controller
                         if (! $member->is_in_enhancement_cliniquing && ! $isAutomatic) {
                             continue;
                         }
-                        $learners->push([
+                        $learners->put('member-'.$member->id, [
                             'contest' => $contest, 'result' => $result, 'entry' => $entry, 'learner' => $member,
                             'is_national_qualifier' => $member->is_national_qualifier || $isAutomatic,
                         ]);
@@ -147,7 +147,22 @@ class ReportController extends Controller
             }
         }
 
-        return $learners;
+        foreach ($automatic['qualifiers'] as $qualifier) {
+            $learner = $qualifier['learner'];
+            $key = ($learner instanceof TeamMember ? 'member-' : 'contestant-').$learner->id;
+            if ($learners->has($key)) {
+                continue;
+            }
+            $entry = $qualifier['contestant'];
+            $entry->loadMissing(['division', 'finalResult']);
+            $learner->loadMissing('learnerContestant');
+            $learners->put($key, [
+                'contest' => $qualifier['contest'], 'result' => $entry->finalResult, 'entry' => $entry,
+                'learner' => $learner, 'is_national_qualifier' => true,
+            ]);
+        }
+
+        return $learners->values();
     }
 
     private function rankedContests(): Collection

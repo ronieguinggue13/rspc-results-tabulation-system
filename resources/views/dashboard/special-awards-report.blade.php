@@ -36,7 +36,7 @@
                         <tbody>
                             @forelse ($award['entries'] as $entry)
                                 <tr>
-                                    <td>{{ $entry['award_rank'] }}</td><td>{{ $entry['blind_code'] }}</td><td>{{ $entry['name'] }}</td>
+                                    <td>{{ $entry['award_rank'] }}@if ($entry['announced_override'] ?? false) (announced)@endif</td><td>{{ $entry['blind_code'] }}</td><td>{{ $entry['name'] }}</td>
                                     <td>{{ $award['scope'] === 'Team' ? '—' : $entry['team_name'].' / '.$entry['role'] }}</td>
                                     <td>{{ $entry['school'] ?: '—' }}</td>
                                     <td>
@@ -45,7 +45,7 @@
                                             <div>Composite schools: {{ implode(', ', $entry['team_schools']) }}</div>
                                         @endif
                                     </td>
-                                    <td>{{ in_array($award['metric_label'], ['Final team rank', 'Rank sum'], true) ? (int) $entry['metric_value'] : number_format((float) $entry['metric_value'], 2) }}</td>
+                                    <td>{{ $entry['metric_value'] === null ? '—' : (in_array($award['metric_label'], ['Final team rank', 'Rank sum'], true) ? (int) $entry['metric_value'] : number_format((float) $entry['metric_value'], 2)) }}</td>
                                 </tr>
                             @empty
                                 <tr><td colspan="7">No eligible entries yet.</td></tr>

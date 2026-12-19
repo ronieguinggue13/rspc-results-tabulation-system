@@ -84,6 +84,12 @@
                 @endphp
                 <section data-contest-type="{{ $contest->category->type }}" x-show="!contestType || contestType === $el.dataset.contestType"
                          class="space-y-4">
+                @role('super_admin')
+                    <a href="{{ route('scanned-score-sheets.index', $contest) }}"
+                       class="inline-block rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">
+                        Upload scanned score sheet
+                    </a>
+                @endrole
                 <form method="POST" action="{{ route('admin.assignments.update', $contest) }}"
                       class="rounded-lg bg-white p-6 shadow-sm">
                     @csrf

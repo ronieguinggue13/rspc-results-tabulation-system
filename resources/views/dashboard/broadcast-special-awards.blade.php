@@ -38,6 +38,29 @@
                         <p class="mt-1 text-sm text-gray-600">
                             {{ $contest->level ?: 'All levels' }} · {{ $contest->language ?: 'All media' }}
                         </p>
+                        @role('super_admin')
+                            <details class="mt-2">
+                                <summary class="cursor-pointer font-medium text-indigo-700">Override announced role / task</summary>
+                                <p class="text-xs">This updates the team roster and can change award eligibility and automatic qualification.</p>
+                                <form method="POST" action="{{ route('admin.special-awards.role', $contest) }}" class="mt-2 flex flex-wrap gap-2" onsubmit="return confirm('Update this member’s roster role?')">
+                                    @csrf @method('PATCH')
+                                    <label class="sr-only" for="award-member-{{ $contest->id }}">Member</label>
+                                    <select required name="team_member_id" id="award-member-{{ $contest->id }}" class="max-w-64 rounded border-gray-300 text-xs">
+                                        <option value="">Select member</option>
+                                        @foreach ($contest->contestants as $candidate)
+                                            @if ($candidate->full_name !== 'NO ENTRY' && ! $candidate->finalResult?->is_disqualified)
+                                                @foreach ($candidate->teamMembers as $member)
+                                                    <option value="{{ $member->id }}">{{ $member->name }} · {{ $candidate->full_name }} · {{ $member->role }}</option>
+                                                @endforeach
+                                            @endif
+                                        @endforeach
+                                    </select>
+                                    <label class="sr-only" for="award-role-{{ $contest->id }}">New role</label>
+                                    <input id="award-role-{{ $contest->id }}" required maxlength="255" name="role" placeholder="New role / task" class="rounded border-gray-300 text-xs">
+                                    <button type="submit" class="rounded border border-indigo-700 px-2 py-1 text-xs">Save role</button>
+                                </form>
+                            </details>
+                        @endrole
                     </div>
 
                     <div class="grid gap-4 lg:grid-cols-2">
@@ -85,6 +108,36 @@
                                             @endif
                                         </div>
                                     @endrole
+                                    @role('super_admin')
+                                        <details class="mt-3">
+                                            <summary class="cursor-pointer font-medium text-indigo-700">Override announced rank</summary>
+                                            <p class="mt-1 text-xs">Select any eligible {{ $award['scope'] === 'Team' ? 'team' : 'member' }}. Blank rank clears the override; other ranks are unchanged. Announced ranks affect automatic qualification.</p>
+                                            <form method="POST" action="{{ route('admin.special-awards.rank', $contest) }}" class="mt-2 flex flex-wrap gap-2">
+                                                @csrf @method('PATCH')
+                                                <input type="hidden" name="award_title" value="{{ $award['title'] }}">
+                                                <label class="sr-only" for="award-candidate-{{ $contest->id }}-{{ $loop->index }}">Candidate</label>
+                                                <select required name="candidate" id="award-candidate-{{ $contest->id }}-{{ $loop->index }}" class="max-w-64 rounded border-gray-300 text-xs">
+                                                    <option value="">Select candidate</option>
+                                                    @foreach ($contest->contestants as $candidate)
+                                                        @if ($candidate->full_name !== 'NO ENTRY' && ! $candidate->finalResult?->is_disqualified)
+                                                            @if ($award['scope'] === 'Team')
+                                                                @php($saved = $contest->specialAwardRankOverrides->where('award_title', $award['title'])->firstWhere('candidate_key', 't:'.$candidate->id))
+                                                                <option value="t:{{ $candidate->id }}">{{ $candidate->full_name }} · {{ $candidate->division?->code }}{{ $saved ? ' · Announced '.$saved->rank : '' }}</option>
+                                                            @else
+                                                                @foreach ($candidate->teamMembers as $member)
+                                                                    @php($saved = $contest->specialAwardRankOverrides->where('award_title', $award['title'])->firstWhere('candidate_key', 'm:'.$member->id))
+                                                                    <option value="m:{{ $member->id }}">{{ $member->name }} · {{ $candidate->full_name }} · {{ $member->role }}{{ $saved ? ' · Announced '.$saved->rank : '' }}</option>
+                                                                @endforeach
+                                                            @endif
+                                                        @endif
+                                                    @endforeach
+                                                </select>
+                                                <label class="sr-only" for="award-rank-{{ $contest->id }}-{{ $loop->index }}">Announced rank</label>
+                                                <input type="number" min="1" max="100000" name="rank" id="award-rank-{{ $contest->id }}-{{ $loop->index }}" placeholder="Rank" class="w-24 rounded border-gray-300 text-xs">
+                                                <button type="submit" class="rounded border border-indigo-700 px-2 py-1 text-xs">Save rank</button>
+                                            </form>
+                                        </details>
+                                    @endrole
                                 </div>
                                 @if ($award['provisional'] ?? false)
                                     <p class="px-4 pt-3 text-sm text-amber-800">Provisional: some assigned judges have not submitted or some candidates have incomplete scores. Only candidates scored by all submitted judges are ranked.</p>
@@ -117,7 +170,7 @@
                                             <tbody class="divide-y divide-gray-100">
                                                 @foreach ($award['entries'] as $entry)
                                                     <tr>
-                                                        <td class="px-3 py-2 font-semibold">{{ $entry['award_rank'] }}</td>
+                                                        <td class="px-3 py-2 font-semibold">{{ $entry['award_rank'] }} @if ($entry['announced_override'] ?? false)<span class="text-xs text-indigo-700">(announced)</span>@endif</td>
                                                         <td class="px-3 py-2">{{ $entry['blind_code'] }}</td>
                                                         <td class="px-3 py-2 font-medium text-gray-900">{{ $entry['name'] }}</td>
                                                         @if ($award['scope'] !== 'Team')
@@ -152,9 +205,9 @@
                                                             @endif
                                                         </td>
                                                         <td class="px-3 py-2">
-                                                            {{ in_array($award['metric_label'], ['Final team rank', 'Rank sum'], true)
+                                                            {{ $entry['metric_value'] === null ? '—' : (in_array($award['metric_label'], ['Final team rank', 'Rank sum'], true)
                                                                 ? (int) $entry['metric_value']
-                                                                : number_format((float) $entry['metric_value'], 2) }}
+                                                                : number_format((float) $entry['metric_value'], 2)) }}
                                                         </td>
                                                     </tr>
                                                 @endforeach

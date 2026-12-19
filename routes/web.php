@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AcademyController;
 use App\Http\Controllers\AdminScoreEntryController;
 use App\Http\Controllers\AdminSettingController;
 use App\Http\Controllers\BroadcastSpecialAwardsDashboardController;
@@ -14,8 +15,10 @@ use App\Http\Controllers\LearnerContestantController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicResultsController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\ScannedScoreSheetController;
 use App\Http\Controllers\SchoolPaperDashboardController;
 use App\Http\Controllers\SchoolPaperOffenseController;
+use App\Http\Controllers\SpecialAwardOverrideController;
 use App\Http\Controllers\SpecialAwardPublicationController;
 use App\Http\Controllers\StandingPublicationController;
 use App\Http\Controllers\TabulationController;
@@ -29,6 +32,12 @@ Route::get('/', function () {
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
+
+Route::middleware(['auth', 'verified', 'role:super_admin'])->prefix('academy')->name('academy.')->group(function () {
+    Route::get('/', [AcademyController::class, 'index'])->name('index');
+    Route::post('/logo', [AcademyController::class, 'uploadLogo'])->name('logo.upload');
+    Route::get('/logo', [AcademyController::class, 'logo'])->name('logo');
+});
 
 Route::get('/dashboard/school-papers', SchoolPaperDashboardController::class)
     ->middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|tabulator'])
@@ -59,7 +68,21 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|tabulator'])
         Route::get('/{type}/standings/print', [EventStandingDashboardController::class, 'report'])
             ->whereIn('type', ['individual', 'group', 'combined'])
             ->name('standings.print');
+        Route::get('/{type}/standings/excel', [EventStandingDashboardController::class, 'export'])
+            ->whereIn('type', ['individual', 'group', 'combined'])
+            ->name('standings.excel');
     });
+
+Route::middleware(['auth', 'verified', 'role:super_admin|judge'])->group(function () {
+    Route::get('/contests/{contest}/scanned-score-sheets', [ScannedScoreSheetController::class, 'index'])
+        ->name('scanned-score-sheets.index');
+    Route::get('/scanned-score-sheets/{scan}', [ScannedScoreSheetController::class, 'download'])
+        ->name('scanned-score-sheets.download');
+});
+
+Route::post('/contests/{contest}/scanned-score-sheets', [ScannedScoreSheetController::class, 'store'])
+    ->middleware(['auth', 'verified', 'role:super_admin'])
+    ->name('scanned-score-sheets.store');
 
 Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
     ->prefix('validator')
@@ -235,6 +258,10 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
         Route::post('/categories/{category}/criteria', [CriterionController::class, 'update'])
             ->name('criteria.update');
         Route::middleware('role:super_admin')->group(function () {
+            Route::patch('/contests/{contest}/special-awards/rank', [SpecialAwardOverrideController::class, 'rank'])
+                ->name('special-awards.rank');
+            Route::patch('/contests/{contest}/special-awards/role', [SpecialAwardOverrideController::class, 'role'])
+                ->name('special-awards.role');
             Route::get('/settings', [AdminSettingController::class, 'index'])
                 ->name('settings.index');
             Route::post('/settings/placement-points', [AdminSettingController::class, 'updatePlacementPoints'])

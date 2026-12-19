@@ -91,6 +91,11 @@ class Contest extends Model
         return $this->hasMany(SpecialAwardPublication::class);
     }
 
+    public function specialAwardRankOverrides(): HasMany
+    {
+        return $this->hasMany(SpecialAwardRankOverride::class);
+    }
+
     public function phaseResults(): HasMany
     {
         return $this->hasMany(PhaseResult::class);

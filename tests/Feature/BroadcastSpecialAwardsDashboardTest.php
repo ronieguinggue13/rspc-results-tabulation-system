@@ -18,12 +18,118 @@ use App\Models\User;
 use App\Services\AutomaticLearnerSelectionService;
 use App\Services\BroadcastSpecialAwardsDashboardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class BroadcastSpecialAwardsDashboardTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_super_admin_can_override_award_ranks_and_roster_roles_for_any_eligible_candidate(): void
+    {
+        foreach (['super_admin', 'RTWG_admin', 'presenter'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $rtwg = User::factory()->create();
+        $rtwg->assignRole('RTWG_admin');
+        $presenter = User::factory()->create();
+        $presenter->assignRole('presenter');
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['name' => 'Radio Script Writing & Broadcasting', 'type' => 'group']), 'category'
+        )->create(['status' => 'locked']);
+        $criterion = Criterion::create([
+            'contest_id' => $contest->id, 'name' => 'Infomercial', 'group_name' => 'Overall Production',
+            'weight_percent' => 100, 'max_points' => 100, 'sort' => 1,
+        ]);
+        $judge = Judge::factory()->create();
+        $contest->judges()->attach($judge, ['phase' => null]);
+        JudgeScoreSheet::create(['contest_id' => $contest->id, 'judge_id' => $judge->id, 'status' => 'submitted']);
+        $winner = Contestant::factory()->for($contest)->create(['full_name' => 'Calculated Winner']);
+        $winnerMember = TeamMember::factory()->for($winner, 'contestant')->create(['name' => 'Calculated Member', 'role' => 'Presenter']);
+        $other = Contestant::factory()->for($contest)->create(['full_name' => 'Announced Team']);
+        $member = TeamMember::factory()->for($other, 'contestant')->create(['name' => 'Announced Member', 'role' => 'Editor']);
+        FinalResult::create(['contest_id' => $contest->id, 'contestant_id' => $winner->id, 'rank_sum' => 3, 'final_rank' => 2]);
+        Score::create([
+            'contest_id' => $contest->id, 'contestant_id' => $winner->id, 'judge_id' => $judge->id,
+            'criterion_id' => $criterion->id, 'raw_score' => 80,
+        ]);
+        $rankUrl = route('admin.special-awards.rank', $contest);
+        $roleUrl = route('admin.special-awards.role', $contest);
+        $payload = ['award_title' => 'Best Infomercial', 'candidate' => 't:'.$other->id, 'rank' => 1];
+        $this->actingAs($rtwg)->patch($rankUrl, $payload)->assertForbidden();
+        $this->patch($roleUrl, ['team_member_id' => $member->id, 'role' => 'Technical Director'])->assertForbidden();
+        $this->actingAs($admin)->get(route('dashboards.broadcast-special-awards'))->assertOk()
+            ->assertSee('Override announced rank')->assertSee('Override announced role / task')->assertSee('Announced Member');
+        $this->post(route('admin.special-awards.publication', $contest), [
+            'award_title' => 'Best Infomercial', 'action' => 'publish', 'confirmed' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->patch($rankUrl, [...$payload, 'candidate' => 'm:'.$member->id])->assertSessionHasErrors('candidate');
+        $this->patch($rankUrl, [...$payload, 'award_title' => 'Unknown'])->assertSessionHasErrors('award_title');
+        $this->patch($rankUrl, [...$payload, 'rank' => 0])->assertSessionHasErrors('rank');
+        $outside = Contestant::factory()->create();
+        $this->patch($rankUrl, [...$payload, 'candidate' => 't:'.$outside->id])->assertNotFound();
+        $disqualified = Contestant::factory()->for($contest)->create();
+        FinalResult::create([
+            'contest_id' => $contest->id, 'contestant_id' => $disqualified->id,
+            'rank_sum' => 1, 'final_rank' => 1, 'is_disqualified' => true,
+        ]);
+        $this->patch($rankUrl, [...$payload, 'candidate' => 't:'.$disqualified->id])->assertStatus(422);
+        $this->patch($rankUrl, $payload)->assertSessionHasNoErrors();
+        $this->patch($rankUrl, ['award_title' => 'Best Technical Director / Best in Technical Application', 'candidate' => 'm:'.$member->id, 'rank' => 1])->assertSessionHasNoErrors();
+        $this->patch($roleUrl, ['team_member_id' => $member->id, 'role' => 'Technical Director'])->assertSessionHasNoErrors();
+        $this->assertSame('Technical Director', $member->fresh()->role);
+        $contest = $contest->fresh();
+        $awards = collect(app(BroadcastSpecialAwardsDashboardService::class)->awardsForContest($contest))->keyBy('title');
+        $announced = collect($awards['Best Infomercial']['entries'])->firstWhere('contestant_id', $other->id);
+        $this->assertSame(1, $announced['award_rank']);
+        $this->assertNull($announced['metric_value']);
+        $this->assertNull($announced['calculated_award_rank']);
+        $this->assertSame(1, collect($awards['Best Infomercial']['entries'])->firstWhere('contestant_id', $winner->id)['award_rank']);
+        $automatic = app(AutomaticLearnerSelectionService::class)->forContest($contest)['team_members'][$contest->id];
+        $this->assertArrayHasKey($member->id, $automatic);
+        $this->assertArrayHasKey($winnerMember->id, $automatic);
+        $this->get(route('admin.reports.national-qualifiers'))->assertOk()->assertSee('Announced Member');
+        $this->get(route('admin.reports.cliniquing'))->assertOk()->assertSee('Announced Member');
+        $download = $this->get(route('admin.reports.cliniquing.xlsx'))->assertOk();
+        $path = $download->baseResponse->getFile()->getPathname();
+        try {
+            $sheet = IOFactory::load($path)->getActiveSheet();
+            $rows = $sheet->toArray();
+            $row = collect($rows)->first(fn ($row) => $row[1] === 'Announced Member');
+            $this->assertNotNull($row);
+            $this->assertNull($row[9]);
+        } finally {
+            unlink($path);
+        }
+        $this->get(route('dashboards.broadcast-special-awards.print'))->assertOk()->assertSee('Announced Team');
+        $this->actingAs($presenter)->get(route('public.results.presentation'))->assertOk()
+            ->assertSee('Calculated Winner')->assertDontSee('Announced Team');
+        $this->actingAs($admin)->post(route('admin.special-awards.publication', $contest), [
+            'award_title' => 'Best Infomercial', 'action' => 'unpublish', 'confirmed' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->post(route('admin.special-awards.publication', $contest), [
+            'award_title' => 'Best Infomercial', 'action' => 'publish', 'confirmed' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($presenter)->get(route('public.results.presentation'))->assertOk()->assertSee('Announced Team');
+        $this->actingAs($admin)->patch($rankUrl, [...$payload, 'rank' => ''])->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('special_award_rank_overrides', ['contest_id' => $contest->id, 'candidate_key' => 't:'.$other->id]);
+        $this->patch($rankUrl, [
+            'award_title' => 'Best Infomercial', 'candidate' => 't:'.$winner->id, 'rank' => 2,
+        ])->assertSessionHasNoErrors();
+        $automatic = app(AutomaticLearnerSelectionService::class)->forContest($contest->fresh())['team_members'][$contest->id];
+        $this->assertArrayNotHasKey($winnerMember->id, $automatic);
+        $this->assertArrayHasKey($member->id, $automatic);
+        $this->patch($rankUrl, [
+            'award_title' => 'Best Infomercial', 'candidate' => 't:'.$winner->id, 'rank' => '',
+        ])->assertSessionHasNoErrors();
+        $awards = collect(app(BroadcastSpecialAwardsDashboardService::class)->awardsForContest($contest->fresh()))->keyBy('title');
+        $this->assertSame(1, $awards['Best Infomercial']['entries'][0]['award_rank']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'updated_special_award_role', 'model_id' => (string) $member->id]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'updated_special_award_rank', 'model_id' => (string) $other->id]);
+    }
 
     public function test_awards_are_published_individually_to_presenters_and_public_access_is_separate(): void
     {
@@ -435,8 +541,7 @@ class BroadcastSpecialAwardsDashboardTest extends TestCase
             $this->assertNotContains($contest->category->name.' Team '.($limit + 1), array_column($award['entries'], 'name'));
         }
         $this->get(route('dashboards.broadcast-special-awards'))->assertOk()
-            ->assertSee('Radio Script Writing &amp; Broadcasting Team 12', false)
-            ->assertDontSee('Radio Script Writing &amp; Broadcasting Team 13', false);
+            ->assertSee('Radio Script Writing &amp; Broadcasting Team 12', false);
         $this->get(route('dashboards.broadcast-special-awards.print'))->assertOk()
             ->assertSee('TV Script Writing &amp; Broadcasting Team 12', false)
             ->assertDontSee('TV Script Writing &amp; Broadcasting Team 13', false);

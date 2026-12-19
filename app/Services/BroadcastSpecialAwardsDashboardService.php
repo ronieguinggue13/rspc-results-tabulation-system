@@ -144,6 +144,7 @@ class BroadcastSpecialAwardsDashboardService
                 'contestants.teamMembers',
                 'contestants.finalResult',
                 'specialAwardPublications',
+                'specialAwardRankOverrides',
             ])
             ->orderBy('category_id')
             ->orderBy('level')
@@ -157,7 +158,7 @@ class BroadcastSpecialAwardsDashboardService
 
     public function awardsForContest(Contest $contest): array
     {
-        $contest->loadMissing(['category.criteria', 'criteria', 'contestants.division', 'contestants.phaseCodes', 'contestants.teamMembers', 'contestants.finalResult']);
+        $contest->loadMissing(['category.criteria', 'criteria', 'contestants.division', 'contestants.phaseCodes', 'contestants.teamMembers', 'contestants.finalResult', 'specialAwardRankOverrides']);
 
         return $this->contestAwards($contest)['awards'];
     }
@@ -186,6 +187,7 @@ class BroadcastSpecialAwardsDashboardService
 
         $limit = $combinedRoles !== [] ? self::BROADCAST_LIMIT : 5;
         foreach ($awards as &$award) {
+            $this->applyAnnouncedRanks($contest, $award);
             $award['entries'] = array_values(array_filter(
                 $award['entries'],
                 fn (array $entry): bool => $entry['award_rank'] <= $limit
@@ -197,6 +199,44 @@ class BroadcastSpecialAwardsDashboardService
             'contest' => $contest,
             'awards' => $awards,
         ];
+    }
+
+    private function applyAnnouncedRanks(Contest $contest, array &$award): void
+    {
+        foreach ($award['entries'] as &$entry) {
+            $entry['calculated_award_rank'] = $entry['award_rank'];
+        }
+        unset($entry);
+
+        foreach ($contest->specialAwardRankOverrides->where('award_title', $award['title']) as $override) {
+            $contestant = $contest->contestants->firstWhere('id', $override->contestant_id);
+            if (! $contestant || $contestant->full_name === 'NO ENTRY' || $contestant->finalResult?->is_disqualified) {
+                continue;
+            }
+            $member = $override->team_member_id === null ? null : $contestant->teamMembers->firstWhere('id', $override->team_member_id);
+            if (($award['scope'] === 'Team' && $override->team_member_id !== null)
+                || ($award['scope'] !== 'Team' && ! $member)) {
+                continue;
+            }
+            $index = null;
+            foreach ($award['entries'] as $key => $entry) {
+                if ($entry['contestant_id'] === $contestant->id && $entry['team_member_id'] === $member?->id) {
+                    $index = $key;
+                    break;
+                }
+            }
+            if ($index === null) {
+                $entry = $this->entry($contestant, $member, null, null, $award['metric_label']);
+                $entry['calculated_award_rank'] = null;
+                $award['entries'][] = $entry;
+                $index = array_key_last($award['entries']);
+            }
+            $award['entries'][$index]['award_rank'] = $override->rank;
+            $award['entries'][$index]['announced_override'] = true;
+            $award['configured'] = true;
+        }
+
+        usort($award['entries'], fn (array $a, array $b): int => ($a['award_rank'] <=> $b['award_rank']) ?: strcasecmp($a['name'], $b['name']));
     }
 
     private function combinedIndividualAward(array $awards, Collection $criteria, array $roles, array $judges): array

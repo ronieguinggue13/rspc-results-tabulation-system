@@ -30,7 +30,7 @@ class CliniquingExport extends DefaultValueBinder implements FromCollection, Wit
                 $contest->category->name,
                 $contest->level,
                 $contest->language,
-                $row['result']->final_rank,
+                $row['result']?->final_rank,
                 $row['is_national_qualifier'] ? 'Yes' : 'No',
                 ucfirst($contest->status),
             ];

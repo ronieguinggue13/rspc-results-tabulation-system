@@ -70,6 +70,10 @@ The tabulation services validate weighted criterion sets, average weighted score
 
 The dashboard reports judge-sheet completion, pending committee ties, and locked contests. A judge sees only assigned contests and phases. A sheet counts as complete when submitted with scores for every real contestant and configured criterion.
 
+Super administrators can upload scanned PDF, JPEG, or PNG score sheets from Contest Assignments for an assigned judge and phase. The files are private and available to that judge while the assignment remains active. They are references only: uploading does not extract scores or affect results.
+
+The super-admin-only Caraga Regional Journalism Academy page allows an academy logo to be uploaded privately.
+
 Contest registration is restricted to `super_admin`, `RTWG_admin`, and assigned registrars. Entries can be edited before a contest is locked; edits preserve the existing blind codes, and registered entry names are saved in uppercase. Individual learners and group roster members can be marked absent with a required reason. Disqualified individual entries can be replaced by a `NO ENTRY` placeholder or removed to permit a replacement; the latter requires confirmation that the Regional Director's signed letter has been submitted. These actions are audit logged, and entries with scores or results cannot be removed. Registration lists can be sorted per event and printed with team-level coach names, each group member's role, and a signature line per group member. Registration enforces one entry per division in individual/group contests, group roster fields, broadcast station names, and a 60-entry phase-code capacity per contest. School-paper contests have no separate per-division limit. School-paper entries record the publication name; individual and non-broadcast group entries may also record their school-paper name, while broadcast entries use the station-name field. Registrations are blocked for locked and published contests. New entries receive generated blind phase codes.
 
 All school-paper registration lists can be printed together from the registration index or a school-paper contest's registration page. Registrars' batch printouts include only their assigned contests.
@@ -114,11 +118,15 @@ The individual, group, combined, broadcast-award, and publishing-award dashboard
 
 Broadcast and publishing special-award tables and printable reports show each team's phase-one blind code, or its registration code when no phase-one code is available.
 
+Super administrators may override an announced special-award rank for any eligible team or member, including unranked candidates, and clear the override to restore its calculated rank. Ties are allowed and other ranks are not renumbered. Automatic qualification uses announced award ranks. Role changes update the team roster and may affect eligibility; existing published award snapshots must be unpublished and republished to refresh them.
+
 In the broadcast special-awards dashboard, **View breakdown** beside a division's Overall Production entry shows each submitted judge's criterion scores, subtotal and rank. The subtotal includes Radio's Overall Production and Delivery groups, or TV's Overall Newscast and Broadcast Presentation groups.
 
 Administrators can publish each configured special award with eligible entries from a locked contest to the presenter, then separately open or close public access. Publishing captures the current award results; unpublishing or unlocking the contest for editing removes the publication. Presenter and public results show only awards published to their respective audiences.
 
 On the individual, group, and combined event dashboards, administrators can publish the overall standings or any level/medium top-five table separately. Publications are snapshots calculated only from locked or published contests; public access is controlled independently. Unlocking a contest for editing removes standings snapshots that included it, and they must be published again.
+
+These three dashboards also provide Excel downloads with a summary, overall standings, level/medium standings, and category events. The workbook reflects the whole dashboard, including unlocked contests, regardless of the category list's on-screen filter.
 
 On an unlocked three-phase individual contest's tabulation page, administrators can choose to use only Phases 1 and 2. Phase 3 scoring and verification are then not required. Changing the option clears the saved final ranking, points, and tie decisions; recompute the results afterward. Phase 3 data is retained and becomes available again if all three phases are restored.
 
