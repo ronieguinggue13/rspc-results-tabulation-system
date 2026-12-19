@@ -123,7 +123,7 @@ class AcademyTest extends TestCase
         $this->assertFalse($member->fresh()->is_national_qualifier);
     }
 
-    public function test_attendance_includes_recorded_coaches_once_per_category_division_and_school(): void
+    public function test_attendance_groups_coach_codes_and_formats_names_and_roles(): void
     {
         Role::findOrCreate('registrar', 'web');
         $registrar = User::factory()->create();
@@ -139,14 +139,14 @@ class AcademyTest extends TestCase
             'full_name' => 'Individual Learner', 'school' => 'Elementary School', 'coach' => 'Shared Coach',
         ]);
         $other = Contestant::factory()->for($secondary)->for($division)->create([
-            'full_name' => 'Secondary Learner', 'school' => 'Secondary School', 'coach' => 'Shared Coach',
+            'full_name' => 'Secondary Learner', 'school' => 'Elementary School', 'coach' => 'Coach, Shared',
         ]);
         $team = Contestant::factory()->for($group)->for($division)->create([
-            'school' => 'Team School', 'coach' => 'Coach One; Coach Two; coach one',
+            'school' => 'Elementary School', 'coach' => 'Shared Coach; Coach One; Coach Two; coach one',
         ]);
         foreach (['Member One', 'Member Two'] as $name) {
             TeamMember::factory()->for($team, 'contestant')->create([
-                'name' => $name, 'is_in_enhancement_cliniquing' => true,
+                'name' => $name, 'role' => 'Anchor', 'is_in_enhancement_cliniquing' => true,
             ]);
         }
         foreach ([$person, $other, $team] as $entry) {
@@ -157,13 +157,14 @@ class AcademyTest extends TestCase
         }
 
         $response = $this->actingAs($registrar)->get(route('academy.registrar.attendance', ['date' => '2026-12-19']))->assertOk()
-            ->assertSeeInOrder(['Individual Learner', 'Shared Coach', 'Secondary Learner', 'Shared Coach', 'Member One', 'Member Two', 'Coach One', 'Coach Two'])
-            ->assertSee('Learner · NWEE')->assertSee('Learner · NWSE')->assertSee('Coach (provisional) · RSWBEF');
+            ->assertSeeInOrder(['LEARNER, INDIVIDUAL', 'COACH, SHARED', 'LEARNER, SECONDARY', 'ONE, MEMBER', 'TWO, MEMBER', 'ONE, COACH', 'TWO, COACH'])
+            ->assertSee('Writer · NWEE')->assertSee('Writer · NWSE')->assertSee('Anchor · RSWBEF')
+            ->assertSee('Coach · NWEE, NWSE, RSWBEF')->assertDontSee('Coach (provisional)');
         $rows = $response->viewData('rows');
-        $this->assertSame(8, $rows->count());
-        $this->assertSame(['NWEE', 'NWEE', 'NWSE', 'NWSE', 'RSWBEF', 'RSWBEF', 'RSWBEF', 'RSWBEF'], $rows->pluck('category_code')->all());
-        $this->assertNull($rows->firstWhere('name', 'Coach One')['number']);
-        $this->assertSame('Team School', $rows->firstWhere('name', 'Coach One')['school']);
+        $this->assertSame(7, $rows->count());
+        $this->assertSame(['NWEE', 'NWEE, NWSE, RSWBEF', 'NWSE', 'RSWBEF', 'RSWBEF', 'RSWBEF', 'RSWBEF'], $rows->pluck('category_code')->all());
+        $this->assertNull($rows->firstWhere('name', 'ONE, COACH')['number']);
+        $this->assertSame('Elementary School', $rows->firstWhere('name', 'ONE, COACH')['school']);
     }
 
     public function test_academy_registrar_attendance_uses_the_full_cliniquing_list(): void
@@ -209,8 +210,8 @@ class AcademyTest extends TestCase
         $this->get(route('academy.registrar.index'))->assertOk()->assertSee('Preview attendance sheet');
         $this->get($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
             ->assertSee('Caraga Regional Journalism Academy')->assertSee('December 19, 2026')
-            ->assertSee('001234567890')->assertSee('LAST, FIRST')->assertSee('GROUP MEMBER')
-            ->assertDontSee('NOT SELECTED')->assertSee('Learner · NWEE')->assertSee('ADN')
+            ->assertSee('001234567890')->assertSee('LAST, FIRST')->assertSee('MEMBER, GROUP')
+            ->assertDontSee('SELECTED, NOT')->assertSee('Writer · NWEE')->assertSee('ADN')
             ->assertSee('Member School')->assertSee('Time')->assertSee('Signature');
         $this->get(route('academy.registrar.attendance', ['date' => 'invalid']))->assertSessionHasErrors('date');
         $this->actingAs($admin)->get($url)->assertOk()->assertSee('LAST, FIRST');

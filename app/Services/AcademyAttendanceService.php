@@ -17,41 +17,77 @@ class AcademyAttendanceService
             $entry = $row['entry'];
             $learner = $row['learner'];
             $categoryCode = $row['contest']->eventLevelMediumCode();
+            $typeOrder = match ($row['contest']->category->type) {
+                'individual' => 0,
+                'group' => 1,
+                default => 2,
+            };
             $rows->push([
                 'category_code' => $categoryCode,
-                'role' => 'Learner',
-                'name' => $learner->name ?? $learner->full_name,
+                'sort_code' => $categoryCode,
+                'role' => match ($row['contest']->category->type) {
+                    'individual' => 'Writer',
+                    'group' => $learner->role ?: 'Role not recorded',
+                    default => 'Learner',
+                },
+                'name' => $this->formatName($learner->name ?? $learner->full_name),
                 'number' => $learner->learnerContestant?->lrn,
                 'division' => $entry->division->code,
                 'school' => $learner->school ?: $entry->school,
+                'type_order' => $typeOrder,
                 'role_order' => 0,
             ]);
 
             foreach (CoachList::parse($entry->coach) as $name) {
+                $formattedName = $this->formatName($name);
                 $key = json_encode([
-                    $row['contest']->id,
                     $entry->division_id,
                     Str::lower(trim((string) $entry->school)),
-                    Str::lower($name),
+                    $formattedName,
                 ], JSON_THROW_ON_ERROR);
                 $coaches[$key] ??= [
-                    'category_code' => $categoryCode,
-                    'role' => 'Coach (provisional)',
-                    'name' => $name,
+                    'codes' => [],
+                    'role' => 'Coach',
+                    'name' => $formattedName,
                     'number' => null,
                     'division' => $entry->division->code,
                     'school' => $entry->school,
                     'role_order' => 1,
                 ];
+                $coaches[$key]['codes'][$categoryCode] = $typeOrder;
             }
         }
 
-        return $rows->concat(array_values($coaches))->sortBy([
-            ['category_code', 'asc'],
+        foreach ($coaches as $coach) {
+            $codes = $coach['codes'];
+            uksort($codes, fn (string $first, string $second): int => ($codes[$first] <=> $codes[$second]) ?: strcmp($first, $second));
+            unset($coach['codes']);
+            $coach['type_order'] = reset($codes);
+            $coach['sort_code'] = array_key_first($codes);
+            $coach['category_code'] = implode(', ', array_keys($codes));
+            $rows->push($coach);
+        }
+
+        return $rows->sortBy([
+            ['type_order', 'asc'],
+            ['sort_code', 'asc'],
             ['role_order', 'asc'],
             ['name', 'asc'],
             ['division', 'asc'],
             ['school', 'asc'],
         ])->values();
+    }
+
+    private function formatName(string $name): string
+    {
+        $name = trim($name);
+        if (! str_contains($name, ',')) {
+            $parts = preg_split('/\s+/u', $name, -1, PREG_SPLIT_NO_EMPTY);
+            if (count($parts) > 1) {
+                $name = array_pop($parts).', '.implode(' ', $parts);
+            }
+        }
+
+        return Str::upper($name);
     }
 }

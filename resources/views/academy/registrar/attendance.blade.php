@@ -9,7 +9,7 @@
         .heading { text-align: center; }
         .logos { display: flex; justify-content: center; align-items: center; gap: 20px; }
         .logo { max-width: 100px; max-height: 65px; object-fit: contain; }
-        .footer-image { display: block; max-width: 100%; max-height: 70px; margin: 15px auto 0; object-fit: contain; }
+        .footer-image { display: block; max-width: 100%; max-height: 65px; margin: 10px auto 0; object-fit: contain; }
         h1 { font-size: 19px; margin: 8px; }
         h2 { font-size: 15px; margin: 8px; }
         p, table { font-size: 12px; }
@@ -18,7 +18,8 @@
         th { background: #eee; }
         tbody tr { height: 32px; }
         .signature { min-width: 95px; }
-        @media print { .print-button { display: none; } thead { display: table-header-group; } tr { break-inside: avoid; } }
+        .footer-cell { border: 0; padding: 0; }
+        @media print { .print-button { display: none; } thead { display: table-header-group; } tfoot { display: table-footer-group; } tr { break-inside: avoid; } }
     </style>
 </head>
 <body>
@@ -33,7 +34,7 @@
         <h2>Attendance Sheet</h2>
         <p>Date: {{ \Illuminate\Support\Carbon::parse($date)->format('F j, Y') }}</p>
     </header>
-    <p>Source: enhancement cliniquing list, including provisional results. Coaches are provisional and shown once per category, division and school. Names are shown as recorded; coach employee numbers are unavailable.</p>
+    <p>Source: enhancement cliniquing list, including provisional results. Names without a comma use the last word as the surname; coach employee numbers are unavailable.</p>
     <table>
         <thead><tr><th>Index Number</th><th>LRN / Employee Number</th><th>Complete Name (Last Name, First Name)</th><th>Role and Category Code</th><th>Division Code</th><th>School</th><th>Time</th><th class="signature">Signature</th></tr></thead>
         <tbody>
@@ -51,7 +52,9 @@
                 <tr><td colspan="8">No learners selected for enhancement cliniquing.</td></tr>
             @endforelse
         </tbody>
+        @if ($branding['footer'])
+            <tfoot><tr><td class="footer-cell" colspan="8"><img class="footer-image" src="{{ route('academy.branding.show', 'footer') }}" alt="Academy footer"></td></tr></tfoot>
+        @endif
     </table>
-    @if ($branding['footer'])<img class="footer-image" src="{{ route('academy.branding.show', 'footer') }}" alt="Academy footer">@endif
 </body>
 </html>

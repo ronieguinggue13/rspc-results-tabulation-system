@@ -5,7 +5,7 @@
         @if (session('status'))<p class="rounded-md bg-green-50 p-4 text-green-800">{{ session('status') }}</p>@endif
         <section class="rounded-lg bg-white p-6 shadow-sm">
             <h3 class="font-semibold">Attendance sheet</h3>
-            <p class="mt-2 text-sm text-gray-600">Uses the full enhancement cliniquing list, including automatic selections and provisional results. All recorded coaches are provisional; academy enrollment, speakers and TWG are not yet available.</p>
+            <p class="mt-2 text-sm text-gray-600">Uses the full enhancement cliniquing list, including automatic selections and provisional results. Academy enrollment, speakers and TWG are not yet available.</p>
             @if ($errors->any())<div class="mt-3 rounded-md bg-red-50 p-4 text-red-800"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
             <form method="GET" action="{{ route('academy.registrar.attendance') }}" target="_blank" class="mt-4 flex flex-wrap items-end gap-3">
                 <label class="block text-sm">Attendance date
