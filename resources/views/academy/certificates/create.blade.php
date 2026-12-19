@@ -1,7 +1,18 @@
 <x-app-layout>
     <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800">Academy certificates of participation</h2></x-slot>
     <div class="py-8"><div class="mx-auto max-w-3xl space-y-4 px-4">
-        <p class="text-sm text-gray-600">Enter up to 100 names, one per line. Each batch uses the same role and event details. Names and details are not saved as academy enrollment.</p>
+        <section class="rounded-lg bg-white p-6 shadow-sm">
+            <h3 class="font-semibold">Certificates from activity attendance</h3>
+            <p class="mt-2 text-sm text-gray-600">Automatically includes current activity attendees marked present on every day.</p>
+            <ul class="mt-3 space-y-2">
+                @forelse ($activities as $activity)
+                    <li><a class="text-indigo-700" href="{{ route('academy.certificates.activity', $activity) }}">{{ $activity->name }} · {{ $activity->start_date->format('M j, Y') }} – {{ $activity->end_date->format('M j, Y') }}</a></li>
+                @empty
+                    <li class="text-sm text-gray-600">No activities yet. Create one from Academy activities.</li>
+                @endforelse
+            </ul>
+        </section>
+        <p class="text-sm text-gray-600">For a manual batch, enter up to 100 names, one per line. Each batch uses the same role and event details. Names and details are not saved as academy enrollment.</p>
         @if ($errors->any())<div class="rounded-md bg-red-50 p-4 text-red-800"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
         <form method="POST" action="{{ route('academy.certificates.print') }}" class="space-y-4 rounded-lg bg-white p-6 shadow-sm">
             @csrf

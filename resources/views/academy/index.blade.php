@@ -5,6 +5,7 @@
         @if ($errors->any())<div class="rounded-md bg-red-50 p-4 text-red-800"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
         @hasanyrole('super_admin|registrar')
             <a href="{{ route('academy.registrar.index') }}" class="inline-block rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">Academy registrar</a>
+            <a href="{{ route('academy.activities.index') }}" class="inline-block rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">Current activity and attendance</a>
             <a href="{{ route('academy.registrar.id-cards') }}" class="inline-block rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">Print Academy ID cards</a>
         @endhasanyrole
         @hasanyrole('super_admin|RTWG_admin')

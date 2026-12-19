@@ -40,11 +40,11 @@
             <div class="academy">Caraga Regional Journalism Academy</div>
             <h1>Certificate of Participation</h1>
             <p>This certificate is presented to</p>
-            <div class="name">{{ $participant }}</div>
+            <div class="name">{{ is_array($participant) ? $participant['name'] : $participant }}</div>
             <div class="body">
                 <div>{{ $details['wording'] }}</div>
                 <strong>{{ $details['activity'] }}</strong><br>
-                as {{ $details['role'] }}, held at {{ $details['venue'] }}<br>
+                as {{ is_array($participant) ? $participant['role'] : $details['role'] }}, held at {{ $details['venue'] }}<br>
                 @if ($details['start_date'] === $details['end_date'])
                     on {{ \Illuminate\Support\Carbon::parse($details['start_date'])->format('F j, Y') }}.
                 @else

@@ -30,6 +30,7 @@
         </section>
         <section class="rounded-lg bg-white p-6 shadow-sm">
             <h3 class="font-semibold">Attendance sheet</h3>
+            <a href="{{ route('academy.activities.index') }}" class="mt-2 inline-block text-sm text-indigo-700">Manage activities and daily attendance</a>
             <p class="mt-2 text-sm text-gray-600">Uses the full enhancement cliniquing list, including automatic selections and provisional results, and enrolled TWGs. Speaker enrollment is not yet available.</p>
             <form method="GET" action="{{ route('academy.registrar.attendance') }}" target="_blank" class="mt-4 flex flex-wrap items-end gap-3">
                 <label class="block text-sm">Attendance date

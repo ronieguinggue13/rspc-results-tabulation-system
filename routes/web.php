@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AcademyActivityController;
 use App\Http\Controllers\AcademyBrandingController;
 use App\Http\Controllers\AcademyCertificateController;
 use App\Http\Controllers\AcademyCliniquingController;
@@ -44,6 +45,13 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
 });
 
 Route::middleware(['auth', 'verified', 'role:super_admin|registrar'])->prefix('academy')->name('academy.')->group(function () {
+    Route::get('/activities', [AcademyActivityController::class, 'index'])->name('activities.index');
+    Route::post('/activities', [AcademyActivityController::class, 'store'])->name('activities.store');
+    Route::get('/activities/{activity}', [AcademyActivityController::class, 'show'])->name('activities.show');
+    Route::post('/activities/{activity}/current', [AcademyActivityController::class, 'setCurrent'])->name('activities.current');
+    Route::post('/activities/{activity}/attendance', [AcademyActivityController::class, 'attendance'])->name('activities.attendance');
+    Route::post('/activities/{activity}/exclude', [AcademyActivityController::class, 'exclude'])->name('activities.exclude');
+    Route::post('/activities/{activity}/restore', [AcademyActivityController::class, 'restore'])->name('activities.restore');
     Route::get('/registrar', [AcademyRegistrarController::class, 'index'])->name('registrar.index');
     Route::get('/registrar/attendance', [AcademyRegistrarController::class, 'attendance'])->name('registrar.attendance');
     Route::match(['get', 'post'], '/registrar/id-cards', [AcademyRegistrarController::class, 'idCards'])->name('registrar.id-cards');
@@ -65,6 +73,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin'])->prefix('academy')->
     Route::post('/event-field', [AcademyController::class, 'updateEventField'])->name('event-field.update');
     Route::get('/certificates', [AcademyCertificateController::class, 'create'])->name('certificates.create');
     Route::post('/certificates/print', [AcademyCertificateController::class, 'print'])->name('certificates.print');
+    Route::get('/activities/{activity}/certificates', [AcademyCertificateController::class, 'activity'])->name('certificates.activity');
+    Route::post('/activities/{activity}/certificates', [AcademyCertificateController::class, 'printActivity'])->name('certificates.activity.print');
 });
 
 Route::get('/dashboard/school-papers', SchoolPaperDashboardController::class)

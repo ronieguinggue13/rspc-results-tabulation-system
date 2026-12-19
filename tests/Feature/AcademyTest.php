@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademyActivity;
 use App\Models\AcademyDocumentChecklist;
 use App\Models\AcademyTwg;
 use App\Models\AppSetting;
@@ -25,6 +26,86 @@ use Tests\TestCase;
 class AcademyTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_activity_attendance_certificates_and_activity_specific_roster(): void
+    {
+        foreach (['super_admin', 'registrar', 'judge'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $category = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']);
+        $contest = Contest::factory()->for($category, 'category')->create();
+        $learner = Contestant::factory()->for($contest)->for(Division::factory()->create())->create([
+            'full_name' => 'Alice Learner', 'school' => 'School', 'coach' => 'Ann Coach',
+        ]);
+        FinalResult::create(['contest_id' => $contest->id, 'contestant_id' => $learner->id, 'rank_sum' => 1, 'final_rank' => 1, 'is_disqualified' => false]);
+        $twg = AcademyTwg::create(['name' => 'Employee Person']);
+        $create = ['name' => 'Enhancement cliniquing', 'venue' => 'Butuan', 'start_date' => '2026-12-19', 'end_date' => '2026-12-20'];
+        $this->get(route('academy.activities.index'))->assertRedirect(route('login'));
+        $this->actingAs($judge)->post(route('academy.activities.store'), $create)->assertForbidden();
+        $this->actingAs($registrar)->post(route('academy.activities.store'), [...$create, 'end_date' => '2026-12-18'])->assertSessionHasErrors('end_date');
+        $this->post(route('academy.activities.store'), $create)->assertSessionHasNoErrors();
+        $activity = AcademyActivity::where('name', 'Enhancement cliniquing')->firstOrFail();
+        $this->post(route('academy.activities.store'), [...$create, 'name' => 'Other seminar'])->assertSessionHasNoErrors();
+        $other = AcademyActivity::where('name', 'Other seminar')->firstOrFail();
+        $this->post(route('academy.activities.current', $activity))->assertSessionHasNoErrors();
+        $this->get(route('academy.activities.index'))->assertSee('Enhancement cliniquing')->assertSee('(current)');
+
+        $show = route('academy.activities.show', ['activity' => $activity, 'date' => '2026-12-19']);
+        $response = $this->get($show)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('Select all attendees for this day')->assertSee('LEARNER, ALICE')
+            ->assertSee('COACH, ANN')->assertSee('PERSON, EMPLOYEE')->assertSee('Not marked');
+        $rows = $response->viewData('rows');
+        $learnerKey = $rows->firstWhere('participant_type', 'learner')['participant_key'];
+        $coachKey = $rows->firstWhere('participant_type', 'coach')['participant_key'];
+        $twgKey = 'twg:'.$twg->id;
+        $fingerprint = $response->viewData('fingerprint');
+        $this->actingAs($admin)->get(route('academy.certificates.activity', $activity))->assertSee('0 eligible attendees');
+        $certificate = ['wording' => 'For participation in', 'signatory_name' => 'Director', 'signatory_title' => 'Regional Director'];
+        $this->post(route('academy.certificates.activity.print', $activity), $certificate)->assertSessionHasErrors('participants');
+        $this->actingAs($registrar)->get(route('academy.certificates.activity', $activity))->assertForbidden();
+        $save = route('academy.activities.attendance', $activity);
+        $base = ['date' => '2026-12-19', 'fingerprint' => $fingerprint, 'enhanced' => 1];
+        $this->post($save, [...$base, 'present' => 'invalid'])->assertSessionHasErrors('present');
+        $this->post($save, [...$base, 'present' => json_encode(['invalid'])])->assertSessionHasErrors('attendance');
+        $this->post($save, [...$base, 'date' => '2026-12-21', 'present' => '[]'])->assertSessionHasErrors('date');
+        $this->post($save, [...$base, 'present' => '[]', 'enhanced' => 0])->assertSessionHasErrors('enhanced');
+
+        $late = AcademyTwg::create(['name' => 'Late Enrollee']);
+        $this->post($save, [...$base, 'present' => '[]'])->assertSessionHasErrors('attendance');
+        $response = $this->get($show)->assertOk()->assertSee('ENROLLEE, LATE');
+        $fingerprint = $response->viewData('fingerprint');
+        $this->post($save, [...$base, 'fingerprint' => $fingerprint, 'present' => json_encode([$learnerKey, $coachKey, $twgKey, 'twg:'.$late->id])])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('academy_activity_attendances', ['activity_id' => $activity->id, 'date' => '2026-12-19', 'participant_key' => $twgKey, 'present' => true]);
+        $this->actingAs($admin)->get(route('academy.certificates.activity', $activity))->assertSee('0 eligible attendees');
+        $this->actingAs($registrar);
+        $this->post($save, [...$base, 'date' => '2026-12-20', 'fingerprint' => $fingerprint, 'present' => json_encode([$learnerKey, $coachKey, $twgKey])])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('academy_activity_attendances', ['activity_id' => $activity->id, 'date' => '2026-12-20', 'participant_key' => 'twg:'.$late->id, 'present' => false]);
+        $this->get(route('academy.activities.show', ['activity' => $activity, 'date' => '2026-12-20']))->assertSee('Absent')->assertSee('Present');
+        $this->actingAs($admin)->get(route('academy.certificates.activity', $activity))->assertSee('3 eligible attendees')->assertDontSee('ENROLLEE, LATE');
+        $response = $this->post(route('academy.certificates.activity.print', $activity), $certificate)->assertOk()
+            ->assertSee('LEARNER, ALICE')->assertSee('COACH, ANN')->assertSee('PERSON, EMPLOYEE')->assertDontSee('ENROLLEE, LATE')
+            ->assertSee('as Learner, held at Butuan')->assertSee('as Coach, held at Butuan')
+            ->assertSee('as Academy TWG, held at Butuan')
+            ->assertSee('December 19, 2026')->assertSee('December 20, 2026');
+        $this->assertSame(3, substr_count($response->getContent(), 'class="certificate"'));
+
+        $this->actingAs($registrar)->post(route('academy.activities.exclude', $activity), ['participant_key' => $coachKey])->assertSessionHasNoErrors();
+        $otherResponse = $this->get(route('academy.activities.show', $other))->assertSee('COACH, ANN');
+        $this->post(route('academy.activities.attendance', $other), [
+            'date' => '2026-12-19', 'fingerprint' => $otherResponse->viewData('fingerprint'), 'present' => '[]', 'enhanced' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('academy_activity_attendances', ['activity_id' => $other->id, 'date' => '2026-12-19', 'participant_key' => $coachKey, 'present' => false]);
+        $this->actingAs($admin)->get(route('academy.certificates.activity', $activity))->assertSee('2 eligible attendees')->assertDontSee('COACH, ANN');
+        $this->actingAs($registrar)->post(route('academy.activities.restore', $activity), ['participant_key' => $coachKey])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get(route('academy.certificates.activity', $activity))->assertSee('3 eligible attendees')->assertSee('COACH, ANN');
+        $this->assertDatabaseHas('audit_logs', ['action' => 'saved_academy_attendance', 'model_id' => (string) $activity->id]);
+    }
 
     public function test_registrar_filters_checklists_and_id_cards_use_the_same_participant_roster(): void
     {
