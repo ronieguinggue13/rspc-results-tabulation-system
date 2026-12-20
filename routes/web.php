@@ -5,6 +5,7 @@ use App\Http\Controllers\AcademyBrandingController;
 use App\Http\Controllers\AcademyCertificateController;
 use App\Http\Controllers\AcademyCliniquingController;
 use App\Http\Controllers\AcademyController;
+use App\Http\Controllers\AcademyLibraryController;
 use App\Http\Controllers\AcademyRegistrarController;
 use App\Http\Controllers\AdminScoreEntryController;
 use App\Http\Controllers\AdminSettingController;
@@ -42,6 +43,11 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
     Route::get('/', [AcademyController::class, 'index'])->name('index');
     Route::get('/logo', [AcademyController::class, 'logo'])->name('logo');
     Route::get('/branding/{asset}', [AcademyBrandingController::class, 'show'])->name('branding.show');
+    Route::get('/library', [AcademyLibraryController::class, 'index'])->name('library.index');
+    Route::post('/library', [AcademyLibraryController::class, 'store'])->name('library.store');
+    Route::get('/library/{item}', [AcademyLibraryController::class, 'download'])->name('library.download');
+    Route::post('/library/{item}/inspect', [AcademyLibraryController::class, 'inspect'])->name('library.inspect');
+    Route::get('/library/{item}/page/{page}', [AcademyLibraryController::class, 'page'])->whereNumber('page')->name('library.page');
 });
 
 Route::middleware(['auth', 'verified', 'role:super_admin|registrar'])->prefix('academy')->name('academy.')->group(function () {

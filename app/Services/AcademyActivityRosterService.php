@@ -19,6 +19,7 @@ class AcademyActivityRosterService
         return $this->attendance->rows(
             $this->cliniquing->learners($this->automatic),
             AcademyTwg::query()->with(['division', 'categories'])->get(),
+            $this->attendance->judges(),
         )->unique('participant_key')->values();
     }
 

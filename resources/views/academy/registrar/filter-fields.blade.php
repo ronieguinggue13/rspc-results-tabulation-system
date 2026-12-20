@@ -2,7 +2,7 @@
     <label class="block text-sm">Participant type
         <select name="filters[participant_type]" class="mt-1 block w-full rounded-md border-gray-300">
             <option value="">All participant types</option>
-            @foreach (['learner' => 'Learners', 'coach' => 'Coaches', 'twg' => 'TWGs'] + (! empty($includeSpeakers) ? ['speaker_internal' => 'Internal speakers', 'speaker_external' => 'External speakers'] : []) as $value => $label)
+            @foreach (['learner' => 'Learners', 'coach' => 'Coaches', 'twg' => 'TWGs'] + (! empty($includeSpeakers) ? ['speaker_internal' => 'Internal speakers', 'speaker_external' => 'External speakers'] : ['speaker_external' => 'External speakers']) as $value => $label)
                 <option value="{{ $value }}" @selected(($filters['participant_type'] ?? '') === $value)>{{ $label }}</option>
             @endforeach
         </select>

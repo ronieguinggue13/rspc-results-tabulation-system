@@ -168,6 +168,7 @@ class AcademyRegistrarController extends Controller
                     'learner' => 'Learner-contestant',
                     'coach' => 'Coach',
                     'twg' => 'TWG',
+                    'speaker_external' => 'Resource Speaker (External)',
                 },
                 'division' => $row['division'],
                 'school' => $row['school'],
@@ -205,7 +206,11 @@ class AcademyRegistrarController extends Controller
 
     private function attendanceRows(CliniquingLearnersService $cliniquing, AutomaticLearnerSelectionService $automatic, AcademyAttendanceService $attendance): Collection
     {
-        return $attendance->rows($cliniquing->learners($automatic), AcademyTwg::query()->with(['division', 'categories'])->get());
+        return $attendance->rows(
+            $cliniquing->learners($automatic),
+            AcademyTwg::query()->with(['division', 'categories'])->get(),
+            $attendance->judges(),
+        );
     }
 
     private function registrarRedirect(array $filters): RedirectResponse

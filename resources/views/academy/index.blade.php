@@ -3,6 +3,7 @@
     <div class="py-8"><div class="mx-auto max-w-4xl space-y-4 px-4">
         @if (session('status'))<p class="rounded-md bg-green-50 p-4 text-green-800">{{ session('status') }}</p>@endif
         @if ($errors->any())<div class="rounded-md bg-red-50 p-4 text-red-800"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+        <a href="{{ route('academy.library.index') }}" class="inline-block rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">Academy learning resource library</a>
         @hasanyrole('super_admin|registrar')
             <a href="{{ route('academy.registrar.index') }}" class="inline-block rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">Academy registrar</a>
             <a href="{{ route('academy.activities.index') }}" class="inline-block rounded-md border border-indigo-700 bg-white px-4 py-2 text-sm font-medium text-indigo-700">Current activity and attendance</a>

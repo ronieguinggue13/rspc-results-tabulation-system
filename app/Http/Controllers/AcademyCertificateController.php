@@ -54,6 +54,7 @@ class AcademyCertificateController extends Controller
                     'learner' => 'Learner',
                     'coach' => 'Coach',
                     'twg' => 'Academy TWG',
+                    'speaker_external' => 'Resource Speaker (External)',
                 },
             ])->all();
             Validator::make(['participants' => $participants], [

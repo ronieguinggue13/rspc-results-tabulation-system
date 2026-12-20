@@ -37,7 +37,7 @@
         @endisset
         <p>Date: {{ \Illuminate\Support\Carbon::parse($date)->format('F j, Y') }}</p>
     </header>
-    <p>Source: enhancement cliniquing list, including provisional results, and enrolled Academy TWGs.@isset($activity) Attendees removed from this activity are excluded.@endisset Names without a comma use the last word as the surname; coach employee numbers are unavailable.</p>
+    <p>Source: enhancement cliniquing list, including provisional results, enrolled Academy TWGs and judges as external resource speakers.@isset($activity) Attendees removed from this activity are excluded.@endisset Names without a comma use the last word as the surname; coach employee numbers are unavailable.</p>
     <table>
         <thead><tr><th>Index Number</th><th>LRN / Employee Number</th><th>Complete Name (Last Name, First Name)</th><th>Role and Category Code</th><th>Division Code</th><th>School / Office</th><th>Time In</th><th>Time Out</th><th class="signature">Signature</th></tr></thead>
         <tbody>

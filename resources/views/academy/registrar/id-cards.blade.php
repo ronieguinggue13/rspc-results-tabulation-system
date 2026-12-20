@@ -25,7 +25,7 @@
 <body>
     <div class="controls">
         <h1 class="text-xl font-semibold">Caraga Regional Journalism Academy ID Cards</h1>
-        <p class="mt-2 text-sm">Cards use the current Academy attendance roster. Speaker names are temporary and are not enrolled or saved. IDs and QR codes are for identification only, not authentication.</p>
+        <p class="mt-2 text-sm">Cards use the current Academy attendance roster, including judges as external speakers. Manually entered speaker names are temporary and not enrolled. IDs and QR codes are for identification only, not authentication.</p>
         <p class="mt-1 text-sm">Manual speakers have no recorded category, division or document checklist, so those filters exclude them.</p>
         @if ($errors->any())<div class="mt-3 rounded bg-red-50 p-3 text-red-800" role="alert"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
         <form method="POST" action="{{ route('academy.registrar.id-cards') }}" class="mt-4 space-y-3">

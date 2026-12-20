@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AcademyActivity;
 use App\Models\AcademyDocumentChecklist;
+use App\Models\AcademyLibraryItem;
 use App\Models\AcademyTwg;
 use App\Models\AppSetting;
 use App\Models\Contest;
@@ -11,12 +12,15 @@ use App\Models\Contestant;
 use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\FinalResult;
+use App\Models\Judge;
 use App\Models\LearnerContestant;
 use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Http;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Facades\Excel;
@@ -26,6 +30,145 @@ use Tests\TestCase;
 class AcademyTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_judge_accounts_automatically_appear_as_external_speakers(): void
+    {
+        foreach (['super_admin', 'judge'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $existing = User::factory()->create(['name' => 'Existing Judge']);
+        $existing->assignRole('judge');
+        Judge::create(['user_id' => $existing->id, 'name' => $existing->name]);
+        $this->actingAs($admin)->post(route('admin.settings.users.store'), [
+            'name' => 'New Judge', 'email' => 'new-judge@example.test',
+            'password' => 'password123', 'password_confirmation' => 'password123', 'roles' => ['judge'],
+        ])->assertSessionHasNoErrors();
+        $new = User::where('email', 'new-judge@example.test')->firstOrFail();
+        $activity = AcademyActivity::create(['name' => 'Academy Workshop', 'venue' => 'Hall', 'start_date' => '2026-12-19', 'end_date' => '2026-12-19']);
+        $page = $this->get(route('academy.activities.show', $activity))->assertOk()
+            ->assertSee('JUDGE, EXISTING')->assertSee('JUDGE, NEW')->assertSee('Resource Speaker (External)');
+        $rows = $page->viewData('rows');
+        $this->assertSame(2, $rows->where('participant_type', 'speaker_external')->count());
+        $this->get(route('academy.registrar.index', ['filters' => ['participant_type' => 'speaker_external']]))
+            ->assertSee('JUDGE, NEW')->assertSee('JUDGE, EXISTING');
+        $this->get(route('academy.registrar.id-cards'))->assertSee('JUDGE, NEW')->assertSee('Resource Speaker (External)');
+        $this->post(route('academy.activities.attendance', $activity), [
+            'date' => '2026-12-19', 'fingerprint' => $page->viewData('fingerprint'), 'enhanced' => 1,
+            'present' => json_encode($rows->pluck('participant_key')->all()),
+        ])->assertSessionHasNoErrors();
+        $this->post(route('academy.certificates.activity.print', $activity), [
+            'wording' => 'Participation in', 'signatory_name' => 'Director', 'signatory_title' => 'Director',
+        ])->assertOk()->assertSee('JUDGE, NEW')->assertSee('as Resource Speaker (External)');
+        $new->removeRole('judge');
+        $this->get(route('academy.activities.show', $activity))->assertDontSee('JUDGE, NEW')->assertSee('JUDGE, EXISTING');
+    }
+
+    public function test_academy_library_authorizes_uploads_and_restricts_outputs_to_first_place(): void
+    {
+        Storage::fake('local');
+        foreach (['registrar', 'judge'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'individual']), 'category')->create();
+        $division = Division::factory()->create();
+        $winner = Contestant::factory()->for($contest)->for($division)->create(['full_name' => 'First Winner']);
+        $second = Contestant::factory()->for($contest)->for($division)->create(['full_name' => 'Second Winner']);
+        foreach ([[$winner, 1], [$second, 2]] as [$entry, $rank]) {
+            FinalResult::create(['contest_id' => $contest->id, 'contestant_id' => $entry->id, 'final_rank' => $rank, 'is_disqualified' => false]);
+        }
+        $this->get(route('academy.library.index'))->assertRedirect(route('login'));
+        $this->actingAs($judge)->get(route('academy.library.index'))->assertForbidden();
+        $this->actingAs($registrar)->get(route('academy.library.index'))->assertOk()
+            ->assertSee('First Winner')->assertDontSee('Second Winner')->assertSee('not operational or verified');
+        $this->post(route('academy.library.store'), [
+            'kind' => 'winner', 'title' => 'Invalid', 'contestant_id' => $second->id, 'file' => UploadedFile::fake()->create('output.pdf', 10, 'application/pdf'),
+        ])->assertSessionHasErrors('contestant_id');
+        $this->post(route('academy.library.store'), [
+            'kind' => 'resource', 'title' => 'Writing guide', 'file' => UploadedFile::fake()->create('guide.pdf', 10, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+        $this->post(route('academy.library.store'), [
+            'kind' => 'winner', 'title' => 'Winning story', 'contestant_id' => $winner->id, 'file' => UploadedFile::fake()->image('winner.png'),
+        ])->assertSessionHasNoErrors();
+        $item = AcademyLibraryItem::where('title', 'Winning story')->firstOrFail();
+        Storage::disk('local')->assertExists($item->path);
+        $this->get(route('academy.library.index'))->assertSee('Writing guide')->assertSee('Winning story');
+        $this->get(route('academy.library.download', $item))->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->actingAs($judge)->get(route('academy.library.download', $item))->assertForbidden();
+    }
+
+    public function test_local_ai_analysis_requires_human_review_and_preserves_old_results_on_failure(): void
+    {
+        Storage::fake('local');
+        Role::findOrCreate('registrar', 'web');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $this->actingAs($registrar)->post(route('academy.library.store'), [
+            'kind' => 'score_sheet', 'title' => 'Judge sheet', 'file' => UploadedFile::fake()->image('sheet.png'),
+        ])->assertSessionHasNoErrors();
+        $item = AcademyLibraryItem::where('title', 'Judge sheet')->firstOrFail();
+        $transactionLevel = DB::transactionLevel();
+        Http::preventStrayRequests();
+        Http::fake([
+            '127.0.0.1:11434/api/tags' => Http::sequence()
+                ->push(['models' => [['name' => 'glm-ocr:latest'], ['name' => 'qwen2.5vl:7b']]])
+                ->push(['models' => []]),
+            '127.0.0.1:11434/api/generate' => function () use ($transactionLevel) {
+                $this->assertSame($transactionLevel, DB::transactionLevel());
+
+                return Http::response(['response' => 'Code 17, score unclear']);
+            },
+            '127.0.0.1:11434/api/chat' => Http::response(['message' => ['content' => json_encode([
+                'fields' => [['label' => 'Score', 'value' => 'unclear', 'uncertain' => true]],
+                'assessment' => 'Review the handwritten value.',
+            ])]]),
+        ]);
+        $this->post(route('academy.library.inspect', $item))->assertSessionHasNoErrors();
+        $analysis = $item->fresh()->analysis;
+        $this->assertTrue($analysis['review_required']);
+        $this->assertTrue($analysis['pages'][0]['fields'][0]['uncertain']);
+        $this->get(route('academy.library.index'))->assertSee('human review required')->assertSee('(uncertain)')->assertSee('Code 17');
+        $this->get(route('academy.library.page', [$item, 1]))->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->get(route('academy.library.page', [$item, 2]))->assertNotFound();
+        $this->assertDatabaseHas('audit_logs', ['action' => 'analyzed_academy_library_item', 'model_id' => (string) $item->id]);
+        $this->post(route('academy.library.inspect', $item))->assertSessionHasErrors('analysis');
+        $this->assertSame($analysis, $item->fresh()->analysis);
+        Storage::disk('local')->assertExists($analysis['pages'][0]['path']);
+    }
+
+    public function test_pdf_conversion_processes_every_page_with_page_references(): void
+    {
+        $finder = new \Symfony\Component\Process\ExecutableFinder;
+        if (! $finder->find('pdfinfo') || ! $finder->find('pdftoppm')) {
+            $this->markTestSkipped('Poppler is not installed on PATH.');
+        }
+        Storage::fake('local');
+        Role::findOrCreate('registrar', 'web');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadHTML('<p>Judge One Score 9</p><div style="page-break-before: always">Judge Two Score 8</div>')->output();
+        Storage::disk('local')->put('academy-library/sample.pdf', $pdf);
+        $item = AcademyLibraryItem::create(['kind' => 'score_sheet', 'title' => 'Synthetic score sheet', 'path' => 'academy-library/sample.pdf', 'uploaded_by' => $registrar->id]);
+        Http::preventStrayRequests();
+        Http::fake([
+            '127.0.0.1:11434/api/tags' => Http::response(['models' => [['name' => 'glm-ocr:latest'], ['name' => 'qwen2.5vl:7b']]]),
+            '127.0.0.1:11434/api/generate' => Http::sequence()->push(['response' => 'Page one'])->push(['response' => 'Page two']),
+            '127.0.0.1:11434/api/chat' => Http::sequence()
+                ->push(['message' => ['content' => '{"fields":[],"assessment":"Review page one"}']])
+                ->push(['message' => ['content' => '{"fields":[],"assessment":"Review page two"}']]),
+        ]);
+        $this->actingAs($registrar)->post(route('academy.library.inspect', $item))->assertSessionHasNoErrors();
+        $pages = $item->fresh()->analysis['pages'];
+        $this->assertSame([1, 2], array_column($pages, 'page'));
+        $this->assertSame(['Page one', 'Page two'], array_column($pages, 'transcription'));
+        Storage::disk('local')->assertExists($pages[0]['path']);
+        Storage::disk('local')->assertExists($pages[1]['path']);
+    }
 
     public function test_activity_attendance_sheet_uses_that_activitys_current_roster(): void
     {

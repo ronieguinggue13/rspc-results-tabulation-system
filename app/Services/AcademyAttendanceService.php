@@ -3,13 +3,21 @@
 namespace App\Services;
 
 use App\Models\TeamMember;
+use App\Models\Judge;
 use App\Support\CoachList;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class AcademyAttendanceService
 {
-    public function rows(Collection $learners, Collection $twgs): Collection
+    public function judges(): Collection
+    {
+        return Judge::query()
+            ->whereHas('user.roles', fn ($query) => $query->where('name', 'judge')->where('guard_name', 'web'))
+            ->with('contests')->get();
+    }
+
+    public function rows(Collection $learners, Collection $twgs, ?Collection $judges = null): Collection
     {
         $rows = collect();
         $coaches = [];
@@ -95,6 +103,24 @@ class AcademyAttendanceService
                 'division_id' => $twg->division_id,
                 'school' => $twg->school_office ?? '—',
                 'type_order' => 3,
+                'role_order' => 0,
+            ]);
+        }
+
+        foreach ($judges ?? collect() as $judge) {
+            $rows->push([
+                'participant_key' => 'judge:'.$judge->id,
+                'participant_type' => 'speaker_external',
+                'category_ids' => $judge->contests->pluck('category_id')->unique()->values()->all(),
+                'category_code' => null,
+                'sort_code' => '',
+                'role' => 'Resource Speaker (External)',
+                'name' => $this->formatName($judge->name),
+                'number' => null,
+                'division' => '—',
+                'division_id' => null,
+                'school' => '—',
+                'type_order' => 4,
                 'role_order' => 0,
             ]);
         }

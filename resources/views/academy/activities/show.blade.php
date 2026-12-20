@@ -16,7 +16,7 @@
         </section>
         <section class="rounded-lg bg-white p-6 shadow-sm">
             <h3 class="font-semibold">Check daily attendance</h3>
-            <p class="mt-2 text-sm text-gray-600">The roster follows current cliniquing selections, their coaches and enrolled TWGs. Saving marks checked attendees present and unchecked attendees absent for this date, including rows hidden by the table filter. Select all includes the entire roster. Unmarked dates do not qualify for certificates.</p>
+            <p class="mt-2 text-sm text-gray-600">The roster follows current cliniquing selections, their coaches, enrolled TWGs and judges as external resource speakers. Saving marks checked attendees present and unchecked attendees absent for this date, including rows hidden by the table filter. Select all includes the entire roster. Unmarked dates do not qualify for certificates.</p>
             <form method="GET" action="{{ route('academy.activities.show', $activity) }}" class="mt-3 flex flex-wrap items-end gap-3">
                 <label class="text-sm">Attendance date<input type="date" name="date" required min="{{ $activity->start_date->toDateString() }}" max="{{ $activity->end_date->toDateString() }}" value="{{ $date }}" class="mt-1 block rounded-md border-gray-300"></label>
                 <button class="rounded-md border border-indigo-700 px-3 py-2 text-sm text-indigo-700">View day</button>
