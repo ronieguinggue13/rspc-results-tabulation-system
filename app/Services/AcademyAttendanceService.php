@@ -2,14 +2,22 @@
 
 namespace App\Services;
 
-use App\Models\TeamMember;
+use App\Models\Contestant;
 use App\Models\Judge;
+use App\Models\TeamMember;
 use App\Support\CoachList;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class AcademyAttendanceService
 {
+    public static function learnerKey(Contestant|TeamMember $learner): string
+    {
+        return $learner->learner_contestant_id
+            ? 'learner:'.$learner->learner_contestant_id
+            : ($learner instanceof TeamMember ? 'member:' : 'contestant:').$learner->id;
+    }
+
     public function judges(): Collection
     {
         return Judge::query()
@@ -32,9 +40,7 @@ class AcademyAttendanceService
                 default => 2,
             };
             $rows->push([
-                'participant_key' => $learner->learner_contestant_id
-                    ? 'learner:'.$learner->learner_contestant_id
-                    : ($learner instanceof TeamMember ? 'member:' : 'contestant:').$learner->id,
+                'participant_key' => self::learnerKey($learner),
                 'participant_type' => 'learner',
                 'category_ids' => [(int) $row['contest']->category_id],
                 'category_code' => $categoryCode,

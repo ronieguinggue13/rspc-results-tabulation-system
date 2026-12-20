@@ -440,6 +440,58 @@ class AcademyTest extends TestCase
             ->assertSee(route('academy.branding.show', 'deped'));
     }
 
+    public function test_included_learners_can_be_marked_as_nspc_placers_and_academy_alumni(): void
+    {
+        foreach (['RTWG_admin', 'registrar', 'judge'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('RTWG_admin');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $individual = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'individual']), 'category')->create();
+        $group = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group']), 'category')->create();
+        $identity = LearnerContestant::create(['full_name' => 'Linked Learner', 'lrn' => '001234567890']);
+        $entry = Contestant::factory()->for($individual)->create([
+            'full_name' => 'Linked Learner', 'learner_contestant_id' => $identity->id, 'is_in_enhancement_cliniquing' => true,
+        ]);
+        $notIncluded = Contestant::factory()->for($individual)->create(['is_in_enhancement_cliniquing' => false]);
+        $unlinked = Contestant::factory()->for($individual)->create(['is_in_enhancement_cliniquing' => true]);
+        $team = Contestant::factory()->for($group)->create();
+        $member = TeamMember::factory()->for($team, 'contestant')->create([
+            'name' => 'Linked Learner', 'learner_contestant_id' => $identity->id, 'is_in_enhancement_cliniquing' => true,
+        ]);
+        foreach ([[$entry, 2], [$notIncluded, 3], [$unlinked, 4], [$team, 2]] as [$contestant, $rank]) {
+            FinalResult::create(['contest_id' => $contestant->contest_id, 'contestant_id' => $contestant->id, 'final_rank' => $rank]);
+        }
+        $url = route('academy.learner-flags.update');
+        $data = ['participant_key' => 'learner:'.$identity->id, 'is_nspc_placer' => 1, 'is_academy_alumnus' => 1];
+        $this->actingAs($judge)->post($url, $data)->assertForbidden();
+        $this->actingAs($registrar)->withHeaders(['X-Batch-Checkbox-Save' => '1'])->post($url, $data)->assertNoContent();
+        $this->assertDatabaseHas('academy_learner_flags', [...$data]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'updated_academy_learner_flags']);
+        $this->assertTrue($entry->fresh()->is_in_enhancement_cliniquing);
+        $this->assertTrue($member->fresh()->is_in_enhancement_cliniquing);
+        $this->assertFalse($entry->fresh()->is_national_qualifier);
+
+        $checkFlags = fn ($flags): bool => $flags->get($data['participant_key'])->is_nspc_placer
+            && $flags->get($data['participant_key'])->is_academy_alumnus;
+        $this->get(route('academy.registrar.index'))->assertOk()->assertSee('NSPC placer')->assertSee('Academy alumna/alumnus')
+            ->assertSee('name="is_nspc_placer" value="1" checked', false)->assertViewHas('learnerFlags', $checkFlags);
+        $this->actingAs($admin)->get(route('academy.cliniquing.index', ['contest_id' => $group->id]))
+            ->assertOk()->assertSee('NSPC placer')->assertSee('Academy alumna/alumnus')
+            ->assertViewHas('learnerFlags', $checkFlags);
+        $this->post($url, ['participant_key' => 'contestant:'.$notIncluded->id, 'is_nspc_placer' => 1, 'is_academy_alumnus' => 1])->assertNotFound();
+        $this->assertFalse($notIncluded->fresh()->is_in_enhancement_cliniquing);
+        $this->post($url, ['participant_key' => 'contestant:'.$unlinked->id, 'is_nspc_placer' => 1, 'is_academy_alumnus' => 0])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('academy_learner_flags', ['participant_key' => 'contestant:'.$unlinked->id, 'is_nspc_placer' => true, 'is_academy_alumnus' => false]);
+        $this->post($url, ['participant_key' => 'coach:invalid', 'is_nspc_placer' => 1, 'is_academy_alumnus' => 1])->assertNotFound();
+        $this->post($url, [...$data, 'is_nspc_placer' => 0, 'is_academy_alumnus' => 0])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('academy_learner_flags', ['participant_key' => $data['participant_key'], 'is_nspc_placer' => false, 'is_academy_alumnus' => false]);
+    }
+
     public function test_cliniquing_selection_moves_to_academy_without_changing_national_qualifier(): void
     {
         foreach (['super_admin', 'RTWG_admin', 'registrar'] as $role) {

@@ -17,7 +17,7 @@
         </form>
         @if ($contest)
             <section class="space-y-3 rounded-lg bg-white p-6" data-checkbox-save-group>
-                <p class="text-sm text-gray-600">Save individual learners or all changed checkboxes together. Automatic selections remain included.</p>
+                <p class="text-sm text-gray-600">Save individual learners or all changed checkboxes together. Automatic selections remain included. NSPC placer and Academy alumni markers do not change enrollment.</p>
                 <x-checkbox-save-all />
                 @forelse ($contest->finalResults as $result)
                     @php
@@ -44,6 +44,14 @@
                                 <button class="rounded-md bg-indigo-700 px-3 py-2 text-white">Save</button>
                             @endif
                         </form>
+                        @if (! $learner->is_excluded_from_national_qualifiers && ($isAutomatic || $learner->is_in_enhancement_cliniquing))
+                            @php($participantKey = \App\Services\AcademyAttendanceService::learnerKey($learner))
+                            @include('academy.learner-flags', [
+                                'participantKey' => $participantKey,
+                                'learnerFlag' => $learnerFlags->get($participantKey),
+                                'learnerLabel' => $learner->name ?? $learner->full_name,
+                            ])
+                        @endif
                     @endforeach
                 @empty
                     <p class="text-sm text-gray-600">No ranked eligible learners are available.</p>

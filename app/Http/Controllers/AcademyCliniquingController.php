@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\AcademyLearnerFlag;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\TeamMember;
@@ -30,6 +31,7 @@ class AcademyCliniquingController extends Controller
             'contests' => $contests,
             'contest' => $contest,
             'automaticSelections' => $contest ? $automatic->forContest($contest) : null,
+            'learnerFlags' => $contest ? AcademyLearnerFlag::query()->get()->keyBy('participant_key') : collect(),
         ]);
     }
 

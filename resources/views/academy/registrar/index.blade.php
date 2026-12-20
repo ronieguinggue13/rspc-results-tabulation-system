@@ -34,12 +34,13 @@
         </section>
         <section class="rounded-lg bg-white p-6 shadow-sm" id="document-checklist" data-checkbox-save-group>
             <h3 class="font-semibold">Participant document checklist</h3>
-            <p class="mt-2 text-sm text-gray-600">Mark copies received for learners, coaches, and enrolled TWGs. This records a checklist only; it does not upload documents.</p>
+            <p class="mt-2 text-sm text-gray-600">Mark copies received for participants and identify included learners who are NSPC placers or Academy alumni. These markers do not change enrollment or upload documents.</p>
             <x-checkbox-save-all />
             <div class="mt-4 space-y-3">
                 @forelse ($participants as $participant)
                     @php($checklist = $checklists->get($participant['participant_key']))
-                    <form method="POST" action="{{ route('academy.registrar.checklist.update') }}" class="border-t pt-3" data-checkbox-save-form data-checkbox-save-label="{{ $participant['name'] }} · {{ $participant['role'] }} · {{ $participant['division'] }}">
+                    <div class="border-t pt-3">
+                    <form method="POST" action="{{ route('academy.registrar.checklist.update') }}" data-checkbox-save-form data-checkbox-save-label="{{ $participant['name'] }} · {{ $participant['role'] }} · {{ $participant['division'] }}">
                         @csrf
                         @include('academy.registrar.filter-hidden')
                         <input type="hidden" name="participant_key" value="{{ $participant['participant_key'] }}">
@@ -52,6 +53,14 @@
                             <button class="rounded-md border border-indigo-700 px-3 py-1 text-indigo-700">Save checklist</button>
                         </div>
                     </form>
+                    @if ($participant['participant_type'] === 'learner')
+                        @include('academy.learner-flags', [
+                            'participantKey' => $participant['participant_key'],
+                            'learnerFlag' => $learnerFlags->get($participant['participant_key']),
+                            'learnerLabel' => $participant['name'],
+                        ])
+                    @endif
+                    </div>
                 @empty
                     <p class="text-sm text-gray-600">No Academy attendance participants.</p>
                 @endforelse

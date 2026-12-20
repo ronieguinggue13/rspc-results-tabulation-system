@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Imports\AcademyTwgImport;
 use App\Models\AcademyDocumentChecklist;
 use App\Models\AcademyDesignation;
+use App\Models\AcademyLearnerFlag;
 use App\Models\AcademyTwg;
 use App\Models\AuditLog;
 use App\Models\Division;
@@ -46,6 +47,7 @@ class AcademyRegistrarController extends Controller
                 ->filter(fn (AcademyTwg $twg): bool => in_array('twg:'.$twg->id, $twgKeys, true)),
             'participants' => $rows->unique('participant_key'),
             'checklists' => $checklists,
+            'learnerFlags' => AcademyLearnerFlag::query()->get()->keyBy('participant_key'),
         ])->header('Cache-Control', 'private, no-store');
     }
 
