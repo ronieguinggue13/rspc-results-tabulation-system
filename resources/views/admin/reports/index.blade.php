@@ -20,9 +20,17 @@
                    class="mt-4 ml-2 inline-flex rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
                     Print Top 5 Results
                 </a>
-                <a href="{{ route('admin.reports.memo-ready') }}" target="_blank"
+                <a href="{{ route('admin.reports.memo-ready', ['range' => 'top1']) }}" target="_blank"
                    class="mt-4 ml-2 inline-flex rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
-                    Memo-ready Results
+                    Memo-ready Results · Top 1
+                </a>
+                <a href="{{ route('admin.reports.memo-ready', ['range' => 'top3-5']) }}" target="_blank"
+                   class="mt-4 ml-2 inline-flex rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
+                    Memo-ready Results · Top 3 Individual / Top 5 Group
+                </a>
+                <a href="{{ route('admin.reports.memo-ready', ['range' => 'top5']) }}" target="_blank"
+                   class="mt-4 ml-2 inline-flex rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
+                    Memo-ready Results · Top 5 Both
                 </a>
                 <a href="{{ route('admin.reports.national-qualifiers') }}"
                    class="mt-4 ml-2 inline-flex rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">

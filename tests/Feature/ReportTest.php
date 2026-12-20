@@ -448,7 +448,7 @@ class ReportTest extends TestCase
                 'level' => 'Elementary',
                 'language' => $medium,
             ]);
-            foreach ([1, 2, 3, 4] as $rank) {
+            foreach ([1, 2, 3, 4, 5, 6] as $rank) {
                 $entry = Contestant::factory()->for($division)->for($contest)->create([
                     'full_name' => "Individual {$medium} Rank {$rank}",
                     'gender' => 'Female',
@@ -585,7 +585,66 @@ class ReportTest extends TestCase
             ->assertSee('Group Coach')
             ->assertSee('Reporter');
 
-        $this->get(route('admin.reports.index'))->assertSee('Memo-ready Results');
+        $this->get(route('admin.reports.index'))->assertSee('Memo-ready Results · Top 1')
+            ->assertSee('Memo-ready Results · Top 3 Individual / Top 5 Group')->assertSee('Memo-ready Results · Top 5 Both');
+
+        $this->get(route('admin.reports.memo-ready', ['range' => 'top3-5']))
+            ->assertOk()->assertSee('Individual English Rank 3')->assertDontSee('Individual English Rank 4')
+            ->assertSee('Group Member Rank 5')->assertDontSee('Group Member Rank 6')->assertDontSee('Paper Rank 1');
+        $this->get(route('admin.reports.memo-ready', ['range' => 'top5']))
+            ->assertOk()->assertSee('Individual English Rank 5')->assertDontSee('Individual English Rank 6')
+            ->assertSee('Group Member Rank 5')->assertDontSee('Group Member Rank 6');
+        $this->get(route('admin.reports.memo-ready', ['range' => 'invalid']))->assertSessionHasErrors('range');
+    }
+
+    public function test_memo_ready_marks_automatic_manual_and_removed_qualifiers_per_learner(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $division = Division::factory()->create();
+        $individual = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'individual', 'name' => 'News Writing']), 'category')->create();
+        $group = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'group', 'name' => 'Collaborative Desktop Publishing']), 'category')->create();
+        foreach ([
+            ['Auto Individual', 1, false, false],
+            ['Manual Individual', 2, true, false],
+            ['Removed Individual', 3, true, true],
+            ['Tied Third Individual', 3, false, false],
+            ['Outside Individual', 6, true, false],
+        ] as [$name, $rank, $manual, $excluded]) {
+            $entry = Contestant::factory()->for($individual)->for($division)->create([
+                'full_name' => $name, 'is_national_qualifier' => $manual, 'is_excluded_from_national_qualifiers' => $excluded,
+            ]);
+            FinalResult::create(['contest_id' => $individual->id, 'contestant_id' => $entry->id, 'final_rank' => $rank, 'is_disqualified' => false]);
+        }
+        foreach ([1, 5, 6] as $rank) {
+            $entry = Contestant::factory()->for($group)->for($division)->create();
+            FinalResult::create(['contest_id' => $group->id, 'contestant_id' => $entry->id, 'final_rank' => $rank, 'is_disqualified' => false]);
+            TeamMember::factory()->for($entry, 'contestant')->create(['name' => 'Auto Member '.$rank]);
+            if ($rank === 1) {
+                TeamMember::factory()->for($entry, 'contestant')->create(['name' => 'Removed Member', 'is_excluded_from_national_qualifiers' => true]);
+            }
+            if ($rank === 5) {
+                TeamMember::factory()->for($entry, 'contestant')->create(['name' => 'Manual Member', 'is_national_qualifier' => true]);
+                TeamMember::factory()->for($entry, 'contestant')->create(['name' => 'Nonqualifier Member']);
+                $tied = Contestant::factory()->for($group)->for($division)->create();
+                FinalResult::create(['contest_id' => $group->id, 'contestant_id' => $tied->id, 'final_rank' => 5, 'is_disqualified' => false]);
+                TeamMember::factory()->for($tied, 'contestant')->create(['name' => 'Tied Fifth Member']);
+            }
+        }
+
+        $response = $this->actingAs($admin)->get(route('admin.reports.memo-ready', ['range' => 'top3-5']))->assertOk()
+            ->assertSee('National Qualifier')->assertSee('Tied Third Individual')->assertSee('Tied Fifth Member')
+            ->assertDontSee('Outside Individual')->assertDontSee('Auto Member 6');
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        foreach (['Auto Individual' => 'Yes', 'Manual Individual' => 'Yes', 'Removed Individual' => '—',
+            'Auto Member 1' => 'Yes', 'Removed Member' => '—', 'Manual Member' => 'Yes', 'Nonqualifier Member' => '—'] as $name => $expected) {
+            $cells = $xpath->query('//tr[td[normalize-space(.)="'.$name.'"]]/td[last()]');
+            $this->assertSame(1, $cells->length, $name);
+            $this->assertSame($expected, trim($cells->item(0)->textContent), $name);
+        }
     }
 
     public function test_memo_ready_delegates_list_shows_empty_sections_when_no_first_place_exists(): void
@@ -659,6 +718,30 @@ class ReportTest extends TestCase
             ->assertDontSee('ties')
             ->assertDontSee('provisional');
         $this->assertSame(8, substr_count($response->getContent(), 'Division of Sample Province'));
+
+        $categorySorted = $this->get(route('admin.reports.memo-ready', ['range' => 'top3-5', 'sort' => 'category']))
+            ->assertOk()->assertSeeInOrder([
+                'A. List of Participants for Individual Contests',
+                'Elementary · English · Alpha Individual',
+                'Elementary · Filipino · Alpha Individual',
+                'Secondary · English · Alpha Individual',
+                'Elementary · English · Zulu Individual',
+                'B. List of Participants for Group Contests',
+                'Elementary · English · Alpha Group',
+                'Elementary · Filipino · Alpha Group',
+                'Secondary · English · Alpha Group',
+                'Elementary · English · Zulu Group',
+            ])->assertSee('Individual: top 3 · Group: top 5')
+            ->assertSee(route('admin.reports.memo-ready', ['range' => 'top3-5', 'sort' => 'level-medium']));
+        $this->assertSame(8, substr_count($categorySorted->getContent(), 'Division of Sample Province'));
+        $this->get(route('admin.reports.memo-ready', ['range' => 'top3-5', 'sort' => 'level-medium']))
+            ->assertOk()->assertSeeInOrder([
+                'Elementary · English · Alpha Individual',
+                'Elementary · English · Zulu Individual',
+                'Elementary · Filipino · Alpha Individual',
+                'Secondary · English · Alpha Individual',
+            ])->assertSee(route('admin.reports.memo-ready', ['range' => 'top3-5', 'sort' => 'category']));
+        $this->get(route('admin.reports.memo-ready', ['sort' => 'invalid']))->assertSessionHasErrors('sort');
     }
 
     public function test_admin_can_open_reports_and_download_official_excel(): void

@@ -57,19 +57,29 @@ class ReportController extends Controller
         ]);
     }
 
-    public function memoReady(): View
+    public function memoReady(Request $request, AutomaticLearnerSelectionService $automaticSelections): View
     {
-        $contests = $this->rankedContests()
+        $validated = $request->validate([
+            'range' => ['nullable', Rule::in(['top1', 'top3-5', 'top5'])],
+            'sort' => ['nullable', Rule::in(['category', 'level-medium'])],
+        ]);
+        $range = $validated['range'] ?? 'top1';
+        $sort = $validated['sort'] ?? 'level-medium';
+        $limits = match ($range) {
+            'top1' => ['individual' => 1, 'group' => 1],
+            'top3-5' => ['individual' => 3, 'group' => 5],
+            'top5' => ['individual' => 5, 'group' => 5],
+        };
+        $rankedContests = $this->rankedContests();
+        $automatic = $automaticSelections->forContests($rankedContests);
+        $contests = $rankedContests
             ->filter(fn (Contest $contest): bool => in_array($contest->category->type, ['individual', 'group'], true)
-                && $contest->finalResults->contains(fn ($result): bool => $result->final_rank == 1))
-            ->sortBy([
-                ['level', 'asc'],
-                ['language', 'asc'],
-                ['category.name', 'asc'],
-                ['id', 'asc'],
-            ]);
+                && $contest->finalResults->contains(fn ($result): bool => $result->final_rank <= $limits[$contest->category->type]))
+            ->sortBy($sort === 'category'
+                ? [['category.name', 'asc'], ['level', 'asc'], ['language', 'asc'], ['id', 'asc']]
+                : [['level', 'asc'], ['language', 'asc'], ['category.name', 'asc'], ['id', 'asc']]);
 
-        return view('reports.memo-ready', compact('contests'));
+        return view('reports.memo-ready', compact('contests', 'limits', 'automatic', 'range', 'sort'));
     }
 
     public function nationalQualifiers(AutomaticLearnerSelectionService $automaticSelections): View

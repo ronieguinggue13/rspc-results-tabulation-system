@@ -13,6 +13,9 @@
         table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
         th, td { border: 1px solid #777; padding: 5px; text-align: left; }
         th { background: #eee; }
+        nav.print-button { display: inline-flex; align-items: center; gap: 8px; margin: 8px; }
+        nav.print-button a { display: inline-block; padding: 6px 10px; border: 1px solid #3730a3; border-radius: 4px; color: #3730a3; text-decoration: none; }
+        nav.print-button a[aria-current] { background: #3730a3; color: white; }
         @media print {
             .print-button { display: none; }
             thead { display: table-header-group; }
@@ -22,14 +25,20 @@
 </head>
 <body>
     <button class="print-button" type="button" onclick="window.print()">Print</button>
+    <nav class="print-button" aria-label="Sort memo-ready results">
+        <span>Sort by:</span>
+        <a href="{{ route('admin.reports.memo-ready', ['range' => $range, 'sort' => 'category']) }}" @if ($sort === 'category') aria-current="true" @endif>Event category</a>
+        <a href="{{ route('admin.reports.memo-ready', ['range' => $range, 'sort' => 'level-medium']) }}" @if ($sort === 'level-medium') aria-current="true" @endif>Level and medium</a>
+    </nav>
     <h1>NATIONAL SCHOOLS<br>PRESS CONFERENCE (NSPC) 2027</h1>
     <h2>LIST OF DELEGATES</h2>
+    <p>Individual: top {{ $limits['individual'] }} · Group: top {{ $limits['group'] }}. National qualifier marks include automatic and manually selected qualifiers, excluding removed learners.</p>
     @foreach (['individual' => 'A. List of Participants for Individual Contests', 'group' => 'B. List of Participants for Group Contests'] as $type => $heading)
         <section>
             <h2>{{ $heading }}</h2>
             @forelse ($contests->where('category.type', $type) as $contest)
                 @php
-                    $results = $contest->finalResults->where('final_rank', 1);
+                    $results = $contest->finalResults->where('final_rank', '<=', $limits[$type]);
                     $rows = [];
 
                     if ($type === 'group') {
@@ -44,6 +53,8 @@
                                     'school' => $member->school ?: $entry->school,
                                     'division' => $entry->division?->name ?? '—',
                                     'coach' => $entry->coach,
+                                    'qualifier' => ! $member->is_excluded_from_national_qualifiers
+                                        && ($member->is_national_qualifier || isset($automatic['team_members'][$contest->id][$member->id])),
                                 ];
                             }
                         }
@@ -76,12 +87,12 @@
                         @if ($type === 'individual')
                             <tr>
                                 <th>Rank</th><th>Complete Name</th><th>Gender</th><th>School</th>
-                                <th>Division</th><th>Coach</th><th>School Paper</th>
+                                <th>Division</th><th>Coach</th><th>School Paper</th><th>National Qualifier</th>
                             </tr>
                         @else
                             <tr>
                                 <th>Rank</th><th>Complete Name</th><th>Role/Task</th><th>Gender</th>
-                                <th>School</th><th>Division</th><th>Coach</th>
+                                <th>School</th><th>Division</th><th>Coach</th><th>National Qualifier</th>
                             </tr>
                         @endif
                     </thead>
@@ -99,6 +110,7 @@
                                     <td>{{ $entry->division->name }}</td>
                                     <td>{{ $entry->coach }}</td>
                                     <td>{{ $entry->school_paper_name }}</td>
+                                    <td>{{ ! $entry->is_excluded_from_national_qualifiers && ($entry->is_national_qualifier || isset($automatic['contestants'][$contest->id][$entry->id])) ? 'Yes' : '—' }}</td>
                                 </tr>
                             @endforeach
                         @else
@@ -125,15 +137,16 @@
                                     @if ($coachSpan !== 0)
                                         <td @if ($coachSpan > 1) rowspan="{{ $coachSpan }}" @endif>{{ $row['coach'] }}</td>
                                     @endif
+                                    <td>{{ $row['qualifier'] ? 'Yes' : '—' }}</td>
                                 </tr>
                             @empty
-                                <tr><td colspan="7">No team members registered for this result.</td></tr>
+                                <tr><td colspan="8">No team members registered for this result.</td></tr>
                             @endforelse
                         @endif
                     </tbody>
                 </table>
             @empty
-                <p>No rank 1 results available.</p>
+                <p>No @if ($limits[$type] === 1) rank 1 @else top {{ $limits[$type] }} @endif results available.</p>
             @endforelse
         </section>
     @endforeach
