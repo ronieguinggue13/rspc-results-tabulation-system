@@ -18,6 +18,10 @@ class AcademyLocalAiService
         if (! $disk->exists($item->path)) {
             throw new RuntimeException('The uploaded file is unavailable.');
         }
+        $extension = strtolower(pathinfo($item->path, PATHINFO_EXTENSION));
+        if (! in_array($extension, ['pdf', 'png', 'jpg', 'jpeg'], true)) {
+            throw new RuntimeException('Local AI analysis currently supports PDF, PNG and JPEG files only.');
+        }
         $tagResponse = Http::timeout(5)->withoutRedirecting()->withOptions(['proxy' => ''])
             ->get('http://127.0.0.1:11434/api/tags')->throw()->json();
         $models = collect($tagResponse['models'] ?? [])->pluck('name')->all();
@@ -33,7 +37,6 @@ class AcademyLocalAiService
         }
         try {
             $source = $disk->path($item->path);
-            $extension = strtolower(pathinfo($item->path, PATHINFO_EXTENSION));
             if ($extension === 'pdf') {
                 $info = new Process([config('academy_ai.pdfinfo', 'pdfinfo'), $source]);
                 $info->setTimeout(30)->mustRun();

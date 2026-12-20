@@ -141,6 +141,43 @@ class AcademyTest extends TestCase
         Storage::disk('local')->assertExists($analysis['pages'][0]['path']);
     }
 
+    public function test_learning_resources_support_document_uploads_and_optional_image_analysis(): void
+    {
+        Storage::fake('local');
+        Role::findOrCreate('registrar', 'web');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $this->actingAs($registrar);
+
+        foreach ([
+            ['notes.txt', 'text/plain'],
+            ['guide.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+        ] as [$name, $mime]) {
+            $this->post(route('academy.library.store'), [
+                'kind' => 'resource', 'title' => $name, 'file' => UploadedFile::fake()->create($name, 1, $mime),
+            ])->assertSessionHasNoErrors();
+        }
+        $text = AcademyLibraryItem::where('title', 'notes.txt')->firstOrFail();
+        $this->post(route('academy.library.inspect', $text))
+            ->assertSessionHasErrors(['analysis' => 'Local processing failed. Local AI analysis currently supports PDF, PNG and JPEG files only. No official scores were changed.']);
+        $this->assertNull($text->fresh()->analysis);
+
+        $this->post(route('academy.library.store'), [
+            'kind' => 'resource', 'title' => 'Image guide', 'file' => UploadedFile::fake()->image('guide.png'),
+        ])->assertSessionHasNoErrors();
+        $image = AcademyLibraryItem::where('title', 'Image guide')->firstOrFail();
+        Http::preventStrayRequests();
+        Http::fake([
+            '127.0.0.1:11434/api/tags' => Http::response(['models' => [['name' => 'glm-ocr:latest'], ['name' => 'qwen2.5vl:7b']]]),
+            '127.0.0.1:11434/api/generate' => Http::response(['response' => 'Writing guide']),
+            '127.0.0.1:11434/api/chat' => Http::response(['message' => ['content' => '{"fields":[],"assessment":"Review this guide."}']]),
+        ]);
+        $this->post(route('academy.library.inspect', $image))->assertSessionHasNoErrors();
+        $this->assertTrue($image->fresh()->analysis['review_required']);
+        $this->get(route('academy.library.index'))->assertSee('Local AI analysis for DOCX and TXT is not available.')
+            ->assertSee('Review this guide.');
+    }
+
     public function test_pdf_conversion_processes_every_page_with_page_references(): void
     {
         $finder = new \Symfony\Component\Process\ExecutableFinder;

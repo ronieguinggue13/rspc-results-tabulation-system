@@ -36,7 +36,7 @@ class AcademyLibraryController extends Controller
             'kind' => ['required', Rule::in(['resource', 'winner', 'score_sheet'])],
             'title' => ['required', 'string', 'max:200'],
             'contestant_id' => ['nullable', 'required_if:kind,winner', 'prohibited_unless:kind,winner', 'integer', 'exists:contestants,id'],
-            'file' => ['required', 'file', 'mimes:pdf,png,jpg,jpeg', 'max:10240'],
+            'file' => ['required', 'file', 'mimes:pdf,png,jpg,jpeg,docx,txt', 'extensions:pdf,png,jpg,jpeg,docx,txt', 'max:10240'],
         ]);
         if ($data['kind'] === 'winner' && ! Contestant::query()->whereKey($data['contestant_id'])
             ->where('full_name', '!=', 'NO ENTRY')
@@ -83,7 +83,6 @@ class AcademyLibraryController extends Controller
 
     public function inspect(Request $request, AcademyLibraryItem $item, AcademyLocalAiService $ai): RedirectResponse
     {
-        abort_unless(in_array($item->kind, ['winner', 'score_sheet'], true), 422);
         if ($item->kind === 'winner' && (! $item->contestant_id || ! Contestant::query()->whereKey($item->contestant_id)
             ->where('full_name', '!=', 'NO ENTRY')
             ->whereHas('finalResult', fn ($query) => $query->where('final_rank', 1)->where('is_disqualified', false))

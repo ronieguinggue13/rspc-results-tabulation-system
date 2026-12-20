@@ -17,7 +17,7 @@
                         @foreach ($winners as $winner)<option value="{{ $winner->id }}">{{ $winner->contest->category->name }} · {{ $winner->contest->level }} / {{ $winner->contest->language }} · {{ $winner->full_name }} · {{ $winner->division->name }}</option>@endforeach
                     </select>
                 </label>
-                <label class="block text-sm">PDF, PNG or JPEG (maximum 10 MB)<input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" required class="block"></label>
+                <label class="block text-sm">PDF, PNG, JPEG, DOCX or TXT (maximum 10 MB)<input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.txt" required class="block"></label>
                 <button class="rounded-md bg-indigo-700 px-4 py-2 text-white">Upload</button>
             </form>
         </section>
@@ -25,7 +25,7 @@
             <h3 class="font-semibold">Library files</h3>
             <ul class="mt-3 space-y-2">@forelse ($items as $item)
                 <li class="border-t py-3"><a href="{{ route('academy.library.download', $item) }}" class="text-indigo-700">{{ $item->title }}</a> · {{ match ($item->kind) { 'resource' => 'Learning resource', 'winner' => 'Top 1 output', 'score_sheet' => 'Scanned judging sheet' } }} @if ($item->contestant) · {{ $item->contestant->contest->category->name }} · {{ $item->contestant->full_name }} @endif
-                    @if ($item->kind !== 'resource')
+                    @if (in_array(strtolower(pathinfo($item->path, PATHINFO_EXTENSION)), ['pdf', 'png', 'jpg', 'jpeg'], true))
                         <form method="POST" action="{{ route('academy.library.inspect', $item) }}" class="my-2">@csrf<button class="rounded-md border border-indigo-700 px-3 py-1 text-indigo-700">Run local OCR and advisory analysis</button></form>
                         @foreach ($item->analysis['pages'] ?? [] as $page)
                             <details class="mt-2"><summary class="cursor-pointer">Page {{ $page['page'] }} — unverified; human review required</summary>
@@ -39,6 +39,8 @@
                                 </div>
                             </details>
                         @endforeach
+                    @else
+                        <p class="mt-2 text-sm text-gray-600">Local AI analysis for DOCX and TXT is not available.</p>
                     @endif
                 </li>
             @empty <li>No library files uploaded.</li> @endforelse</ul>
