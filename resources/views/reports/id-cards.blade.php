@@ -6,6 +6,7 @@
     <title>{{ $title }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
+        @page { size: A4 portrait; margin: 12mm; }
         body { margin: 0; font-family: "Bookman Old Style", "URW Bookman", serif; background: #e5e7eb; color: #111827; }
         .toolbar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; padding: 12px 20px; background: #fff; border-bottom: 1px solid #d1d5db; }
         .toolbar button { border: 0; border-radius: 6px; background: #4338ca; color: #fff; padding: 10px 16px; font-weight: 700; cursor: pointer; }
@@ -15,30 +16,38 @@
         .filters .filter-button { background: #fff; color: #3730a3; border: 1px solid #4338ca; }
         .page-heading { text-align: center; padding: 18px 12px 8px; }
         .page-heading h1 { margin: 0; font-size: 20px; text-transform: uppercase; }
-        .cards { max-width: 900px; margin: 12px auto 30px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-        .id-card { height: 250px; box-sizing: border-box; overflow: hidden; border: 2px solid #1f2937; border-radius: 12px; background: #fff; display: grid; grid-template-columns: 1fr 110px; }
-        .card-main { padding: 18px 16px; display: flex; flex-direction: column; }
-        .brand { color: #3730a3; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
-        .role { margin-top: 14px; color: #fff; background: #4338ca; align-self: flex-start; border-radius: 999px; padding: 5px 10px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
-        .name { margin: 12px 0 4px; font-size: 18px; line-height: 1.15; font-weight: 800; text-transform: uppercase; }
-        .detail { font-size: 11px; line-height: 1.35; }
-        .identifier { margin-top: auto; font-size: 12px; font-weight: 800; border-top: 1px solid #d1d5db; padding-top: 8px; }
-        .qr-side { background: #f8fafc; border-left: 1px solid #d1d5db; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px; }
-        .qr-side canvas { width: 92px !important; height: 92px !important; }
-        .qr-side span { margin-top: 6px; font-size: 9px; text-transform: uppercase; }
-        @media (max-width: 760px) { .cards { grid-template-columns: 1fr; padding: 0 12px; } }
+        .cards { max-width: 7in; margin: 12px auto 30px; display: grid; grid-template-columns: repeat(auto-fit, 2in); gap: .12in; }
+        .card-wrap { width: 2in; break-inside: avoid; }
+        .id-card { width: 2in; height: 3in; box-sizing: border-box; overflow: hidden; overflow-wrap: anywhere; border: 2px solid #1f2937; border-radius: 8px; background: #fff; padding: .08in; }
+        .card-main { min-height: 100%; display: flex; flex-direction: column; transform-origin: top left; }
+        .brand { color: #3730a3; font-size: 9px; font-weight: 700; text-transform: uppercase; }
+        .role { margin-top: 5px; color: #4338ca; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+        .name { margin: 5px 0; font-size: 13px; line-height: 1.1; font-weight: 800; text-transform: uppercase; }
+        .detail, .identifier { font-size: 9px; line-height: 1.2; }
+        .identifier { font-weight: 800; }
+        .stars { color: #a16207; font-size: 15px; line-height: 1.1; }
+        .qr-side { margin-top: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .qr-side canvas { width: .65in !important; height: .65in !important; }
+        .qr-side span { font-size: 8px; text-transform: uppercase; }
+        .history-controls { margin-top: 5px; font-size: 11px; }
+        .history-controls label { display: block; }
         @media print {
             body { background: #fff; }
             .toolbar { display: none; }
             .page-heading { padding: 0 0 10px; }
-            .cards { max-width: none; margin: 0; gap: 12px; }
-            .id-card { break-inside: avoid; height: 230px; }
+            .cards { max-width: none; margin: 0; grid-template-columns: repeat(3, 2in); }
+            .history-controls { display: none; }
         }
     </style>
 </head>
 <body>
+    <div data-checkbox-save-group data-checkbox-save-refresh-note=" Reload the page to refresh the stars.">
     <div class="toolbar">
         <strong>RSPC ID Cards</strong>
+        <p>2 × 3 inches; print at actual size (100%). Stars show the highest recorded learner or coach status: multi-year NSPC placer 5, NSPC placer 4, Academy alumnus 3, otherwise new 2.</p>
+        @if (session('status'))<p role="status">{{ session('status') }}</p>@endif
+        @if ($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+        <x-checkbox-save-all />
         @isset($divisions)
             <form method="GET" action="{{ route('admin.reports.id-cards') }}" class="filters">
                 <label>
@@ -84,11 +93,13 @@
     <main class="cards">
         @forelse ($cards as $card)
             @php($qrColor = $card['kind'] === 'Coach' ? '#dc2626' : ($card['kind'] === 'Learner-Contestant' ? '#2563eb' : '#15803d'))
-            <article class="id-card">
-                <section class="card-main">
+            <div class="card-wrap">
+            <article class="id-card" data-id-card>
+                <section class="card-main" data-id-card-content>
                     <div class="brand">Regional Schools Press Conference</div>
                     <div class="role">{{ $card['kind'] }}</div>
                     <h2 class="name">{{ $card['name'] }}</h2>
+                    @if (isset($card['stars']))<div class="stars" role="img" aria-label="{{ $card['stars'] }} stars" data-star-count="{{ $card['stars'] }}">@for ($star = 0; $star < $card['stars']; $star++)&#9733;@endfor</div>@endif
                     @if ($card['detail'])
                         <div class="detail">{{ $card['detail'] }}</div>
                     @endif
@@ -99,16 +110,35 @@
                         <div class="detail">{{ $card['event'] }}</div>
                     @endif
                     <div class="identifier">{{ $card['identifier'] }}</div>
+                    <aside class="qr-side">
+                        <canvas data-qr-payload="{{ $card['payload'] }}" data-qr-color="{{ $qrColor }}"></canvas>
+                        <span>Scan ID</span>
+                    </aside>
                 </section>
-                <aside class="qr-side">
-                    <canvas data-qr-payload="{{ $card['payload'] }}" data-qr-color="{{ $qrColor }}"></canvas>
-                    <span>Scan ID</span>
-                </aside>
             </article>
+            @if (isset($card['flag_inputs']))
+                <details class="history-controls">
+                    <summary>Set participant history</summary>
+                    <form method="POST" action="{{ route('admin.reports.id-cards.flags') }}" data-checkbox-save-form data-checkbox-save-label="{{ $card['name'] }}">
+                        @csrf
+                        @foreach ($card['flag_inputs'] as $field => $value)<input type="hidden" name="{{ $field }}" value="{{ $value }}">@endforeach
+                        <input type="hidden" name="is_nspc_placer" value="0">
+                        <label><input type="checkbox" name="is_nspc_placer" value="1" @checked($card['flag']?->is_nspc_placer)> NSPC placer</label>
+                        <input type="hidden" name="is_multi_year_nspc_placer" value="0">
+                        <label><input type="checkbox" name="is_multi_year_nspc_placer" value="1" @checked($card['flag']?->is_multi_year_nspc_placer)> Multi-year NSPC placer</label>
+                        <input type="hidden" name="is_academy_alumnus" value="0">
+                        <label><input type="checkbox" name="is_academy_alumnus" value="1" @checked($card['flag']?->is_academy_alumnus)> Academy alumna/alumnus</label>
+                        <button type="submit">Save participant history</button>
+                    </form>
+                </details>
+            @endif
+            </div>
         @empty
             <p>No ID-card records are available.</p>
         @endforelse
     </main>
+    </div>
+    @include('components.id-card-fit')
 </body>
 <script>
     const contestType = document.getElementById('id-card-contest-type');
@@ -127,7 +157,7 @@
     }
 
     function printIdCards() {
-        Promise.resolve(window.qrCardsReady).then(() => window.print());
+        Promise.resolve(window.qrCardsReady).then(() => { window.fitIdCards(); window.print(); });
     }
 </script>
 </html>

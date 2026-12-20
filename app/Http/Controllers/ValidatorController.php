@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Contest;
+use App\Models\ContestCategory;
 use App\Models\ContestPhaseVerification;
 use App\Models\FinalResult;
 use App\Models\JudgeScoreSheet;
@@ -82,6 +83,8 @@ class ValidatorController extends Controller
             'resultStatus' => $resultStatus,
             'levels' => $levels,
             'media' => $media,
+            'printCategories' => ContestCategory::query()->whereIn('id', $contests->pluck('category_id')->unique())->orderBy('name')->get()
+                ->reject(fn (ContestCategory $category): bool => $encodedCategoryIds->contains($category->id)),
         ]);
     }
 
@@ -480,6 +483,23 @@ class ValidatorController extends Controller
         ]);
     }
 
+    public function printCategoryComparisons(Request $request, PhaseResultsComparisonService $comparison, ScoreSheetEncoderService $encoders): View
+    {
+        $categories = $this->printCategories($request);
+        abort_if($categories->contains(fn (ContestCategory $category): bool => $category->type !== 'individual'), 422);
+        $contests = Contest::query()->with('category')
+            ->whereIn('category_id', $categories->modelKeys())
+            ->orderBy('category_id')->orderBy('level')->orderBy('language')->orderBy('id')->get();
+        $documents = $contests->map(fn (Contest $contest): array => [
+            'contest' => $contest,
+            'phaseComparison' => $comparison->forContest($contest, verifiedOnly: true),
+            'sheetEncoders' => $encoders->forContest($contest),
+        ]);
+        $emptyCategories = $categories->reject(fn (ContestCategory $category): bool => $contests->contains('category_id', $category->id));
+
+        return view('validator.print-phase-comparison', compact('documents', 'emptyCategories'));
+    }
+
     public function printPhaseResults(Contest $contest, int $phase, ScoreSheetEncoderService $encoders): View
     {
         abort_unless(
@@ -534,6 +554,50 @@ class ValidatorController extends Controller
                 'sheetEncoders' => $sheetEncoders,
             ]);
         });
+    }
+
+    public function printCategoryResults(Request $request, ScoreSheetEncoderService $encoders): View
+    {
+        $categories = $this->printCategories($request);
+
+        return DB::transaction(function () use ($categories, $encoders): View {
+            $contests = Contest::query()->whereIn('category_id', $categories->modelKeys())
+                ->whereNotNull('validator_confirmed_at')->whereIn('status', ['locked', 'published'])
+                ->orderBy('category_id')->orderBy('level')->orderBy('language')->orderBy('id')
+                ->lockForUpdate()->get();
+            $contests->load(['category', 'validator']);
+            $documents = $contests->map(function (Contest $contest) use ($encoders): array {
+                $document = [
+                    'contest' => $contest,
+                    'phase' => null,
+                    'results' => $this->finalResultsForPrinting($contest),
+                    'validator' => $contest->validator,
+                    'validatedAt' => $contest->validator_confirmed_at,
+                    'sheetEncoders' => collect($encoders->forContest($contest))
+                        ->filter(fn (array $sheet): bool => $sheet['status'] === 'submitted'),
+                ];
+                $contest->update(['confirmed_results_printed_at' => now()]);
+
+                return $document;
+            });
+            $emptyCategories = $categories->reject(fn (ContestCategory $category): bool => $contests->contains('category_id', $category->id));
+
+            return view('validator.validated-results', compact('documents', 'emptyCategories'));
+        });
+    }
+
+    private function printCategories(Request $request): Collection
+    {
+        $validated = $request->validate([
+            'category_ids' => ['required', 'array', 'min:1', 'max:100'],
+            'category_ids.*' => ['required', 'integer', 'distinct', 'exists:contest_categories,id'],
+        ]);
+        $categories = ContestCategory::query()->whereIn('id', $validated['category_ids'])->orderBy('name')->get();
+        foreach ($categories as $category) {
+            abort_if($this->hasEncodedInCategoryId($category->id, (int) $request->user()->id), 403);
+        }
+
+        return $categories;
     }
 
     public function printPreliminaryRanking(Contest $contest, ScoreSheetEncoderService $encoders): View
@@ -640,8 +704,13 @@ class ValidatorController extends Controller
 
     private function hasEncodedInCategory(Contest $contest, int $userId): bool
     {
+        return $this->hasEncodedInCategoryId($contest->category_id, $userId);
+    }
+
+    private function hasEncodedInCategoryId(int $categoryId, int $userId): bool
+    {
         $assignedAsJudge = Contest::query()
-            ->where('category_id', $contest->category_id)
+            ->where('category_id', $categoryId)
             ->whereHas('judges', fn ($query) => $query->where('judges.user_id', $userId))
             ->exists();
 
@@ -651,7 +720,7 @@ class ValidatorController extends Controller
 
         return JudgeScoreSheet::query()
             ->whereHas('judge', fn ($query) => $query->where('user_id', $userId))
-            ->whereHas('contest', fn ($query) => $query->where('category_id', $contest->category_id))
+            ->whereHas('contest', fn ($query) => $query->where('category_id', $categoryId))
             ->exists();
     }
 }

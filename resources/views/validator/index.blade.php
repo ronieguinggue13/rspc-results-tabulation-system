@@ -33,6 +33,30 @@
                 <a href="{{ route('validator.index') }}" class="px-2 py-2 text-sm text-indigo-700">Clear</a>
             </form>
 
+            <section class="rounded-lg bg-white p-4 shadow-sm">
+                <h3 class="font-semibold">Print multiple categories</h3>
+                <p class="mt-1 text-sm text-gray-600">Includes every level and medium in the selected categories, regardless of the filters above. Categories you judged or encoded are unavailable.</p>
+                <div class="mt-3 grid gap-4 md:grid-cols-2">
+                    <form method="GET" action="{{ route('validator.categories.results') }}" target="_blank">
+                        <label class="block text-sm">Categories for confirmed results
+                            <select name="category_ids[]" multiple required size="6" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
+                                @foreach ($printCategories as $category)<option value="{{ $category->id }}">{{ $category->name }} ({{ str_replace('_', ' ', $category->type) }})</option>@endforeach
+                            </select>
+                        </label>
+                        <button class="mt-2 rounded-md border border-indigo-700 px-3 py-2 text-sm text-indigo-700">Print selected confirmed results</button>
+                    </form>
+                    <form method="GET" action="{{ route('validator.categories.phase-comparison') }}" target="_blank">
+                        <label class="block text-sm">Individual categories for comparative phase results
+                            <select name="category_ids[]" multiple required size="6" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
+                                @foreach ($printCategories->where('type', 'individual') as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach
+                            </select>
+                        </label>
+                        <button class="mt-2 rounded-md border border-indigo-700 px-3 py-2 text-sm text-indigo-700">Print selected phase comparisons</button>
+                    </form>
+                </div>
+                <p class="mt-2 text-xs text-gray-600">Hold Ctrl (or Command on Mac) to select multiple categories. Only confirmed final results and verified phase scores are printed.</p>
+            </section>
+
             <section class="overflow-hidden rounded-lg bg-white shadow-sm" x-data="{ contestType: '' }">
                 <div class="border-b border-gray-200 px-6 py-4">
                     <h3 class="text-lg font-semibold text-gray-900">Confirm Results and Lock</h3>

@@ -159,7 +159,8 @@ class AcademyRegistrarController extends Controller
 
         $checklists = AcademyDocumentChecklist::query()->get()->keyBy('participant_key');
         $rows = $rosterFilters->apply($this->attendanceRows($cliniquing, $automatic, $attendance), $filters, $checklists);
-        $cards = $rows->groupBy('participant_key')->map(function (Collection $group, string $key): array {
+        $flags = AcademyLearnerFlag::query()->whereIn('participant_key', $rows->pluck('participant_key')->unique())->get()->keyBy('participant_key');
+        $cards = $rows->groupBy('participant_key')->map(function (Collection $group, string $key) use ($flags): array {
             $row = $group->first();
             $codes = $group->pluck('category_code')->filter()->flatMap(fn (string $code): array => explode(', ', $code))->unique()->values()->all();
             $identifier = 'CRJA-'.strtoupper(substr(hash('sha256', $key), 0, 16));
@@ -176,6 +177,8 @@ class AcademyRegistrarController extends Controller
                 'school' => $row['school'],
                 'codes' => implode(', ', $codes),
                 'identifier' => $identifier,
+                'stars' => in_array($row['participant_type'], ['learner', 'coach'], true)
+                    ? AcademyLearnerFlag::starsFor($flags->get($key)) : null,
             ];
         })->values();
 

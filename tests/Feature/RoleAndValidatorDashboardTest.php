@@ -224,6 +224,64 @@ class RoleAndValidatorDashboardTest extends TestCase
         $this->get(route('validator.index', ['result_status' => 'awaiting']))->assertSee('LOCKED EVENT');
     }
 
+    public function test_validator_prints_selected_categories_without_bypassing_confirmation_or_conflict_checks(): void
+    {
+        foreach (['validator', 'judge', 'registrar'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $validator = User::factory()->create();
+        $validator->assignRole(['validator', 'judge']);
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $category = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'Batch News']);
+        $otherCategory = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'Batch Editorial']);
+        $groupCategory = ContestCategory::factory()->create(['type' => 'group', 'name' => 'Batch Group']);
+        $restricted = ContestCategory::factory()->create(['type' => 'individual', 'name' => 'Restricted Event']);
+        $confirmed = Contest::factory()->for($category, 'category')->create([
+            'level' => 'Elementary', 'language' => 'English', 'status' => 'locked',
+            'validator_confirmed_at' => now(), 'validator_confirmed_by' => $validator->id,
+        ]);
+        $confirmedOtherLevel = Contest::factory()->for($category, 'category')->create([
+            'level' => 'Secondary', 'language' => 'Filipino', 'status' => 'published',
+            'validator_confirmed_at' => now(), 'validator_confirmed_by' => $validator->id,
+        ]);
+        $pending = Contest::factory()->for($otherCategory, 'category')->create(['status' => 'ongoing']);
+        $group = Contest::factory()->for($groupCategory, 'category')->create([
+            'status' => 'locked', 'validator_confirmed_at' => now(), 'validator_confirmed_by' => $validator->id,
+        ]);
+        $restrictedContest = Contest::factory()->for($restricted, 'category')->create([
+            'status' => 'locked', 'validator_confirmed_at' => now(), 'validator_confirmed_by' => $validator->id,
+        ]);
+        $judge = Judge::factory()->create(['user_id' => $validator->id]);
+        $restrictedContest->judges()->attach($judge->id, ['phase' => 1]);
+        foreach ([[$confirmed, 'First Learner'], [$confirmedOtherLevel, 'Other Level Learner'], [$group, 'Group Entry'], [$pending, 'Pending Learner']] as [$contest, $name]) {
+            $entry = Contestant::factory()->for($contest)->create(['full_name' => $name]);
+            FinalResult::create(['contest_id' => $contest->id, 'contestant_id' => $entry->id, 'final_rank' => 1]);
+            if ($contest->is($confirmed)) {
+                ContestPhaseVerification::create(['contest_id' => $contest->id, 'phase' => 1, 'verified_by' => $validator->id, 'verified_at' => now()]);
+                PhaseResult::create(['contest_id' => $contest->id, 'contestant_id' => $entry->id, 'phase' => 1, 'total_score' => 81.23, 'rank' => 1]);
+                PhaseResult::create(['contest_id' => $contest->id, 'contestant_id' => $entry->id, 'phase' => 2, 'total_score' => 97.31, 'rank' => 1]);
+            }
+        }
+        $resultsUrl = route('validator.categories.results', ['category_ids' => [$category->id, $groupCategory->id, $otherCategory->id]]);
+        $comparisonUrl = route('validator.categories.phase-comparison', ['category_ids' => [$category->id, $otherCategory->id]]);
+        $this->actingAs($registrar)->get($resultsUrl)->assertForbidden();
+        $this->actingAs($validator)->get(route('validator.index'))->assertSee('Print selected confirmed results')->assertSee('Print selected phase comparisons');
+        $this->get(route('validator.categories.results', ['category_ids' => [$category->id, $restricted->id]]))->assertForbidden();
+        $this->assertNull($confirmed->fresh()->confirmed_results_printed_at);
+        $this->get($resultsUrl)->assertOk()->assertSee('First Learner')->assertSee('Other Level Learner')
+            ->assertSee('Group Entry')->assertDontSee('Pending Learner')->assertSee('No confirmed results available for Batch Editorial');
+        $this->assertNotNull($confirmed->fresh()->confirmed_results_printed_at);
+        $this->assertNotNull($confirmedOtherLevel->fresh()->confirmed_results_printed_at);
+        $this->assertNotNull($group->fresh()->confirmed_results_printed_at);
+        $this->assertNull($pending->fresh()->confirmed_results_printed_at);
+        $this->get($comparisonUrl)->assertOk()->assertSee('First Learner')->assertSee('81.23')
+            ->assertSee('Not verified; results are not included.')->assertDontSee('97.31');
+        $this->get(route('validator.categories.phase-comparison', ['category_ids' => [$restricted->id]]))->assertForbidden();
+        $this->get(route('validator.categories.phase-comparison', ['category_ids' => [$groupCategory->id]]))->assertStatus(422);
+        $this->get(route('validator.categories.results'))->assertSessionHasErrors('category_ids');
+    }
+
     public function test_validator_can_print_last_saved_ranking_before_lock_without_confirming_it(): void
     {
         Role::findOrCreate('validator', 'web');

@@ -9,6 +9,7 @@ use App\Exports\JudgeScoreSheetExport;
 use App\Exports\OfficialResultsExport;
 use App\Exports\OverallStandingsExport;
 use App\Models\AcademyTwg;
+use App\Models\AcademyLearnerFlag;
 use App\Models\AnnouncedRankOverride;
 use App\Models\AuditLog;
 use App\Models\Contest;
@@ -21,6 +22,7 @@ use App\Models\SchoolOfficeOption;
 use App\Models\TeamMember;
 use App\Models\User;
 use App\Services\AutomaticLearnerSelectionService;
+use App\Services\AcademyAttendanceService;
 use App\Services\CliniquingLearnersService;
 use App\Services\Reports\ReportDataService;
 use App\Support\CoachList;
@@ -41,7 +43,10 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ReportController extends Controller
 {
-    public function __construct(private readonly CliniquingLearnersService $cliniquing) {}
+    public function __construct(
+        private readonly CliniquingLearnersService $cliniquing,
+        private readonly AcademyAttendanceService $academyAttendance,
+    ) {}
 
     public function topFive(AutomaticLearnerSelectionService $automaticSelections): View
     {
@@ -755,7 +760,7 @@ class ReportController extends Controller
             if (in_array($selectedRole, [null, 'coach'], true)) {
                 foreach ($contestants as $contestant) {
                     foreach ($this->coachAssignments($contestant) as $assignment) {
-                        $key = strtolower($assignment['name'].'|'.$assignment['school'].'|'.$contestant->contest_id);
+                        $key = $assignment['participant_key'].'|'.$contestant->contest_id;
                         $coaches[$key] ??= [
                             'contestant' => $contestant,
                             ...$assignment,
@@ -767,6 +772,8 @@ class ReportController extends Controller
                     $identifier = 'COACH-'.strtoupper(substr(hash('sha256', $coach['name'].'|'.$coach['school']), 0, 8));
                     $cards[] = [
                         'kind' => 'Coach',
+                        'participant_key' => $coach['participant_key'],
+                        'flag_inputs' => $coach['flag_inputs'],
                         'name' => $coach['name'],
                         'identifier' => $identifier,
                         'detail' => $coach['school'],
@@ -884,7 +891,7 @@ class ReportController extends Controller
 
         return view('reports.id-cards', [
             'title' => 'ID Card Printing',
-            'cards' => $cards,
+            'cards' => $this->withCardFlags($cards),
             'contest' => null,
             'filters' => $filters,
             'divisions' => Division::query()->orderBy('code')->get(),
@@ -910,7 +917,7 @@ class ReportController extends Controller
         $coaches = [];
         foreach ($contestants as $contestant) {
             foreach ($this->coachAssignments($contestant) as $assignment) {
-                $key = strtolower($assignment['name'].'|'.$assignment['school']);
+                $key = $assignment['participant_key'];
                 $coaches[$key] ??= $assignment;
             }
         }
@@ -919,6 +926,8 @@ class ReportController extends Controller
             $identifier = 'COACH-'.strtoupper(substr(hash('sha256', $coach['name'].'|'.$coach['school']), 0, 8));
             $cards[] = [
                 'kind' => 'Coach',
+                'participant_key' => $coach['participant_key'],
+                'flag_inputs' => $coach['flag_inputs'],
                 'name' => $coach['name'],
                 'identifier' => $identifier,
                 'detail' => $coach['school'],
@@ -936,7 +945,7 @@ class ReportController extends Controller
 
         return view('reports.id-cards', [
             'title' => 'Learner-Contestant & Coach ID Cards',
-            'cards' => $cards,
+            'cards' => $this->withCardFlags($cards),
             'contest' => $contest,
         ]);
     }
@@ -1040,6 +1049,8 @@ class ReportController extends Controller
         if ($contest->category->type === 'group') {
             return $contestant->teamMembers->map(fn (TeamMember $member): array => [
                 'kind' => 'Learner-Contestant',
+                'participant_key' => AcademyAttendanceService::learnerKey($member),
+                'flag_inputs' => ['participant_type' => 'learner', 'contestant_id' => $contestant->id, 'team_member_id' => $member->id],
                 'name' => $member->name,
                 'identifier' => $contestant->registration_id,
                 'detail' => $contestant->division->code.' · '.$contestant->division->name.' · '.$member->role,
@@ -1059,6 +1070,10 @@ class ReportController extends Controller
 
         return [[
             'kind' => 'Learner-Contestant',
+            ...($contest->category->type === 'individual' ? [
+                'participant_key' => AcademyAttendanceService::learnerKey($contestant),
+                'flag_inputs' => ['participant_type' => 'learner', 'contestant_id' => $contestant->id],
+            ] : []),
             'name' => $contestant->full_name,
             'identifier' => $contestant->registration_id,
             'detail' => $contestant->division->code.' · '.$contestant->division->name,
@@ -1089,9 +1104,28 @@ class ReportController extends Controller
         }
 
         foreach (CoachList::parse($contestant->coach) as $name) {
-            $assignments[strtolower($name.'|'.$school)] = ['name' => $name, 'school' => $school];
+            $assignments[strtolower($name.'|'.$school)] = [
+                'name' => $name,
+                'school' => $school,
+                'participant_key' => $this->academyAttendance->coachKey($contestant->division_id, $contestant->school, $name),
+                'flag_inputs' => ['participant_type' => 'coach', 'contestant_id' => $contestant->id, 'coach_name' => $name],
+            ];
         }
 
         return array_values($assignments);
+    }
+
+    private function withCardFlags(array $cards): array
+    {
+        $keys = array_column($cards, 'participant_key');
+        $flags = AcademyLearnerFlag::query()->whereIn('participant_key', $keys)->get()->keyBy('participant_key');
+        foreach ($cards as &$card) {
+            if (isset($card['participant_key'])) {
+                $card['flag'] = $flags->get($card['participant_key']);
+                $card['stars'] = AcademyLearnerFlag::starsFor($card['flag']);
+            }
+        }
+
+        return $cards;
     }
 }

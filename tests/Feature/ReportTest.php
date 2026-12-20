@@ -370,9 +370,9 @@ class ReportTest extends TestCase
         $memberLearner = LearnerContestant::create(['full_name' => 'SELECTED MEMBER', 'lrn' => '009876543210']);
         $person = Contestant::factory()->for($individual)->for($division)->create([
             'full_name' => 'AUTO LEARNER', 'gender' => 'Female', 'school' => '=Example School',
-            'learner_contestant_id' => $individualLearner->id,
+            'learner_contestant_id' => $individualLearner->id, 'school_paper_name' => 'The Example',
         ]);
-        $team = Contestant::factory()->for($group)->for($division)->create();
+        $team = Contestant::factory()->for($group)->for($division)->create(['school_paper_name' => 'Team Paper']);
         TeamMember::factory()->for($team, 'contestant')->create([
             'name' => 'SELECTED MEMBER', 'gender' => 'Male', 'school' => 'MEMBER SCHOOL',
             'learner_contestant_id' => $memberLearner->id, 'is_in_enhancement_cliniquing' => true,
@@ -392,7 +392,8 @@ class ReportTest extends TestCase
         $this->actingAs($admin)->get(route('admin.reports.cliniquing'))
             ->assertOk()->assertSee('Convert to attendance sheet')->assertSee('Export to Excel')
             ->assertSee('Gender/Sex')->assertSee('001234567890')->assertSee('009876543210')
-            ->assertSee('Female')->assertSee('Male')->assertSee('NO LRN MEMBER')->assertDontSee('Signature');
+            ->assertSee('Female')->assertSee('Male')->assertSee('NO LRN MEMBER')->assertSee('School Paper / Station')
+            ->assertSee('The Example')->assertSee('Team Paper')->assertDontSee('Signature');
         $this->get(route('admin.reports.cliniquing', ['attendance' => 1]))
             ->assertOk()->assertSee('Attendance Sheet')->assertSee('Signature')->assertSee('Back to list')
             ->assertSee('AUTO LEARNER')->assertSee('SELECTED MEMBER')->assertSee('NO LRN MEMBER');
@@ -411,17 +412,37 @@ class ReportTest extends TestCase
                 $this->assertSame('Female', $sheet->getCell('D2')->getValue());
                 $this->assertSame('=Example School', $sheet->getCell('F2')->getValue());
                 $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('F2')->getDataType());
+                $this->assertSame('School Paper / Station', $sheet->getCell('G1')->getValue());
+                $this->assertSame('The Example', $sheet->getCell('G2')->getValue());
+                $this->assertSame('Team Paper', $sheet->getCell('G3')->getValue());
                 $this->assertSame('009876543210', $sheet->getCell('C3')->getValue());
                 $this->assertSame('Male', $sheet->getCell('D3')->getValue());
                 $this->assertSame('MEMBER SCHOOL', $sheet->getCell('F3')->getValue());
                 $this->assertNull($sheet->getCell('C4')->getValue());
                 $this->assertSame(3, $sheet->getCell('A4')->getValue());
-                $this->assertSame($attendance ? 'Signature' : null, $sheet->getCell('M1')->getValue());
-                $this->assertNull($sheet->getCell('M2')->getValue());
+                $this->assertSame($attendance ? 'Signature' : null, $sheet->getCell('N1')->getValue());
+                $this->assertNull($sheet->getCell('N2')->getValue());
             } finally {
                 unlink($path);
             }
         }
+    }
+
+    public function test_broadcast_station_is_shown_on_memo_and_attendance_reports(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $contest = Contest::factory()->for(
+            ContestCategory::factory()->create(['type' => 'group', 'name' => 'Radio Script Writing & Broadcasting']), 'category'
+        )->create();
+        $team = Contestant::factory()->for($contest)->create(['station_name' => 'Station Twelve', 'school_paper_name' => null]);
+        TeamMember::factory()->for($team, 'contestant')->create(['name' => 'Broadcast Learner', 'is_in_enhancement_cliniquing' => true]);
+        FinalResult::create(['contest_id' => $contest->id, 'contestant_id' => $team->id, 'final_rank' => 1]);
+
+        $this->actingAs($admin)->get(route('admin.reports.memo-ready'))->assertSee('School Paper / Station')->assertSee('Station Twelve');
+        $this->get(route('admin.reports.cliniquing', ['attendance' => 1]))->assertSee('School Paper / Station')->assertSee('Station Twelve');
+        $this->get(route('academy.registrar.attendance', ['date' => '2026-12-19']))->assertSee('School Paper / Station')->assertSee('Station Twelve');
     }
 
     public function test_empty_cliniquing_attendance_sheet_displays_no_learners(): void
@@ -432,7 +453,7 @@ class ReportTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.reports.cliniquing', ['attendance' => 1]))
             ->assertOk()->assertSee('Signature')->assertSee('No learners selected for enhancement cliniquing.')
-            ->assertSee('colspan="13"', false);
+            ->assertSee('colspan="14"', false);
     }
 
     public function test_memo_ready_delegates_list_includes_only_eligible_first_place_individuals_and_teams(): void
@@ -490,7 +511,7 @@ class ReportTest extends TestCase
         foreach ([1, 2, 3, 4, 5, 6] as $rank) {
             $entry = Contestant::factory()->for($division)->for($groupContest)->create([
                 'school' => 'Group School',
-                'coach' => 'Group Coach',
+                'coach' => 'Group Coach', 'school_paper_name' => 'Group Paper',
             ]);
             TeamMember::factory()->for($entry, 'contestant')->create([
                 'name' => "Group Member Rank {$rank}",
@@ -583,6 +604,7 @@ class ReportTest extends TestCase
             ->assertSee('Individual Paper')
             ->assertSee('Member School')
             ->assertSee('Group Coach')
+            ->assertSee('Group Paper')
             ->assertSee('Reporter');
 
         $this->get(route('admin.reports.index'))->assertSee('Memo-ready Results · Top 1')

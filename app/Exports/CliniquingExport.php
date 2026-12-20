@@ -27,6 +27,7 @@ class CliniquingExport extends DefaultValueBinder implements FromCollection, Wit
                 $learner->gender,
                 $entry->division->code,
                 $learner->school ?: $entry->school,
+                $entry->schoolPaperOrStation($contest->category),
                 $contest->category->name,
                 $contest->level,
                 $contest->language,
@@ -44,7 +45,7 @@ class CliniquingExport extends DefaultValueBinder implements FromCollection, Wit
 
     public function headings(): array
     {
-        $headings = ['No.', 'Learner-contestant', 'LRN', 'Gender/Sex', 'Division', 'School', 'Contest', 'Level', 'Medium', 'Rank', 'National qualifier', 'Status'];
+        $headings = ['No.', 'Learner-contestant', 'LRN', 'Gender/Sex', 'Division', 'School', 'School Paper / Station', 'Contest', 'Level', 'Medium', 'Rank', 'National qualifier', 'Status'];
         if ($this->attendance) {
             $headings[] = 'Signature';
         }

@@ -14,11 +14,28 @@
         th { background: #eee; }
         .signature { margin-top: 55px; text-align: center; }
         .signature span { display: inline-block; min-width: 260px; border-top: 1px solid #111; padding-top: 5px; }
-        @media print { .print-button { display: none; } }
+        @media print { .print-button { display: none; } .report-document:not(:last-child) { break-after: page; } }
     </style>
 </head>
 <body>
     <button class="print-button" type="button" onclick="window.print()">Print</button>
+    @foreach ($emptyCategories ?? [] as $category)
+        <p>No confirmed results available for {{ $category->name }}.</p>
+    @endforeach
+    @php
+        $documents = $documents ?? [['contest' => $contest, 'phase' => $phase, 'results' => $results, 'validator' => $validator, 'validatedAt' => $validatedAt, 'sheetEncoders' => $sheetEncoders, 'preliminary' => $preliminary ?? false]];
+    @endphp
+    @foreach ($documents as $document)
+    @php
+        $contest = $document['contest'];
+        $phase = $document['phase'];
+        $results = $document['results'];
+        $validator = $document['validator'];
+        $validatedAt = $document['validatedAt'];
+        $sheetEncoders = $document['sheetEncoders'];
+        $preliminary = $document['preliminary'] ?? false;
+    @endphp
+    <section class="report-document">
     <h1>Regional Schools Press Conference</h1>
     <h2>{{ $contest->category->name }} · {{ $contest->level }} · {{ $contest->language }}</h2>
     <h2>{{ ($preliminary ?? false) ? 'Preliminary Final Ranking' : ($phase !== null ? "Validated Phase {$phase} Results" : 'Confirmed Final Results') }}</h2>
@@ -76,5 +93,7 @@
     @unless ($preliminary ?? false)
         <p class="signature"><span>{{ $validator?->name ?? 'Validator' }}<br>Validator's signature over printed name</span></p>
     @endunless
+    </section>
+    @endforeach
 </body>
 </html>

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AcademyActivity;
 use App\Models\AcademyDocumentChecklist;
 use App\Models\AcademyLibraryItem;
+use App\Models\AcademyLearnerFlag;
 use App\Models\AcademyTwg;
 use App\Models\AppSetting;
 use App\Models\Contest;
@@ -233,15 +234,15 @@ class AcademyTest extends TestCase
         $document = new \DOMDocument;
         @$document->loadHTML($response->getContent());
         $xpath = new \DOMXPath($document);
-        $this->assertSame(9, $xpath->query('//table/thead/tr/th')->length);
-        $this->assertSame(9, $xpath->query('//table/tbody/tr[1]/td')->length);
+        $this->assertSame(10, $xpath->query('//table/thead/tr/th')->length);
+        $this->assertSame(10, $xpath->query('//table/tbody/tr[1]/td')->length);
         $this->get(route('academy.activities.attendance-sheet', ['activity' => $first, 'date' => '2026-12-21']))->assertSessionHasErrors('date');
 
         $this->post(route('academy.activities.exclude', $first), ['participant_key' => 'twg:'.$twg->id])->assertSessionHasNoErrors();
         $this->get($sheet)->assertDontSee('ATTENDEE, FIRST')->assertSee('ATTENDEE, SECOND');
         $this->get(route('academy.activities.attendance-sheet', ['activity' => $other, 'date' => '2026-12-20']))->assertSee('ATTENDEE, FIRST');
         $this->post(route('academy.activities.exclude', $first), ['participant_key' => 'twg:'.$second->id])->assertSessionHasNoErrors();
-        $this->get($sheet)->assertSee('No attendees in this activity.')->assertSee('colspan="9"', false);
+        $this->get($sheet)->assertSee('No attendees in this activity.')->assertSee('colspan="10"', false);
         $this->post(route('academy.activities.restore', $first), ['participant_key' => 'twg:'.$twg->id])->assertSessionHasNoErrors();
         $this->get($sheet)->assertSee('ATTENDEE, FIRST')->assertDontSee('ATTENDEE, SECOND');
     }
@@ -490,6 +491,64 @@ class AcademyTest extends TestCase
         $this->post($url, ['participant_key' => 'coach:invalid', 'is_nspc_placer' => 1, 'is_academy_alumnus' => 1])->assertNotFound();
         $this->post($url, [...$data, 'is_nspc_placer' => 0, 'is_academy_alumnus' => 0])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('academy_learner_flags', ['participant_key' => $data['participant_key'], 'is_nspc_placer' => false, 'is_academy_alumnus' => false]);
+    }
+
+    public function test_id_cards_use_independent_learner_and_coach_history_on_both_card_pages(): void
+    {
+        foreach (['super_admin', 'registrar', 'judge'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $judge = User::factory()->create();
+        $judge->assignRole('judge');
+        $contest = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'individual']), 'category')->create();
+        $division = Division::factory()->create();
+        $entries = [];
+        foreach (['Multi', 'Placer', 'Alumna', 'New'] as $index => $name) {
+            $entry = Contestant::factory()->for($contest)->for($division)->create([
+                'full_name' => $name.' Learner', 'school' => 'Example School', 'coach' => 'Case Coach',
+                'is_in_enhancement_cliniquing' => true,
+            ]);
+            FinalResult::create(['contest_id' => $contest->id, 'contestant_id' => $entry->id, 'final_rank' => $index + 2]);
+            $entries[$name] = $entry;
+        }
+        $cardFlags = route('admin.reports.id-cards.flags');
+        $payload = ['participant_type' => 'learner', 'contestant_id' => $entries['Multi']->id,
+            'is_nspc_placer' => 1, 'is_multi_year_nspc_placer' => 1, 'is_academy_alumnus' => 1];
+        $this->actingAs($judge)->post($cardFlags, $payload)->assertForbidden();
+        $this->actingAs($admin)->withHeaders(['X-Batch-Checkbox-Save' => '1'])->post($cardFlags, $payload)->assertNoContent();
+        $this->post($cardFlags, [...$payload, 'contestant_id' => $entries['Placer']->id, 'is_multi_year_nspc_placer' => 0])->assertSessionHasNoErrors();
+        $this->post($cardFlags, [...$payload, 'contestant_id' => $entries['Alumna']->id, 'is_nspc_placer' => 0, 'is_multi_year_nspc_placer' => 0])->assertSessionHasNoErrors();
+        $coachKey = app(\App\Services\AcademyAttendanceService::class)->coachKey($division->id, 'Example School', 'Case Coach');
+        $this->post($cardFlags, [...$payload, 'participant_type' => 'coach', 'coach_name' => 'Wrong Coach'])->assertNotFound();
+        $this->post($cardFlags, [...$payload, 'participant_type' => 'coach', 'coach_name' => 'Case Coach', 'is_multi_year_nspc_placer' => 0])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('academy_learner_flags', ['participant_key' => $coachKey, 'is_nspc_placer' => true, 'is_multi_year_nspc_placer' => false]);
+        $this->assertFalse($entries['Multi']->fresh()->is_national_qualifier);
+
+        $academy = $this->actingAs($registrar)->get(route('academy.registrar.id-cards'))->assertOk()
+            ->assertSee('width: 2in; height: 3in', false);
+        $cards = $academy->viewData('cards')->keyBy('name');
+        $this->assertSame(5, $cards['LEARNER, MULTI']['stars']);
+        $this->assertSame(4, $cards['LEARNER, PLACER']['stars']);
+        $this->assertSame(3, $cards['LEARNER, ALUMNA']['stars']);
+        $this->assertSame(2, $cards['LEARNER, NEW']['stars']);
+        $this->assertSame(4, $cards['COACH, CASE']['stars']);
+        $this->post(route('academy.learner-flags.update'), [
+            'participant_key' => $coachKey, 'is_nspc_placer' => 0, 'is_multi_year_nspc_placer' => 1, 'is_academy_alumnus' => 0,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(5, AcademyLearnerFlag::starsFor(AcademyLearnerFlag::where('participant_key', $coachKey)->firstOrFail()));
+
+        $report = $this->actingAs($admin)->get(route('admin.reports.learner-coach-cards', $contest))->assertOk()
+            ->assertSee('width: 2in; height: 3in', false)->assertSee('Set participant history');
+        $reportCards = collect($report->viewData('cards'))->keyBy('name');
+        $this->assertSame(5, $reportCards['Multi Learner']['stars']);
+        $this->assertSame(5, $reportCards['Case Coach']['stars']);
+        $this->assertSame(2, $reportCards['New Learner']['stars']);
+        $this->get(route('admin.reports.id-cards', ['contest_id' => $contest->id, 'role' => 'learner_contestant']))
+            ->assertOk()->assertSee('data-star-count="5"', false)->assertSee('data-star-count="2"', false);
     }
 
     public function test_cliniquing_selection_moves_to_academy_without_changing_national_qualifier(): void
@@ -944,9 +1003,9 @@ class AcademyTest extends TestCase
         )->create();
         $learner = LearnerContestant::create(['full_name' => 'Jane Cruz', 'lrn' => '001234567890']);
         $person = Contestant::factory()->for($individual)->for($division)->create([
-            'full_name' => 'Jane Cruz', 'learner_contestant_id' => $learner->id, 'coach' => '',
+            'full_name' => 'Jane Cruz', 'learner_contestant_id' => $learner->id, 'coach' => '', 'school_paper_name' => 'First Paper',
         ]);
-        $team = Contestant::factory()->for($group)->for($division)->create(['coach' => '']);
+        $team = Contestant::factory()->for($group)->for($division)->create(['coach' => '', 'school_paper_name' => 'Second Paper']);
         TeamMember::factory()->for($team, 'contestant')->create([
             'name' => 'Jane Cruz', 'learner_contestant_id' => $learner->id, 'is_in_enhancement_cliniquing' => true,
         ]);
@@ -956,6 +1015,10 @@ class AcademyTest extends TestCase
         $key = 'learner:'.$learner->id;
         $response = $this->actingAs($registrar)->get(route('academy.registrar.index'))->assertOk();
         $this->assertCount(1, $response->viewData('participants')->where('participant_key', $key));
+        $activity = AcademyActivity::create(['name' => 'Workshop', 'venue' => 'Hall', 'start_date' => '2026-12-19', 'end_date' => '2026-12-19']);
+        $sheet = $this->get(route('academy.activities.attendance-sheet', ['activity' => $activity, 'date' => '2026-12-19']))->assertOk()
+            ->assertSee('First Paper; Second Paper');
+        $this->assertCount(1, $sheet->viewData('rows')->where('participant_key', $key));
         $this->post(route('academy.registrar.checklist.update'), [
             'participant_key' => $key, 'authority_to_travel' => 1, 'legal_basis' => 1,
         ])->assertSessionHasNoErrors();
@@ -984,9 +1047,9 @@ class AcademyTest extends TestCase
         )->create();
         $learner = LearnerContestant::create(['full_name' => 'LAST, FIRST', 'lrn' => '001234567890']);
         $person = Contestant::factory()->for($individual)->for($division)->create([
-            'full_name' => 'LAST, FIRST', 'school' => 'Primary School', 'learner_contestant_id' => $learner->id,
+            'full_name' => 'LAST, FIRST', 'school' => 'Primary School', 'learner_contestant_id' => $learner->id, 'school_paper_name' => 'Academy Paper',
         ]);
-        $team = Contestant::factory()->for($group)->for($division)->create(['school' => 'Team School']);
+        $team = Contestant::factory()->for($group)->for($division)->create(['school' => 'Team School', 'school_paper_name' => 'Team Gazette']);
         TeamMember::factory()->for($team, 'contestant')->create([
             'name' => 'GROUP MEMBER', 'school' => 'Member School', 'is_in_enhancement_cliniquing' => true,
         ]);
@@ -1009,7 +1072,8 @@ class AcademyTest extends TestCase
             ->assertSee('Caraga Regional Journalism Academy')->assertSee('December 19, 2026')
             ->assertSee('001234567890')->assertSee('LAST, FIRST')->assertSee('MEMBER, GROUP')
             ->assertDontSee('SELECTED, NOT')->assertSee('Writer · NWEE')->assertSee('ADN')
-            ->assertSee('Member School')->assertSee('Time')->assertSee('Signature');
+            ->assertSee('Member School')->assertSee('School Paper / Station')->assertSee('Academy Paper')->assertSee('Team Gazette')
+            ->assertSee('Time')->assertSee('Signature');
         $this->get(route('academy.registrar.attendance', ['date' => 'invalid']))->assertSessionHasErrors('date');
         $this->actingAs($admin)->get($url)->assertOk()->assertSee('LAST, FIRST');
     }

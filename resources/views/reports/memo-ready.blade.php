@@ -53,6 +53,7 @@
                                     'school' => $member->school ?: $entry->school,
                                     'division' => $entry->division?->name ?? '—',
                                     'coach' => $entry->coach,
+                                    'school_paper' => $entry->schoolPaperOrStation($contest->category),
                                     'qualifier' => ! $member->is_excluded_from_national_qualifiers
                                         && ($member->is_national_qualifier || isset($automatic['team_members'][$contest->id][$member->id])),
                                 ];
@@ -61,7 +62,7 @@
                     }
 
                     $rowspans = array_fill(0, count($rows), []);
-                    foreach (['rank', 'school', 'division', 'coach'] as $column) {
+                    foreach (['rank', 'school', 'division', 'coach', 'school_paper'] as $column) {
                         $start = 0;
                         while ($start < count($rows)) {
                             $value = mb_strtolower(trim((string) ($rows[$start][$column] ?? '')));
@@ -92,7 +93,7 @@
                         @else
                             <tr>
                                 <th>Rank</th><th>Complete Name</th><th>Role/Task</th><th>Gender</th>
-                                <th>School</th><th>Division</th><th>Coach</th><th>National Qualifier</th>
+                                <th>School</th><th>Division</th><th>Coach</th><th>School Paper / Station</th><th>National Qualifier</th>
                             </tr>
                         @endif
                     </thead>
@@ -120,6 +121,7 @@
                                     $schoolSpan = $rowspans[$rowIndex]['school'] ?? 1;
                                     $divisionSpan = $rowspans[$rowIndex]['division'] ?? 1;
                                     $coachSpan = $rowspans[$rowIndex]['coach'] ?? 1;
+                                    $paperSpan = $rowspans[$rowIndex]['school_paper'] ?? 1;
                                 @endphp
                                 <tr>
                                     @if ($rankSpan !== 0)
@@ -137,10 +139,13 @@
                                     @if ($coachSpan !== 0)
                                         <td @if ($coachSpan > 1) rowspan="{{ $coachSpan }}" @endif>{{ $row['coach'] }}</td>
                                     @endif
+                                    @if ($paperSpan !== 0)
+                                        <td @if ($paperSpan > 1) rowspan="{{ $paperSpan }}" @endif>{{ $row['school_paper'] }}</td>
+                                    @endif
                                     <td>{{ $row['qualifier'] ? 'Yes' : '—' }}</td>
                                 </tr>
                             @empty
-                                <tr><td colspan="8">No team members registered for this result.</td></tr>
+                                <tr><td colspan="9">No team members registered for this result.</td></tr>
                             @endforelse
                         @endif
                     </tbody>

@@ -45,6 +45,11 @@ class Contestant extends Model
         ];
     }
 
+    public function schoolPaperOrStation(ContestCategory $category): ?string
+    {
+        return $category->usesStationName() ? $this->station_name : $this->school_paper_name;
+    }
+
     public function division(): BelongsTo
     {
         return $this->belongsTo(Division::class);

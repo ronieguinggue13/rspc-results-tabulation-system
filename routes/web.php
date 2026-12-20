@@ -137,6 +137,10 @@ Route::middleware(['auth', 'verified', 'role:validator|super_admin|RTWG_admin'])
     ->group(function () {
         Route::get('/', [ValidatorController::class, 'index'])
             ->name('index');
+        Route::get('/categories/results', [ValidatorController::class, 'printCategoryResults'])
+            ->name('categories.results');
+        Route::get('/categories/phase-comparison', [ValidatorController::class, 'printCategoryComparisons'])
+            ->name('categories.phase-comparison');
         Route::post('/contests/{contest}/confirm', [ValidatorController::class, 'confirm'])
             ->name('confirm');
         Route::post('/contests/{contest}/publish', [ValidatorController::class, 'publish'])
@@ -359,6 +363,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('reports.masterlists.update');
         Route::get('/id-cards', [ReportController::class, 'idCards'])
             ->name('reports.id-cards');
+        Route::post('/id-cards/flags', [AcademyLearnerFlagController::class, 'updateCard'])
+            ->name('reports.id-cards.flags');
         Route::get('/contests/{contest}/id-cards/learner-coach', [ReportController::class, 'learnerCoachCards'])
             ->name('reports.learner-coach-cards');
         Route::get('/id-cards/officials', [ReportController::class, 'officialCards'])

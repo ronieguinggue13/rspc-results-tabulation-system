@@ -27,11 +27,25 @@
             .print-button { display: none; }
             thead { display: table-header-group; }
             tr { break-inside: avoid; }
+            .report-document:not(:last-child) { break-after: page; }
         }
     </style>
 </head>
 <body>
     <button class="print-button" type="button" onclick="window.print()">Print</button>
+    @foreach ($emptyCategories ?? [] as $category)
+        <p>No individual contests available for {{ $category->name }}.</p>
+    @endforeach
+    @php
+        $documents = $documents ?? [['contest' => $contest, 'phaseComparison' => $phaseComparison, 'sheetEncoders' => $sheetEncoders]];
+    @endphp
+    @foreach ($documents as $document)
+    @php
+        $contest = $document['contest'];
+        $phaseComparison = $document['phaseComparison'];
+        $sheetEncoders = $document['sheetEncoders'];
+    @endphp
+    <section class="report-document">
     <h1>Regional Schools Press Conference</h1>
     <h2>{{ $contest->category->name }} · {{ $contest->level }} · {{ $contest->language }}</h2>
     <h2>Verified Phase Results</h2>
@@ -79,5 +93,7 @@
             </section>
         @endforeach
     </div>
+    </section>
+    @endforeach
 </body>
 </html>

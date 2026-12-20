@@ -31,7 +31,7 @@
     <p>Includes selections from all contest statuses. Unpublished results are provisional.</p>
     <p>Confidential: do not show to judges during blind judging.</p>
     <table>
-        <thead><tr><th>No.</th><th>Learner-contestant</th><th>LRN</th><th>Gender/Sex</th><th>Division</th><th>School</th><th>Contest</th><th>Level</th><th>Medium</th><th>Rank</th><th>National qualifier</th><th>Status</th>@if ($attendance)<th class="signature">Signature</th>@endif</tr></thead>
+        <thead><tr><th>No.</th><th>Learner-contestant</th><th>LRN</th><th>Gender/Sex</th><th>Division</th><th>School</th><th>School Paper / Station</th><th>Contest</th><th>Level</th><th>Medium</th><th>Rank</th><th>National qualifier</th><th>Status</th>@if ($attendance)<th class="signature">Signature</th>@endif</tr></thead>
         <tbody>
             @forelse ($learners as $row)
                 <tr @class(['attendance-row' => $attendance])>
@@ -41,6 +41,7 @@
                     <td>{{ $row['learner']->gender }}</td>
                     <td>{{ $row['entry']->division->code }}</td>
                     <td>{{ $row['learner']->school ?: $row['entry']->school }}</td>
+                    <td>{{ $row['entry']->schoolPaperOrStation($row['contest']->category) }}</td>
                     <td>{{ $row['contest']->category->name }}</td>
                     <td>{{ $row['contest']->level }}</td>
                     <td>{{ $row['contest']->language }}</td>
@@ -50,7 +51,7 @@
                     @if ($attendance)<td></td>@endif
                 </tr>
             @empty
-                <tr><td colspan="{{ $attendance ? 13 : 12 }}">No learners selected for enhancement cliniquing.</td></tr>
+                <tr><td colspan="{{ $attendance ? 14 : 13 }}">No learners selected for enhancement cliniquing.</td></tr>
             @endforelse
         </tbody>
     </table>

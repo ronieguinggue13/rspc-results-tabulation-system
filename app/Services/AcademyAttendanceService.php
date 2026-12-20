@@ -18,6 +18,17 @@ class AcademyAttendanceService
             : ($learner instanceof TeamMember ? 'member:' : 'contestant:').$learner->id;
     }
 
+    public function coachKey(int $divisionId, ?string $school, string $name): string
+    {
+        $key = json_encode([
+            $divisionId,
+            Str::lower(trim((string) $school)),
+            $this->formatName($name),
+        ], JSON_THROW_ON_ERROR);
+
+        return 'coach:'.hash('sha256', $key);
+    }
+
     public function judges(): Collection
     {
         return Judge::query()
@@ -55,19 +66,16 @@ class AcademyAttendanceService
                 'division' => $entry->division->code,
                 'division_id' => $entry->division_id,
                 'school' => $learner->school ?: $entry->school,
+                'school_paper' => $entry->schoolPaperOrStation($row['contest']->category),
                 'type_order' => $typeOrder,
                 'role_order' => 0,
             ]);
 
             foreach (CoachList::parse($entry->coach) as $name) {
                 $formattedName = $this->formatName($name);
-                $key = json_encode([
-                    $entry->division_id,
-                    Str::lower(trim((string) $entry->school)),
-                    $formattedName,
-                ], JSON_THROW_ON_ERROR);
+                $key = $this->coachKey($entry->division_id, $entry->school, $name);
                 $coaches[$key] ??= [
-                    'participant_key' => 'coach:'.hash('sha256', $key),
+                    'participant_key' => $key,
                     'participant_type' => 'coach',
                     'category_ids' => [],
                     'codes' => [],
@@ -77,10 +85,15 @@ class AcademyAttendanceService
                     'division' => $entry->division->code,
                     'division_id' => $entry->division_id,
                     'school' => $entry->school,
+                    'papers' => [],
                     'role_order' => 1,
                 ];
                 $coaches[$key]['codes'][$categoryCode] = $typeOrder;
                 $coaches[$key]['category_ids'][(int) $row['contest']->category_id] = true;
+                $paper = trim((string) $entry->schoolPaperOrStation($row['contest']->category));
+                if ($paper !== '') {
+                    $coaches[$key]['papers'][Str::lower($paper)] = $paper;
+                }
             }
         }
 
@@ -88,6 +101,8 @@ class AcademyAttendanceService
             $codes = $coach['codes'];
             uksort($codes, fn (string $first, string $second): int => ($codes[$first] <=> $codes[$second]) ?: strcmp($first, $second));
             unset($coach['codes']);
+            $coach['school_paper'] = implode('; ', $coach['papers']);
+            unset($coach['papers']);
             $coach['category_ids'] = array_keys($coach['category_ids']);
             $coach['type_order'] = reset($codes);
             $coach['sort_code'] = array_key_first($codes);
@@ -108,6 +123,7 @@ class AcademyAttendanceService
                 'division' => $twg->division?->code ?? '—',
                 'division_id' => $twg->division_id,
                 'school' => $twg->school_office ?? '—',
+                'school_paper' => null,
                 'type_order' => 3,
                 'role_order' => 0,
             ]);
@@ -126,10 +142,26 @@ class AcademyAttendanceService
                 'division' => '—',
                 'division_id' => null,
                 'school' => '—',
+                'school_paper' => null,
                 'type_order' => 4,
                 'role_order' => 0,
             ]);
         }
+
+        $papersByParticipant = [];
+        foreach ($rows as $row) {
+            $paper = trim((string) $row['school_paper']);
+            if ($row['participant_type'] === 'learner' && $paper !== '') {
+                $papersByParticipant[$row['participant_key']][Str::lower($paper)] = $paper;
+            }
+        }
+        $rows = $rows->map(function (array $row) use ($papersByParticipant): array {
+            if ($row['participant_type'] === 'learner') {
+                $row['school_paper'] = implode('; ', $papersByParticipant[$row['participant_key']] ?? []);
+            }
+
+            return $row;
+        });
 
         return $rows->sortBy([
             ['type_order', 'asc'],

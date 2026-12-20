@@ -34,7 +34,7 @@
         </section>
         <section class="rounded-lg bg-white p-6 shadow-sm" id="document-checklist" data-checkbox-save-group>
             <h3 class="font-semibold">Participant document checklist</h3>
-            <p class="mt-2 text-sm text-gray-600">Mark copies received for participants and identify included learners who are NSPC placers or Academy alumni. These markers do not change enrollment or upload documents.</p>
+            <p class="mt-2 text-sm text-gray-600">Mark copies received and record NSPC and Academy history for included learners and coaches. These markers do not change enrollment or upload documents.</p>
             <x-checkbox-save-all />
             <div class="mt-4 space-y-3">
                 @forelse ($participants as $participant)
@@ -53,7 +53,7 @@
                             <button class="rounded-md border border-indigo-700 px-3 py-1 text-indigo-700">Save checklist</button>
                         </div>
                     </form>
-                    @if ($participant['participant_type'] === 'learner')
+                    @if (in_array($participant['participant_type'], ['learner', 'coach'], true))
                         @include('academy.learner-flags', [
                             'participantKey' => $participant['participant_key'],
                             'learnerFlag' => $learnerFlags->get($participant['participant_key']),
