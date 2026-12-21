@@ -12,6 +12,8 @@ use App\Models\AcademyTwg;
 use App\Models\AcademyLearnerFlag;
 use App\Models\AnnouncedRankOverride;
 use App\Models\AuditLog;
+use App\Models\CoachEntryIdentity;
+use App\Models\CoachSchool;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
@@ -337,7 +339,12 @@ class ReportController extends Controller
                     $query->orWhereRaw('LOWER(TRIM(name)) = LOWER(?)', [$name]);
                 }
             });
-            $entryCount = $contestants->count() + $teamMembers->count() + $twgs->count();
+            $coachSchools = CoachSchool::query()->where(function ($query) use ($selectedSchoolNames): void {
+                foreach ($selectedSchoolNames as $name) {
+                    $query->orWhereRaw('LOWER(TRIM(school)) = LOWER(?)', [$name]);
+                }
+            });
+            $entryCount = $contestants->count() + $teamMembers->count() + $twgs->count() + $coachSchools->count();
 
             if ($entryCount === 0 && ! $options->exists()) {
                 throw ValidationException::withMessages([
@@ -348,6 +355,7 @@ class ReportController extends Controller
             $contestants->update(['school' => $canonicalName]);
             $teamMembers->update(['school' => $canonicalName]);
             $twgs->update(['school_office' => $canonicalName]);
+            $coachSchools->update(['school' => $canonicalName]);
             $options->delete();
             if (! SchoolOfficeOption::query()->whereRaw('LOWER(TRIM(name)) = LOWER(?)', [$canonicalName])->exists()) {
                 SchoolOfficeOption::create(['name' => $canonicalName]);
@@ -412,15 +420,11 @@ class ReportController extends Controller
                     ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'));
                 $affected = $contestants->count() + $teamMembers->count();
             } elseif ($kind === 'coach') {
-                $contestants = Contestant::query()
-                    ->whereRaw('LOWER(TRIM(coach)) = LOWER(?)', [$oldName])
-                    ->whereHas('contest.category', fn ($category) => $category->where('type', '!=', 'group'));
-                $matchingGroupEntries = Contestant::query()
-                    ->whereHas('contest.category', fn ($category) => $category->where('type', 'group'))
+                $matchingCoachEntries = Contestant::query()
                     ->get(['id', 'coach'])
                     ->filter(fn (Contestant $entry): bool => collect(CoachList::parse($entry->coach))
                         ->contains(fn (string $coach): bool => strcasecmp($coach, $oldName) === 0));
-                $affected = $contestants->count() + $matchingGroupEntries->count();
+                $affected = $matchingCoachEntries->count();
             } elseif ($kind === 'role') {
                 $matchingTeamMembers = TeamMember::query()
                     ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'))
@@ -437,6 +441,7 @@ class ReportController extends Controller
                         ->whereRaw('LOWER(TRIM(school)) = LOWER(?)', [$oldName]);
                     $twgs = AcademyTwg::query()->whereRaw('LOWER(TRIM(school_office)) = LOWER(?)', [$oldName]);
                     $options = SchoolOfficeOption::query()->whereRaw('LOWER(TRIM(name)) = LOWER(?)', [$oldName]);
+                    $coachSchools = CoachSchool::query()->whereRaw('LOWER(TRIM(school)) = LOWER(?)', [$oldName]);
                 } elseif ($kind === 'school-paper') {
                     $school = trim($validated['school']);
                     $contestants
@@ -450,7 +455,7 @@ class ReportController extends Controller
                         ->whereRaw('LOWER(TRIM(school_paper_name)) = LOWER(?)', [$oldName]);
                 }
 
-                $affected = $contestants->count() + ($kind === 'school' ? $teamMembers->count() + $twgs->count() + $options->count() : 0);
+                $affected = $contestants->count() + ($kind === 'school' ? $teamMembers->count() + $twgs->count() + $options->count() + $coachSchools->count() : 0);
             }
 
             if ($affected === 0) {
@@ -464,16 +469,36 @@ class ReportController extends Controller
                 $teamMembers->update(['name' => $newName]);
                 $model = Contestant::class.' / '.TeamMember::class;
             } elseif ($kind === 'coach') {
-                $contestants->update(['coach' => $newName]);
-                foreach ($matchingGroupEntries as $groupEntry) {
-                    $renamedCoaches = CoachList::rename((string) $groupEntry->coach, $oldName, $newName);
+                if (CoachSchool::key($oldName) !== CoachSchool::key($newName)) {
+                    $oldIdentities = CoachEntryIdentity::query()->where('normalized_name', CoachSchool::key($oldName))->lockForUpdate()->get();
+                    if (CoachEntryIdentity::query()->where('normalized_name', CoachSchool::key($newName))
+                        ->whereIn('contestant_id', $oldIdentities->pluck('contestant_id'))->exists()) {
+                        throw ValidationException::withMessages(['new_name' => 'Both coach names have Academy identities on the same entry and cannot be combined automatically.']);
+                    }
+                    CoachEntryIdentity::query()->whereKey($oldIdentities->modelKeys())->update(['normalized_name' => CoachSchool::key($newName)]);
+                }
+                $oldProfile = CoachSchool::query()->where('normalized_name', CoachSchool::key($oldName))->lockForUpdate()->first();
+                $newProfile = CoachSchool::query()->where('normalized_name', CoachSchool::key($newName))->lockForUpdate()->first();
+                if ($oldProfile && $newProfile && $oldProfile->id !== $newProfile->id) {
+                    if ($oldProfile->school !== null && $newProfile->school !== null && strcasecmp($oldProfile->school, $newProfile->school) !== 0) {
+                        throw ValidationException::withMessages(['new_name' => 'These coaches have different schools. Resolve the schools before combining their names.']);
+                    }
+                    if ($newProfile->school === null && $oldProfile->school !== null) {
+                        $newProfile->update(['school' => $oldProfile->school]);
+                    }
+                    $oldProfile->delete();
+                } elseif ($oldProfile) {
+                    $oldProfile->update(['normalized_name' => CoachSchool::key($newName), 'name' => $newName]);
+                }
+                foreach ($matchingCoachEntries as $coachEntry) {
+                    $renamedCoaches = CoachList::rename((string) $coachEntry->coach, $oldName, $newName);
                     if (mb_strlen($renamedCoaches) > 255) {
                         throw ValidationException::withMessages([
                             'new_name' => 'The renamed team coach list must not exceed 255 characters.',
                         ]);
                     }
 
-                    $groupEntry->update(['coach' => $renamedCoaches]);
+                    $coachEntry->update(['coach' => $renamedCoaches]);
                 }
 
                 $model = Contestant::class;
@@ -498,6 +523,7 @@ class ReportController extends Controller
                 if ($kind === 'school') {
                     $teamMembers->update(['school' => $newName]);
                     $twgs->update(['school_office' => $newName]);
+                    $coachSchools->update(['school' => $newName]);
                     $options->delete();
                     if (! SchoolOfficeOption::query()->whereRaw('LOWER(TRIM(name)) = LOWER(?)', [$newName])->exists()) {
                         SchoolOfficeOption::create(['name' => $newName]);
@@ -736,8 +762,9 @@ class ReportController extends Controller
         $cards = [];
 
         if (in_array($selectedRole, [null, 'learner_contestant', 'coach'], true)) {
+            $coachSchools = CoachSchool::query()->get()->keyBy('normalized_name');
             $contestantsQuery = Contestant::query()
-                ->with(['division', 'contest.category', 'learnerContestant', 'teamMembers.learnerContestant'])
+                ->with(['division', 'contest.category', 'learnerContestant', 'teamMembers.learnerContestant', 'coachIdentities'])
                 ->where('full_name', '!=', 'NO ENTRY')
                 ->orderBy('full_name');
 
@@ -762,7 +789,7 @@ class ReportController extends Controller
 
             if (in_array($selectedRole, [null, 'coach'], true)) {
                 foreach ($contestants as $contestant) {
-                    foreach ($this->coachAssignments($contestant) as $assignment) {
+                    foreach ($this->coachAssignments($contestant, $coachSchools) as $assignment) {
                         $key = $assignment['participant_key'].'|'.$contestant->contest_id;
                         $coaches[$key] ??= [
                             'contestant' => $contestant,
@@ -907,7 +934,7 @@ class ReportController extends Controller
     {
         $contest->load(['category']);
         $contestants = $contest->contestants()
-            ->with(['division', 'teamMembers', 'contest.category'])
+            ->with(['division', 'teamMembers', 'contest.category', 'coachIdentities'])
             ->where('full_name', '!=', 'NO ENTRY')
             ->orderBy('full_name')
             ->get();
@@ -918,8 +945,9 @@ class ReportController extends Controller
         }
 
         $coaches = [];
+        $coachSchools = CoachSchool::query()->get()->keyBy('normalized_name');
         foreach ($contestants as $contestant) {
-            foreach ($this->coachAssignments($contestant) as $assignment) {
+            foreach ($this->coachAssignments($contestant, $coachSchools) as $assignment) {
                 $key = $assignment['participant_key'];
                 $coaches[$key] ??= $assignment;
             }
@@ -1093,24 +1121,16 @@ class ReportController extends Controller
         ]];
     }
 
-    private function coachAssignments(Contestant $contestant): array
+    private function coachAssignments(Contestant $contestant, Collection $coachSchools): array
     {
         $assignments = [];
-        $school = $contestant->school;
-        if ($contestant->contest->category->type === 'group') {
-            $schools = $contestant->teamMembers
-                ->map(fn ($member): string => trim((string) ($member->school ?: $contestant->school)))
-                ->filter()
-                ->unique()
-                ->values();
-            $school = $schools->isNotEmpty() ? $schools->implode('; ') : $contestant->school;
-        }
 
         foreach (CoachList::parse($contestant->coach) as $name) {
+            $school = $coachSchools->get(CoachSchool::key($name))?->school ?? '—';
             $assignments[strtolower($name.'|'.$school)] = [
                 'name' => $name,
                 'school' => $school,
-                'participant_key' => $this->academyAttendance->coachKey($contestant->division_id, $contestant->school, $name),
+                'participant_key' => $this->academyAttendance->coachKeyForEntry($contestant, $name),
                 'flag_inputs' => ['participant_type' => 'coach', 'contestant_id' => $contestant->id, 'coach_name' => $name],
             ];
         }

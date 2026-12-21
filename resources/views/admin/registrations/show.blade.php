@@ -343,6 +343,9 @@
                                                        class="font-medium text-indigo-700 hover:text-indigo-900">
                                                         Edit
                                                     </a>
+                                                    @if ($contest->category->type === 'group' && $contestant->full_name !== 'NO ENTRY')
+                                                        <a href="{{ route('admin.registrations.coach-schools.edit', [$contest, $contestant]) }}" class="font-medium text-indigo-700 hover:text-indigo-900">Coach schools</a>
+                                                    @endif
                                                     <form method="POST" action="{{ route('admin.registrations.destroy', [$contest, $contestant]) }}"
                                                           onsubmit="return confirm('Remove this entry and its roster and blind codes? Entries with scores or results cannot be removed.')">
                                                         @csrf

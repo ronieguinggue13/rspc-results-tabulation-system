@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Models\Contestant;
+use App\Models\CoachSchool;
 use App\Models\Judge;
 use App\Models\TeamMember;
 use App\Support\CoachList;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use LogicException;
 
 class AcademyAttendanceService
 {
@@ -29,6 +31,17 @@ class AcademyAttendanceService
         return 'coach:'.hash('sha256', $key);
     }
 
+    public function coachKeyForEntry(Contestant $entry, string $name): string
+    {
+        // Keep the original key inputs so school corrections do not orphan Academy records.
+        $identity = $entry->coachIdentities->firstWhere('normalized_name', CoachSchool::key($name));
+        if ($identity === null) {
+            throw new LogicException('Coach identity is missing for registration '.$entry->id.'.');
+        }
+
+        return $this->coachKey($entry->division_id, $identity->key_school, $identity->key_name);
+    }
+
     public function judges(): Collection
     {
         return Judge::query()
@@ -40,6 +53,7 @@ class AcademyAttendanceService
     {
         $rows = collect();
         $coaches = [];
+        $coachSchools = CoachSchool::query()->get()->keyBy('normalized_name');
 
         foreach ($learners as $row) {
             $entry = $row['entry'];
@@ -73,7 +87,7 @@ class AcademyAttendanceService
 
             foreach (CoachList::parse($entry->coach) as $name) {
                 $formattedName = $this->formatName($name);
-                $key = $this->coachKey($entry->division_id, $entry->school, $name);
+                $key = $this->coachKeyForEntry($entry, $name);
                 $coaches[$key] ??= [
                     'participant_key' => $key,
                     'participant_type' => 'coach',
@@ -84,7 +98,7 @@ class AcademyAttendanceService
                     'number' => null,
                     'division' => $entry->division->code,
                     'division_id' => $entry->division_id,
-                    'school' => $entry->school,
+                    'school' => $coachSchools->get(CoachSchool::key($name))?->school ?? '—',
                     'papers' => [],
                     'role_order' => 1,
                 ];

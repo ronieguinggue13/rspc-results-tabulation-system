@@ -50,7 +50,7 @@ class CliniquingLearnersService
                 continue;
             }
             $entry = $qualifier['contestant'];
-            $entry->loadMissing(['division', 'finalResult']);
+            $entry->loadMissing(['division', 'finalResult', 'coachIdentities']);
             $learner->loadMissing('learnerContestant');
             $learners->put($key, [
                 'contest' => $qualifier['contest'], 'result' => $entry->finalResult, 'entry' => $entry,
@@ -73,6 +73,7 @@ class CliniquingLearnersService
                     ->orderBy('final_rank')->orderBy('id'),
                 'finalResults.contestant.division',
                 'finalResults.contestant.learnerContestant',
+                'finalResults.contestant.coachIdentities',
                 'finalResults.contestant.announcedRankOverride',
                 'finalResults.contestant.teamMembers.learnerContestant',
             ])

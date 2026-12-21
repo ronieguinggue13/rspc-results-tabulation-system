@@ -348,13 +348,13 @@
 
             <section class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">Coaches and school paper advisers</h3>
-                <p class="mt-1 text-sm text-gray-600">Renaming a coach updates all matching registration entries.</p>
+                <p class="mt-1 text-sm text-gray-600">Each coach has one school across all registrations, independent of team-member schools. Conflicting existing schools are unassigned until corrected.</p>
                 <div class="mt-4 overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
                         <thead class="bg-gray-50 text-xs uppercase text-gray-600">
                             <tr>
                                 <th class="px-3 py-2">Coach</th>
-                                <th class="px-3 py-2">School(s)</th>
+                                <th class="px-3 py-2">Coach school</th>
                                 <th class="px-3 py-2">Entries</th>
                                 <th class="px-3 py-2">Rename</th>
                                 <th class="px-3 py-2">Action</th>
@@ -366,14 +366,17 @@
                                 <tr>
                                     <td class="px-3 py-2">{{ $coach['name'] }}</td>
                                     <td class="px-3 py-2">
-                                        <details>
-                                            <summary class="cursor-pointer font-medium text-indigo-700">Show schools ({{ count($coach['school_breakdown']) }})</summary>
-                                            @forelse ($coach['school_breakdown'] as $school)
-                                                <div class="mt-2">{{ $school['name'] }} — {{ $school['entry_count'] }} entries</div>
-                                            @empty
-                                                <div class="mt-2 text-gray-500">No school recorded.</div>
-                                            @endforelse
-                                        </details>
+                                        <form method="POST" action="{{ route('admin.reports.masterlists.coaches.school') }}" class="space-y-2">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="name" value="{{ $coach['name'] }}">
+                                            <input type="hidden" name="expected_school" value="{{ $coach['school'] }}">
+                                            <input name="school" value="{{ $coach['school'] }}" maxlength="255" aria-label="School for {{ $coach['name'] }}" placeholder="Unassigned" class="w-56 rounded-md border-gray-300">
+                                            <div>
+                                                <button class="font-medium text-indigo-700">Keep this school</button>
+                                                <button type="submit" name="school" value="" class="ml-2 font-medium text-red-700">Remove school</button>
+                                            </div>
+                                        </form>
                                     </td>
                                     <td class="px-3 py-2">{{ $coach['entry_count'] }}</td>
                                     <td class="px-3 py-2">

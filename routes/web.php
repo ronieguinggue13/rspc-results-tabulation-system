@@ -11,6 +11,7 @@ use App\Http\Controllers\AcademyRegistrarController;
 use App\Http\Controllers\AdminScoreEntryController;
 use App\Http\Controllers\AdminSettingController;
 use App\Http\Controllers\BroadcastSpecialAwardsDashboardController;
+use App\Http\Controllers\CoachSchoolController;
 use App\Http\Controllers\ContestantPenaltyController;
 use App\Http\Controllers\ContestantRegistrationController;
 use App\Http\Controllers\ContestAssignmentController;
@@ -242,6 +243,10 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin|registrar'])
             ->name('registrations.store');
         Route::get('/contests/{contest}/registrations/{contestant}/edit', [ContestantRegistrationController::class, 'edit'])
             ->name('registrations.edit');
+        Route::get('/contests/{contest}/registrations/{contestant}/coach-schools', [CoachSchoolController::class, 'edit'])
+            ->name('registrations.coach-schools.edit');
+        Route::patch('/contests/{contest}/registrations/{contestant}/coach-schools', [CoachSchoolController::class, 'updateTeam'])
+            ->name('registrations.coach-schools.update');
         Route::put('/contests/{contest}/registrations/{contestant}', [ContestantRegistrationController::class, 'update'])
             ->name('registrations.update');
         Route::delete('/contests/{contest}/registrations/{contestant}', [ContestantRegistrationController::class, 'destroy'])
@@ -361,6 +366,8 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
             ->name('reports.masterlists.schools.remove');
         Route::delete('/reports/masterlists/learners/{learner}', [MasterlistController::class, 'removeLearner'])
             ->name('reports.masterlists.learners.remove');
+        Route::patch('/reports/masterlists/coaches/school', [CoachSchoolController::class, 'updateMasterlist'])
+            ->name('reports.masterlists.coaches.school');
         Route::patch('/reports/masterlists/schools/merge', [ReportController::class, 'mergeSchools'])
             ->name('reports.masterlists.schools.merge');
         Route::patch('/reports/masterlists/roles/merge', [ReportController::class, 'mergeRoles'])

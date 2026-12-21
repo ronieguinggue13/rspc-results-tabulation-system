@@ -49,7 +49,7 @@ class AcademyLearnerFlagController extends Controller
         abort_if($entry->full_name === 'NO ENTRY', 404);
         if ($validated['participant_type'] === 'coach') {
             abort_unless(isset($validated['coach_name']) && in_array($validated['coach_name'], CoachList::parse($entry->coach), true), 404);
-            $key = $attendance->coachKey($entry->division_id, $entry->school, $validated['coach_name']);
+            $key = $attendance->coachKeyForEntry($entry, $validated['coach_name']);
         } elseif ($entry->contest->category->type === 'group') {
             $member = TeamMember::query()->where('contestant_id', $entry->id)->findOrFail($validated['team_member_id'] ?? null);
             $key = AcademyAttendanceService::learnerKey($member);

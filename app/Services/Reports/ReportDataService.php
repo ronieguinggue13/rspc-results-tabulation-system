@@ -3,6 +3,7 @@
 namespace App\Services\Reports;
 
 use App\Models\AcademyTwg;
+use App\Models\CoachSchool;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\Division;
@@ -254,6 +255,7 @@ class ReportDataService
         $roles = [];
         $roleAssignments = ['single' => [], 'multiple' => []];
         $teams = [];
+        $coachSchools = CoachSchool::query()->get()->keyBy('normalized_name');
 
         $addPerson = static function (array &$list, string $name, string $school): void {
             $name = trim($name);
@@ -261,7 +263,7 @@ class ReportDataService
                 return;
             }
 
-            $key = strtolower($name);
+            $key = mb_strtolower($name);
             $list[$key] ??= [
                 'name' => $name,
                 'entry_count' => 0,
@@ -314,7 +316,7 @@ class ReportDataService
                     $schools[$schoolKey]['breakdown'][] = ['name' => $member->name, 'type' => 'Group member', 'event' => $event, 'registration' => $reference];
                     $addPerson($learners, $member->name, $memberSchool);
                     if (trim($member->name) !== '') {
-                        $learners[strtolower(trim($member->name))]['records'][] = $reference + [
+                        $learners[mb_strtolower(trim($member->name))]['records'][] = $reference + [
                             'member_id' => $member->id,
                             'lrn' => $member->learnerContestant?->lrn,
                             'academy_number' => $member->learnerContestant?->academy_number,
@@ -360,7 +362,7 @@ class ReportDataService
                 ];
                 $addPerson($learners, $contestant->full_name, $schoolName);
                 if ($contestant->contest->category->type === 'individual' && trim($contestant->full_name) !== '') {
-                    $learners[strtolower(trim($contestant->full_name))]['records'][] = $reference + [
+                    $learners[mb_strtolower(trim($contestant->full_name))]['records'][] = $reference + [
                         'member_id' => null,
                         'lrn' => $contestant->learnerContestant?->lrn,
                         'academy_number' => $contestant->learnerContestant?->academy_number,
@@ -372,18 +374,11 @@ class ReportDataService
                 $schools[$schoolKey]['divisions'][$contestant->division->id] = $contestant->division->name;
             }
 
-            if ($contestant->contest->category->type === 'group') {
-                foreach (CoachList::parse($contestant->coach) as $coachName) {
-                    foreach ($schoolOccurrences as $associatedSchool) {
-                        $addPerson($coaches, $coachName, $associatedSchool);
-                        $coaches[strtolower(trim($coachName))]['records'][$contestant->id] = $reference;
-                    }
-                }
-            } else {
-                $addPerson($coaches, (string) $contestant->coach, $schoolName);
-                if (trim((string) $contestant->coach) !== '') {
-                    $coaches[strtolower(trim($contestant->coach))]['records'][$contestant->id] = $reference;
-                }
+            foreach (CoachList::parse($contestant->coach) as $coachName) {
+                $profile = $coachSchools->get(CoachSchool::key($coachName));
+                $addPerson($coaches, $coachName, (string) $profile?->school);
+                $coaches[CoachSchool::key($coachName)]['records'][$contestant->id] = $reference;
+                $coaches[CoachSchool::key($coachName)]['school'] = $profile?->school;
             }
 
             $paperName = trim((string) $contestant->school_paper_name);
@@ -403,6 +398,12 @@ class ReportDataService
         foreach (SchoolOfficeOption::query()->orderBy('name')->pluck('name') as $name) {
             $name = trim($name);
             $schools[strtolower($name)] ??= ['name' => $name, 'entry_count' => 0, 'divisions' => []];
+        }
+        foreach ($coachSchools as $profile) {
+            $name = trim((string) $profile->school);
+            if ($name !== '') {
+                $schools[strtolower($name)] ??= ['name' => $name, 'entry_count' => 0, 'divisions' => []];
+            }
         }
 
         foreach (AcademyTwg::query()->with('division')->whereNotNull('school_office')->get() as $twg) {

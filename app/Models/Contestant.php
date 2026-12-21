@@ -12,6 +12,16 @@ class Contestant extends Model
 {
     use HasFactory;
 
+    protected static function booted(): void
+    {
+        static::created(fn (Contestant $entry) => CoachSchool::ensureForEntry($entry));
+        static::updated(function (Contestant $entry): void {
+            if ($entry->wasChanged('coach') || ($entry->wasChanged('full_name') && $entry->getOriginal('full_name') === 'NO ENTRY')) {
+                CoachSchool::ensureForEntry($entry);
+            }
+        });
+    }
+
     protected $fillable = [
         'registration_id',
         'school_paper_id',
@@ -78,6 +88,11 @@ class Contestant extends Model
     public function teamMembers(): HasMany
     {
         return $this->hasMany(TeamMember::class);
+    }
+
+    public function coachIdentities(): HasMany
+    {
+        return $this->hasMany(CoachEntryIdentity::class);
     }
 
     public function scores(): HasMany

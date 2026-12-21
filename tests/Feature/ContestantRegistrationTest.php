@@ -241,7 +241,7 @@ class ContestantRegistrationTest extends TestCase
         $this->actingAs($this->admin())
             ->get(route('admin.registrations.create', $contest))
             ->assertOk()
-            ->assertViewHas('registrationSuggestions', fn (array $suggestions): bool => $suggestions['schools'] === ['Central School', 'Division Office', 'North School', 'Regional Office']
+            ->assertViewHas('registrationSuggestions', fn (array $suggestions): bool => $suggestions['schools'] === ['Central School', 'Combined schools', 'Division Office', 'North School', 'Regional Office']
                 && $suggestions['coaches'] === ['Adviser One', 'Adviser Three', 'Coach Two']
                 && $suggestions['papers'] === ['The Voice'])
             ->assertSee('Add a new school')

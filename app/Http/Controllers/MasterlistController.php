@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AcademyTwg;
 use App\Models\AuditLog;
+use App\Models\CoachSchool;
 use App\Models\Contestant;
 use App\Models\LearnerContestant;
 use App\Models\SchoolOfficeOption;
@@ -81,8 +82,9 @@ class MasterlistController extends Controller
             }
             if (Contestant::query()->whereRaw('LOWER(TRIM(school)) = LOWER(?)', [$name])->exists()
                 || TeamMember::query()->whereRaw('LOWER(TRIM(school)) = LOWER(?)', [$name])->exists()
-                || AcademyTwg::query()->whereRaw('LOWER(TRIM(school_office)) = LOWER(?)', [$name])->exists()) {
-                throw ValidationException::withMessages(['name' => 'This school or office is still used by a registration or Academy TWG.']);
+                || AcademyTwg::query()->whereRaw('LOWER(TRIM(school_office)) = LOWER(?)', [$name])->exists()
+                || CoachSchool::query()->whereRaw('LOWER(TRIM(school)) = LOWER(?)', [$name])->exists()) {
+                throw ValidationException::withMessages(['name' => 'This school or office is still used by a registration, coach, or Academy TWG.']);
             }
             foreach ($options as $option) {
                 $option->delete();

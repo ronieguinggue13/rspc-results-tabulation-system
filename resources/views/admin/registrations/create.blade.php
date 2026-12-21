@@ -234,6 +234,12 @@
                             <input id="coach" name="coach" value="{{ old('coach', $contestant->coach ?? '') }}" required maxlength="255"
                                    placeholder="Separate multiple coaches with semicolons"
                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                            @if ($editing)
+                                <a href="{{ route('admin.registrations.coach-schools.edit', [$contest, $contestant]) }}" class="mt-2 inline-block text-sm font-medium text-indigo-700">Manage each coach's school</a>
+                                <p class="mt-1 text-xs text-gray-500">Save changes to the coach list before managing schools. Each coach has one school across all registrations.</p>
+                            @else
+                                <p class="mt-1 text-xs text-gray-500">After saving, manage each coach's school separately from team-member schools.</p>
+                            @endif
                         </div>
 
                         <template x-for="(member, index) in members" :key="index">

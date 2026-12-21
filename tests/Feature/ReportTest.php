@@ -1151,7 +1151,7 @@ class ReportTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.reports.masterlists', ['role_category_id' => $groupCategory->id]))
             ->assertOk()
             ->assertSee('Show participants / entries')
-            ->assertSee('Show schools')
+            ->assertSee('Coach school')
             ->assertSee('Single-role assignments')
             ->assertSee('Multi-role assignments')
             ->assertSee('TWG Member')
@@ -1163,10 +1163,9 @@ class ReportTest extends TestCase
         $this->assertSame(3, $schools['School B']['entry_count']);
         $this->assertSame([], $schools['Empty Office']['breakdown']);
         $coaches = collect($lists['coaches'])->keyBy('name');
-        $this->assertSame(4, $coaches['Coach One']['entry_count']);
+        $this->assertSame(3, $coaches['Coach One']['entry_count']);
         $this->assertSame([
-            ['name' => 'School A', 'entry_count' => 2],
-            ['name' => 'School B', 'entry_count' => 2],
+            ['name' => 'School A', 'entry_count' => 3],
         ], $coaches['Coach One']['school_breakdown']);
         $this->assertSame(['Single Learner'], collect($lists['role_assignments']['single'])->pluck('name')->all());
         $this->assertSame(['Multiple Learner'], collect($lists['role_assignments']['multiple'])->pluck('name')->all());
