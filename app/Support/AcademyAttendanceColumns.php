@@ -2,6 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\AcademyActivity;
+use Carbon\CarbonPeriod;
+
 class AcademyAttendanceColumns
 {
     public const ALL = [
@@ -17,8 +20,14 @@ class AcademyAttendanceColumns
         'signature' => 'Signature',
     ];
 
-    public static function meal(): array
+    public static function meal(AcademyActivity $activity): array
     {
-        return array_diff_key(self::ALL, array_flip(['time_in', 'time_out']));
+        $columns = array_diff_key(self::ALL, array_flip(['time_in', 'time_out', 'signature']));
+        foreach (CarbonPeriod::create($activity->start_date, $activity->end_date) as $index => $date) {
+            $day = $index + 1;
+            $columns['day_'.$day] = 'Day '.$day.' ('.$date->format('F j, Y').')';
+        }
+
+        return $columns;
     }
 }

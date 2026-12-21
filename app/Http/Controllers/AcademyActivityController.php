@@ -9,7 +9,6 @@ use App\Models\AuditLog;
 use App\Services\AcademyActivityRosterService;
 use App\Services\AcademyBrandingService;
 use App\Support\AcademyAttendanceColumns;
-use Carbon\CarbonPeriod;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -79,7 +78,7 @@ class AcademyActivityController extends Controller
             'statuses' => $activity->attendances()->where('date', $date)->get()->keyBy('participant_key'),
             'exclusions' => $activity->exclusions()->orderBy('participant_name')->get(),
             'dailyColumns' => AcademyAttendanceColumns::ALL,
-            'mealColumns' => AcademyAttendanceColumns::meal(),
+            'mealColumns' => AcademyAttendanceColumns::meal($activity),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -146,13 +145,18 @@ class AcademyActivityController extends Controller
 
     public function mealAttendanceSheet(Request $request, AcademyActivity $activity, AcademyActivityRosterService $roster, AcademyBrandingService $branding): Response
     {
-        $columns = AcademyAttendanceColumns::meal();
-        $data = $request->validate($this->columnRules($columns));
+        $columns = AcademyAttendanceColumns::meal($activity);
+        $data = $request->validate($this->columnRules($columns + ['signature' => 'Signature']));
+        if (isset($data['columns']) && in_array('signature', $data['columns'], true)) {
+            $data['columns'] = array_merge($data['columns'], array_filter(
+                array_keys($columns),
+                fn (string $key): bool => str_starts_with($key, 'day_')
+            ));
+        }
 
         return response()->view('academy.registrar.meal-attendance', [
             'activity' => $activity,
             'rows' => $roster->included($activity),
-            'days' => CarbonPeriod::create($activity->start_date, $activity->end_date),
             'branding' => $branding->available(),
             'columns' => $this->selectedColumns($columns, $data),
         ])->header('Cache-Control', 'private, no-store');

@@ -17,11 +17,10 @@
         th, td { border: 1px solid #777; padding: 5px; text-align: left; }
         th { background: #eee; }
         tbody tr { height: 32px; }
-        .signature { width: 22%; }
+        .signature { text-align: center; }
         .footer-cell { border: 0; padding: 0; }
         @media print {
             .print-button { display: none; }
-            .day + .day { break-before: page; }
             thead { display: table-header-group; }
             tfoot { display: table-footer-group; }
             tr { break-inside: avoid; }
@@ -30,35 +29,32 @@
 </head>
 <body>
     <button class="print-button" type="button" onclick="window.print()">Print</button>
-    @foreach ($days as $day)
-        <section class="day">
-            <header class="heading">
-                <div class="logos">
-                    @foreach (['deped', 'regional', 'journalism', 'academy'] as $asset)
-                        @if ($branding[$asset])<img class="logo" src="{{ route('academy.branding.show', $asset) }}" alt="{{ \App\Services\AcademyBrandingService::ASSETS[$asset]['label'] }}">@endif
-                    @endforeach
-                </div>
-                <h1>Caraga Regional Journalism Academy</h1>
-                <h2>Meal Attendance Sheet — Day {{ $loop->iteration }}</h2>
-                <p>Activity: {{ $activity->name }} · {{ $activity->venue }}</p>
-                <p>Date: {{ $day->format('F j, Y') }}</p>
-            </header>
-            <table>
-                <thead><tr>@foreach ($columns as $key => $label)<th @class(['signature' => $key === 'signature'])>{{ $label }}</th>@endforeach</tr></thead>
-                <tbody>
-                    @forelse ($rows as $row)
-                        <tr>
-                            @include('academy.registrar.partials.attendance-cells', ['index' => $loop->iteration])
-                        </tr>
-                    @empty
-                        <tr><td colspan="{{ count($columns) }}">No attendees in this activity.</td></tr>
-                    @endforelse
-                </tbody>
-                @if ($branding['footer'])
-                    <tfoot><tr><td class="footer-cell" colspan="{{ count($columns) }}"><img class="footer-image" src="{{ route('academy.branding.show', 'footer') }}" alt="Academy footer"></td></tr></tfoot>
-                @endif
-            </table>
-        </section>
-    @endforeach
+    <header class="heading">
+        <div class="logos">
+            @foreach (['deped', 'regional', 'journalism', 'academy'] as $asset)
+                @if ($branding[$asset])<img class="logo" src="{{ route('academy.branding.show', $asset) }}" alt="{{ \App\Services\AcademyBrandingService::ASSETS[$asset]['label'] }}">@endif
+            @endforeach
+        </div>
+        <h1>Caraga Regional Journalism Academy</h1>
+        <h2>Meal Attendance Sheet</h2>
+        <p>Activity: {{ $activity->name }} · {{ $activity->venue }}</p>
+        <p>Dates: {{ $activity->start_date->format('F j, Y') }} – {{ $activity->end_date->format('F j, Y') }}</p>
+    </header>
+    <p>Sign in the column for each activity day.</p>
+    <table>
+        <thead><tr>@foreach ($columns as $key => $label)<th @class(['signature' => str_starts_with($key, 'day_')])>{{ $label }}</th>@endforeach</tr></thead>
+        <tbody>
+            @forelse ($rows as $row)
+                <tr>
+                    @include('academy.registrar.partials.attendance-cells', ['index' => $loop->iteration])
+                </tr>
+            @empty
+                <tr><td colspan="{{ count($columns) }}">No attendees in this activity.</td></tr>
+            @endforelse
+        </tbody>
+        @if ($branding['footer'])
+            <tfoot><tr><td class="footer-cell" colspan="{{ count($columns) }}"><img class="footer-image" src="{{ route('academy.branding.show', 'footer') }}" alt="Academy footer"></td></tr></tfoot>
+        @endif
+    </table>
 </body>
 </html>
