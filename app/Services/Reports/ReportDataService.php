@@ -252,6 +252,7 @@ class ReportDataService
         $learners = [];
         $coaches = [];
         $roles = [];
+        $roleAssignments = ['single' => [], 'multiple' => []];
 
         $addPerson = static function (array &$list, string $name, string $school): void {
             $name = trim($name);
@@ -264,12 +265,15 @@ class ReportDataService
                 'name' => $name,
                 'entry_count' => 0,
                 'schools' => [],
+                'school_counts' => [],
             ];
             $list[$key]['entry_count']++;
 
             $school = trim($school);
             if ($school !== '') {
                 $list[$key]['schools'][strtolower($school)] = $school;
+                $schoolKey = strtolower($school);
+                $list[$key]['school_counts'][$schoolKey] = ($list[$key]['school_counts'][$schoolKey] ?? 0) + 1;
             }
         };
 
@@ -280,6 +284,11 @@ class ReportDataService
 
             $schoolName = trim($contestant->school);
             $schoolOccurrences = [];
+            $event = implode(' / ', array_filter([
+                $contestant->contest->category->name,
+                $contestant->contest->level,
+                $contestant->contest->language,
+            ]));
 
             if ($contestant->contest->category->type === 'group' && $contestant->teamMembers->isNotEmpty()) {
                 foreach ($contestant->teamMembers as $member) {
@@ -291,10 +300,20 @@ class ReportDataService
                         'entry_count' => 0,
                     ];
                     $schools[$schoolKey]['entry_count']++;
+                    $schools[$schoolKey]['breakdown'][] = ['name' => $member->name, 'type' => 'Group member', 'event' => $event];
                     $addPerson($learners, $member->name, $memberSchool);
                     if ($roleCategoryId === null || (int) $contestant->contest->category_id === $roleCategoryId) {
-                        foreach (RoleTaskList::parse($member->role) as $roleName) {
+                        $memberRoles = RoleTaskList::parse($member->role);
+                        foreach ($memberRoles as $roleName) {
                             $addPerson($roles, $roleName, $memberSchool);
+                        }
+                        if ($memberRoles !== []) {
+                            $roleAssignments[count($memberRoles) === 1 ? 'single' : 'multiple'][] = [
+                                'name' => $member->name,
+                                'school' => $memberSchool,
+                                'event' => $event,
+                                'roles' => $memberRoles,
+                            ];
                         }
                     }
                 }
@@ -306,6 +325,7 @@ class ReportDataService
                     'entry_count' => 0,
                 ];
                 $schools[$schoolKey]['entry_count']++;
+                $schools[$schoolKey]['breakdown'][] = ['name' => $contestant->full_name, 'type' => 'Group entry', 'event' => $event];
             } else {
                 $schoolKey = strtolower($schoolName);
                 $schoolOccurrences[$schoolKey] = $schoolName;
@@ -314,6 +334,11 @@ class ReportDataService
                     'entry_count' => 0,
                 ];
                 $schools[$schoolKey]['entry_count']++;
+                $schools[$schoolKey]['breakdown'][] = [
+                    'name' => $contestant->full_name,
+                    'type' => $contestant->contest->category->type === 'school_paper' ? 'School paper entry' : 'Individual entry',
+                    'event' => $event,
+                ];
                 $addPerson($learners, $contestant->full_name, $schoolName);
             }
 
@@ -358,6 +383,7 @@ class ReportDataService
             $key = strtolower($name);
             $schools[$key] ??= ['name' => $name, 'entry_count' => 0, 'divisions' => []];
             $schools[$key]['entry_count']++;
+            $schools[$key]['breakdown'][] = ['name' => $twg->name, 'type' => 'Academy TWG', 'event' => $twg->designation];
             if ($twg->division) {
                 $schools[$key]['divisions'][$twg->division->id] = $twg->division->name;
             }
@@ -365,6 +391,12 @@ class ReportDataService
 
         $sortPeople = static function (array $people): array {
             foreach ($people as &$person) {
+                $person['school_breakdown'] = [];
+                foreach ($person['schools'] as $key => $school) {
+                    $person['school_breakdown'][] = ['name' => $school, 'entry_count' => $person['school_counts'][$key]];
+                }
+                usort($person['school_breakdown'], static fn (array $first, array $second): int => strcasecmp($first['name'], $second['name']));
+                unset($person['school_counts']);
                 $person['schools'] = array_values($person['schools']);
                 sort($person['schools'], SORT_NATURAL | SORT_FLAG_CASE);
             }
@@ -380,6 +412,7 @@ class ReportDataService
 
         foreach ($schools as &$school) {
             $school['divisions'] = array_values($school['divisions'] ?? []);
+            $school['breakdown'] ??= [];
             sort($school['divisions'], SORT_NATURAL | SORT_FLAG_CASE);
         }
         unset($school);
@@ -395,6 +428,7 @@ class ReportDataService
             'learners' => $learners,
             'coaches' => $coaches,
             'roles' => $roles,
+            'role_assignments' => $roleAssignments,
         ];
     }
 }

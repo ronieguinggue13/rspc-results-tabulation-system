@@ -62,7 +62,17 @@
                                     </td>
                                     <td class="px-3 py-2">{{ $school['name'] }}</td>
                                     <td class="px-3 py-2">{{ implode(', ', $school['divisions']) }}</td>
-                                    <td class="px-3 py-2">{{ $school['entry_count'] }}</td>
+                                    <td class="px-3 py-2">
+                                        {{ $school['entry_count'] }}
+                                        <details class="mt-1">
+                                            <summary class="cursor-pointer font-medium text-indigo-700">Show participants / entries</summary>
+                                            @forelse ($school['breakdown'] as $entry)
+                                                <div class="mt-2">{{ $entry['name'] }} — {{ $entry['type'] }}@if ($entry['event']) ({{ $entry['event'] }})@endif</div>
+                                            @empty
+                                                <div class="mt-2 text-gray-500">No participants or entries.</div>
+                                            @endforelse
+                                        </details>
+                                    </td>
                                     <td class="px-3 py-2">
                                         <form id="{{ $formId }}" method="POST" action="{{ route('admin.reports.masterlists.update', 'school') }}">
                                             @csrf
@@ -185,6 +195,28 @@
                     </label>
                     <button class="rounded-md border border-indigo-700 px-3 py-2 text-sm text-indigo-700">Filter roles</button>
                 </form>
+                @foreach (['single' => 'Single-role assignments', 'multiple' => 'Multi-role assignments'] as $assignmentType => $heading)
+                    <details class="mt-4 rounded-md border border-gray-200 p-3">
+                        <summary class="cursor-pointer font-medium text-indigo-700">{{ $heading }} ({{ count($masterlists['role_assignments'][$assignmentType]) }})</summary>
+                        <div class="mt-2 overflow-x-auto">
+                            <table class="min-w-full text-left text-sm">
+                                <thead><tr><th class="px-3 py-2">Learner-contestant</th><th class="px-3 py-2">School</th><th class="px-3 py-2">Event</th><th class="px-3 py-2">Role(s) / task(s)</th></tr></thead>
+                                <tbody>
+                                    @forelse ($masterlists['role_assignments'][$assignmentType] as $assignment)
+                                        <tr>
+                                            <td class="px-3 py-2">{{ $assignment['name'] }}</td>
+                                            <td class="px-3 py-2">{{ $assignment['school'] }}</td>
+                                            <td class="px-3 py-2">{{ $assignment['event'] }}</td>
+                                            <td class="px-3 py-2">{{ implode(', ', $assignment['roles']) }}</td>
+                                        </tr>
+                                    @empty
+                                        <tr><td class="px-3 py-2 text-gray-500" colspan="4">No assignments found.</td></tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                @endforeach
                 <form id="merge-roles" method="POST" action="{{ route('admin.reports.masterlists.roles.merge') }}" onsubmit="return confirm('Merge these roles across all group categories? This may affect special awards and qualifiers.')">
                     @csrf
                     @method('PATCH')
@@ -241,7 +273,7 @@
             </section>
 
             <section class="rounded-lg bg-white p-6 shadow-sm">
-                <h3 class="font-semibold text-gray-900">Coaches</h3>
+                <h3 class="font-semibold text-gray-900">Coaches and school paper advisers</h3>
                 <p class="mt-1 text-sm text-gray-600">Renaming a coach updates all matching registration entries.</p>
                 <div class="mt-4 overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
@@ -259,7 +291,16 @@
                                 @php($formId = 'rename-coach-'.$index)
                                 <tr>
                                     <td class="px-3 py-2">{{ $coach['name'] }}</td>
-                                    <td class="px-3 py-2">{{ $coach['schools'] === [] ? '—' : implode(', ', $coach['schools']) }}</td>
+                                    <td class="px-3 py-2">
+                                        <details>
+                                            <summary class="cursor-pointer font-medium text-indigo-700">Show schools ({{ count($coach['school_breakdown']) }})</summary>
+                                            @forelse ($coach['school_breakdown'] as $school)
+                                                <div class="mt-2">{{ $school['name'] }} — {{ $school['entry_count'] }} entries</div>
+                                            @empty
+                                                <div class="mt-2 text-gray-500">No school recorded.</div>
+                                            @endforelse
+                                        </details>
+                                    </td>
                                     <td class="px-3 py-2">{{ $coach['entry_count'] }}</td>
                                     <td class="px-3 py-2">
                                         <form id="{{ $formId }}" method="POST" action="{{ route('admin.reports.masterlists.update', 'coach') }}">

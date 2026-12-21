@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Exports\OfficialResultsExport;
+use App\Models\AcademyTwg;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
@@ -13,6 +14,7 @@ use App\Models\Judge;
 use App\Models\JudgeScoreComponent;
 use App\Models\JudgeScoreSheet;
 use App\Models\LearnerContestant;
+use App\Models\SchoolOfficeOption;
 use App\Models\Score;
 use App\Models\TeamMember;
 use App\Models\User;
@@ -1122,6 +1124,55 @@ class ReportTest extends TestCase
 
                 return true;
             });
+    }
+
+    public function test_masterlist_breakdowns_and_role_assignment_views_follow_existing_counts_and_filter(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+        $groupCategory = ContestCategory::factory()->create(['type' => 'group', 'name' => 'Broadcast']);
+        $otherCategory = ContestCategory::factory()->create(['type' => 'group', 'name' => 'Publishing']);
+        $individual = Contest::factory()->for(ContestCategory::factory()->create(['type' => 'individual', 'name' => 'Writing']), 'category')->create();
+        $group = Contest::factory()->for($groupCategory, 'category')->create();
+        $other = Contest::factory()->for($otherCategory, 'category')->create();
+        Contestant::factory()->for($individual)->create(['school' => 'School A', 'full_name' => 'Individual Learner', 'coach' => 'Coach One']);
+        $team = Contestant::factory()->for($group)->create(['school' => 'School A', 'full_name' => 'Team A', 'coach' => 'Coach One; Coach Two']);
+        TeamMember::factory()->for($team, 'contestant')->create(['name' => 'Single Learner', 'school' => null, 'role' => 'Anchor']);
+        TeamMember::factory()->for($team, 'contestant')->create(['name' => 'Multiple Learner', 'school' => 'School B', 'role' => 'Writer, Editor']);
+        TeamMember::factory()->for($team, 'contestant')->create(['name' => 'Unassigned Learner', 'school' => 'School B', 'role' => '']);
+        $otherTeam = Contestant::factory()->for($other)->create(['school' => 'School B', 'full_name' => 'Team B', 'coach' => 'Coach One']);
+        TeamMember::factory()->for($otherTeam, 'contestant')->create(['name' => 'Other Learner', 'role' => 'Reporter, Editor']);
+        Contestant::factory()->for($group)->create(['school' => 'School A', 'full_name' => 'Empty Team', 'coach' => 'Coach Two']);
+        Contestant::factory()->for($individual)->create(['school' => 'School A', 'full_name' => 'NO ENTRY', 'coach' => 'Coach One']);
+        AcademyTwg::create(['name' => 'TWG Member', 'designation' => 'Facilitator', 'school_office' => 'School A']);
+        SchoolOfficeOption::create(['name' => 'Empty Office']);
+
+        $response = $this->actingAs($admin)->get(route('admin.reports.masterlists', ['role_category_id' => $groupCategory->id]))
+            ->assertOk()
+            ->assertSee('Show participants / entries')
+            ->assertSee('Show schools')
+            ->assertSee('Single-role assignments')
+            ->assertSee('Multi-role assignments')
+            ->assertSee('TWG Member')
+            ->assertSee('Multiple Learner');
+        $lists = $response->viewData('masterlists');
+        $schools = collect($lists['schools'])->keyBy('name');
+        $this->assertSame(4, $schools['School A']['entry_count']);
+        $this->assertEqualsCanonicalizing(['Individual Learner', 'Single Learner', 'Empty Team', 'TWG Member'], collect($schools['School A']['breakdown'])->pluck('name')->all());
+        $this->assertSame(3, $schools['School B']['entry_count']);
+        $this->assertSame([], $schools['Empty Office']['breakdown']);
+        $coaches = collect($lists['coaches'])->keyBy('name');
+        $this->assertSame(4, $coaches['Coach One']['entry_count']);
+        $this->assertSame([
+            ['name' => 'School A', 'entry_count' => 2],
+            ['name' => 'School B', 'entry_count' => 2],
+        ], $coaches['Coach One']['school_breakdown']);
+        $this->assertSame(['Single Learner'], collect($lists['role_assignments']['single'])->pluck('name')->all());
+        $this->assertSame(['Multiple Learner'], collect($lists['role_assignments']['multiple'])->pluck('name')->all());
+        $this->assertSame(['Writer', 'Editor'], $lists['role_assignments']['multiple'][0]['roles']);
+        $all = $this->get(route('admin.reports.masterlists'))->assertOk()->viewData('masterlists');
+        $this->assertCount(2, $all['role_assignments']['multiple']);
     }
 
     public function test_admin_can_merge_schools_and_edit_masterlist_entries(): void
