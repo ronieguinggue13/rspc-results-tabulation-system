@@ -56,6 +56,8 @@
                               this.newSchool = index >= 0 ? '' : paper.school;
                           }
                       }"
+                  @elseif ($contest->category->type === 'individual')
+                      x-data
                   @endif
                   class="space-y-6 rounded-lg bg-white p-6 shadow-sm">
                 @csrf
@@ -90,6 +92,21 @@
                 </div>
 
                 @if ($contest->category->type !== 'school_paper')
+                    @if ($contest->category->type === 'individual' && ! $editing)
+                        <div>
+                            <label for="learner-profile" class="block text-sm font-medium text-gray-700">Existing learner profile (optional)</label>
+                            <select id="learner-profile" name="learner_contestant_id" class="mt-1 block w-full rounded-md border-gray-300"
+                                    @change="if ($el.value) { $el.form.elements.full_name.value = $el.selectedOptions[0].dataset.name; $el.form.elements.lrn.value = $el.selectedOptions[0].dataset.lrn; }">
+                                <option value="">Enter a new learner</option>
+                                @foreach ($learnerProfiles as $profile)
+                                    <option value="{{ $profile->id }}" data-name="{{ $profile->full_name }}" data-lrn="{{ $profile->lrn }}" @selected(old('learner_contestant_id') == $profile->id)>
+                                        {{ $profile->full_name }} — {{ $profile->lrn ?: ($profile->academy_number ?: 'No LRN') }} (#{{ $profile->id }})
+                                    </option>
+                                @endforeach
+                            </select>
+                            <p class="mt-1 text-xs text-gray-500">The name and LRN must match the selected profile.</p>
+                        </div>
+                    @endif
                     <div>
                         <label for="full_name" class="block text-sm font-medium text-gray-700">
                             {{ match ($contest->category->type) {
@@ -190,7 +207,7 @@
                     @else
                         <div>
                             <label for="school" class="block text-sm font-medium text-gray-700">School</label>
-                            <input id="school" name="school" value="{{ old('school', $contestant->school ?? '') }}" required maxlength="255"
+                            <input id="school" name="school" value="{{ old('school', $contestant->school ?? '') }}" required maxlength="255" list="school-suggestions"
                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                         </div>
                     @endif
@@ -198,15 +215,8 @@
                     <div>
                     <label for="coach" class="block text-sm font-medium text-gray-700">{{ $contest->category->type === 'school_paper' ? 'Coach / school paper adviser' : 'Coach' }}</label>
                     <input id="coach" name="coach" value="{{ old('coach', $contestant->coach ?? '') }}" required maxlength="255"
-                           @if ($contest->category->type === 'school_paper') list="coach-suggestions" x-ref="coach" @endif
+                           list="coach-suggestions" @if ($contest->category->type === 'school_paper') x-ref="coach" @endif
                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                    @if ($contest->category->type === 'school_paper')
-                        <datalist id="coach-suggestions">
-                            @foreach ($registrationSuggestions['coaches'] as $coach)
-                                <option value="{{ $coach }}"></option>
-                            @endforeach
-                        </datalist>
-                    @endif
                     </div>
                 @endif
 
@@ -223,7 +233,7 @@
                                 <h3 class="text-sm font-medium text-gray-900">Team members</h3>
                                 <p class="text-xs text-gray-500">Add each learner-contestant's LRN, gender, school, and role or assigned task. Separate multiple roles or tasks with commas. For individual broadcast awards, use numbered assignments such as Anchor 1, News Presenter 2, or Reporter 4; assign each number to one member only.</p>
                             </div>
-                            <button type="button" @click="members.push({ name: '', role: '', gender: '', school: '', lrn: '' })"
+                            <button type="button" @click="members.push({ name: '', role: '', gender: '', school: '', lrn: '', learner_contestant_id: '' })"
                                     class="text-sm font-medium text-indigo-700 hover:text-indigo-900">
                                 Add member
                             </button>
@@ -232,7 +242,7 @@
                         <div>
                             <label for="coach" class="block text-sm font-medium text-gray-700">Team coach(es)</label>
                             <input id="coach" name="coach" value="{{ old('coach', $contestant->coach ?? '') }}" required maxlength="255"
-                                   placeholder="Separate multiple coaches with semicolons"
+                                   placeholder="Separate multiple coaches with semicolons" list="coach-suggestions"
                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                             @if ($editing)
                                 <a href="{{ route('admin.registrations.coach-schools.edit', [$contest, $contestant]) }}" class="mt-2 inline-block text-sm font-medium text-indigo-700">Manage each coach's school</a>
@@ -244,6 +254,19 @@
 
                         <template x-for="(member, index) in members" :key="index">
                             <div class="grid gap-3 border-b border-gray-100 pb-4 sm:grid-cols-2">
+                                <template x-if="!member.id">
+                                    <label class="block text-xs font-medium text-gray-700 sm:col-span-2">Existing learner profile (optional)
+                                        <select x-model="member.learner_contestant_id" :name="`team_members[${index}][learner_contestant_id]`" class="mt-1 block w-full rounded-md border-gray-300"
+                                                @change="if ($el.value) { member.name = $el.selectedOptions[0].dataset.name; member.lrn = $el.selectedOptions[0].dataset.lrn; }">
+                                            <option value="">Enter a new learner</option>
+                                            @foreach ($learnerProfiles as $profile)
+                                                <option value="{{ $profile->id }}" data-name="{{ $profile->full_name }}" data-lrn="{{ $profile->lrn }}">
+                                                    {{ $profile->full_name }} — {{ $profile->lrn ?: ($profile->academy_number ?: 'No LRN') }} (#{{ $profile->id }})
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </label>
+                                </template>
                                 <div>
                                     <label :for="`member-name-${index}`" class="block text-xs font-medium text-gray-700">Member name</label>
                                     <input type="hidden" :name="`team_members[${index}][id]`" :value="member.id || ''">
@@ -253,7 +276,7 @@
                                 <div>
                                     <label :for="`member-role-${index}`" class="block text-xs font-medium text-gray-700">Role(s) / assigned task(s)</label>
                                     <input :id="`member-role-${index}`" x-model="member.role" :name="`team_members[${index}][role]`" required maxlength="255"
-                                           placeholder="e.g. Anchor, Reporter"
+                                           placeholder="e.g. Anchor, Reporter" list="role-task-suggestions"
                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                                 </div>
                                 <div>
@@ -267,7 +290,7 @@
                                 </div>
                                 <div>
                                     <label :for="`member-school-${index}`" class="block text-xs font-medium text-gray-700">School</label>
-                                    <input :id="`member-school-${index}`" x-model="member.school" :name="`team_members[${index}][school]`" required maxlength="255"
+                                    <input :id="`member-school-${index}`" x-model="member.school" :name="`team_members[${index}][school]`" required maxlength="255" list="school-suggestions"
                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                                 </div>
                                 <div>
@@ -280,6 +303,21 @@
                         </template>
                     </section>
                 @endif
+                <datalist id="coach-suggestions">
+                    @foreach ($coachSuggestions as $coach)
+                        <option value="{{ $coach }}"></option>
+                    @endforeach
+                </datalist>
+                <datalist id="role-task-suggestions">
+                    @foreach ($roleSuggestions as $role)
+                        <option value="{{ $role }}"></option>
+                    @endforeach
+                </datalist>
+                <datalist id="school-suggestions">
+                    @foreach ($schoolSuggestions as $school)
+                        <option value="{{ $school }}"></option>
+                    @endforeach
+                </datalist>
 
                 <div class="flex items-center justify-between border-t border-gray-200 pt-5">
                     <a href="{{ route('admin.registrations.show', $contest) }}" class="text-sm text-gray-600 hover:text-gray-900">Cancel</a>

@@ -7,19 +7,24 @@ use App\Http\Requests\StoreContestantRequest;
 use App\Http\Requests\StoreEnclosure1AImportRequest;
 use App\Imports\Enclosure1AContestantImport;
 use App\Models\AuditLog;
+use App\Models\CoachSchool;
 use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\JudgeScoreSheet;
+use App\Models\LearnerContestant;
 use App\Models\PhaseCode;
 use App\Models\PrintLog;
+use App\Models\RoleTaskOption;
+use App\Models\SchoolOfficeOption;
 use App\Models\TeamMember;
 use App\Services\ContestantRegistrationService;
 use App\Services\Enclosure1AContestantImportService;
 use App\Services\Reports\ReportDataService;
 use App\Services\Tabulation\PhaseCodeGenerator;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -393,8 +398,12 @@ class ContestantRegistrationController extends Controller
         $registrationSuggestions = $contest->category->type === 'school_paper'
             ? $this->registrationSuggestions($reports)
             : null;
+        $learnerProfiles = $this->availableLearnerProfiles();
+        $coachSuggestions = CoachSchool::query()->orderBy('name')->pluck('name');
+        $roleSuggestions = RoleTaskOption::query()->orderBy('name')->pluck('name');
+        $schoolSuggestions = SchoolOfficeOption::query()->orderBy('name')->pluck('name');
 
-        return view('admin.registrations.create', compact('contest', 'divisions', 'teamMembers', 'conferenceName', 'registrationSuggestions'));
+        return view('admin.registrations.create', compact('contest', 'divisions', 'teamMembers', 'conferenceName', 'registrationSuggestions', 'learnerProfiles', 'coachSuggestions', 'roleSuggestions', 'schoolSuggestions'));
     }
 
     public function edit(Contest $contest, Contestant $contestant, ReportDataService $reports): View|RedirectResponse
@@ -436,8 +445,27 @@ class ContestantRegistrationController extends Controller
         $registrationSuggestions = $contest->category->type === 'school_paper'
             ? $this->registrationSuggestions($reports)
             : null;
+        $learnerProfiles = $this->availableLearnerProfiles();
+        $coachSuggestions = CoachSchool::query()->orderBy('name')->pluck('name');
+        $roleSuggestions = RoleTaskOption::query()->orderBy('name')->pluck('name');
+        $schoolSuggestions = SchoolOfficeOption::query()->orderBy('name')->pluck('name');
 
-        return view('admin.registrations.create', compact('contest', 'contestant', 'divisions', 'teamMembers', 'conferenceName', 'registrationSuggestions'));
+        return view('admin.registrations.create', compact('contest', 'contestant', 'divisions', 'teamMembers', 'conferenceName', 'registrationSuggestions', 'learnerProfiles', 'coachSuggestions', 'roleSuggestions', 'schoolSuggestions'));
+    }
+
+    private function availableLearnerProfiles(): Collection
+    {
+        $user = Auth::user();
+
+        return LearnerContestant::query()
+            ->when($user->hasRole('registrar') && ! $user->hasAnyRole(['super_admin', 'RTWG_admin']), function ($query) use ($user): void {
+                $query->where(function ($learners) use ($user): void {
+                    $learners->where(fn ($unused) => $unused->doesntHave('contestants')->doesntHave('teamMembers'))
+                        ->orWhereHas('contestants.contest.registrars', fn ($registrars) => $registrars->where('users.id', $user->id))
+                        ->orWhereHas('teamMembers.contestant.contest.registrars', fn ($registrars) => $registrars->where('users.id', $user->id));
+                });
+            })
+            ->orderBy('full_name')->get(['id', 'full_name', 'lrn', 'academy_number']);
     }
 
     private function registrationSuggestions(ReportDataService $reports): array

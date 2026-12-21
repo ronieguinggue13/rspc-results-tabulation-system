@@ -61,6 +61,7 @@ Route::middleware(['auth', 'verified', 'role:super_admin|registrar'])->prefix('a
     Route::post('/activities/{activity}/current', [AcademyActivityController::class, 'setCurrent'])->name('activities.current');
     Route::post('/activities/{activity}/attendance', [AcademyActivityController::class, 'attendance'])->name('activities.attendance');
     Route::get('/activities/{activity}/attendance-sheet', [AcademyActivityController::class, 'attendanceSheet'])->name('activities.attendance-sheet');
+    Route::get('/activities/{activity}/meal-attendance-sheet', [AcademyActivityController::class, 'mealAttendanceSheet'])->name('activities.meal-attendance-sheet');
     Route::post('/activities/{activity}/exclude', [AcademyActivityController::class, 'exclude'])->name('activities.exclude');
     Route::post('/activities/{activity}/restore', [AcademyActivityController::class, 'restore'])->name('activities.restore');
     Route::get('/registrar', [AcademyRegistrarController::class, 'index'])->name('registrar.index');
@@ -360,12 +361,19 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
         });
         Route::get('/reports/masterlists', [ReportController::class, 'masterlists'])
             ->name('reports.masterlists');
+        Route::post('/reports/masterlists/{kind}', [MasterlistController::class, 'store'])
+            ->whereIn('kind', ['school', 'coach', 'role', 'learner'])
+            ->name('reports.masterlists.store');
         Route::patch('/reports/masterlists/learner-details/{contestant}/{teamMember?}', [MasterlistController::class, 'updateLearner'])
             ->name('reports.masterlists.learners.details');
         Route::delete('/reports/masterlists/schools', [MasterlistController::class, 'removeSchool'])
             ->name('reports.masterlists.schools.remove');
+        Route::delete('/reports/masterlists/coaches', [MasterlistController::class, 'removeCoach'])
+            ->name('reports.masterlists.coaches.remove');
         Route::delete('/reports/masterlists/learners/{learner}', [MasterlistController::class, 'removeLearner'])
             ->name('reports.masterlists.learners.remove');
+        Route::patch('/reports/masterlists/learners/{learner}', [MasterlistController::class, 'updateUnusedLearner'])
+            ->name('reports.masterlists.learners.update');
         Route::patch('/reports/masterlists/coaches/school', [CoachSchoolController::class, 'updateMasterlist'])
             ->name('reports.masterlists.coaches.school');
         Route::patch('/reports/masterlists/schools/merge', [ReportController::class, 'mergeSchools'])

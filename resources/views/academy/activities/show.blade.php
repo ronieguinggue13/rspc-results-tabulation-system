@@ -22,6 +22,7 @@
                 <button class="rounded-md border border-indigo-700 px-3 py-2 text-sm text-indigo-700">View day</button>
                 <button type="submit" formaction="{{ route('academy.activities.attendance-sheet', $activity) }}" formtarget="_blank" class="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Preview attendance sheet</button>
             </form>
+            <a href="{{ route('academy.activities.meal-attendance-sheet', $activity) }}" target="_blank" rel="noopener" class="mt-3 inline-block rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700">Preview meal attendance sheet</a>
             <noscript><p class="mt-3 text-sm text-red-800">JavaScript is required to save attendance.</p></noscript>
             <form method="POST" action="{{ route('academy.activities.attendance', $activity) }}" class="mt-4"
                   x-data x-init="$nextTick(() => { $refs.selectAll.checked = $el.querySelectorAll('[data-attendee]').length > 0 &amp;&amp; Array.from($el.querySelectorAll('[data-attendee]')).every(input => input.checked) })"

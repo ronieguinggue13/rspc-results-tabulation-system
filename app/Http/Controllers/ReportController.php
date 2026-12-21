@@ -21,6 +21,7 @@ use App\Models\Division;
 use App\Models\Judge;
 use App\Models\LearnerContestant;
 use App\Models\PrintLog;
+use App\Models\RoleTaskOption;
 use App\Models\SchoolOfficeOption;
 use App\Models\TeamMember;
 use App\Models\User;
@@ -257,8 +258,10 @@ class ReportController extends Controller
                 ->whereHas('contestant.contest.category', fn ($query) => $query->where('type', 'group'))
                 ->lockForUpdate()
                 ->get(['id', 'role']);
+            $options = RoleTaskOption::query()->whereIn('normalized_name', array_map(RoleTaskOption::key(...), $selected))->lockForUpdate()->get();
             foreach ($selected as $role) {
-                if (! $members->contains(fn (TeamMember $member): bool => RoleTaskList::contains($member->role, $role))) {
+                if (! $options->contains('normalized_name', RoleTaskOption::key($role))
+                    && ! $members->contains(fn (TeamMember $member): bool => RoleTaskList::contains($member->role, $role))) {
                     throw ValidationException::withMessages(['roles' => 'One or more selected roles are no longer available.']);
                 }
             }
@@ -273,6 +276,13 @@ class ReportController extends Controller
                     throw ValidationException::withMessages(['canonical_name' => 'The merged team role list must not exceed 255 characters.']);
                 }
                 $member->update(['role' => $roles]);
+            }
+            if ($options->isNotEmpty()) {
+                RoleTaskOption::query()->whereKey($options->modelKeys())->delete();
+                RoleTaskOption::query()->firstOrCreate(
+                    ['normalized_name' => RoleTaskOption::key($canonical)],
+                    ['name' => $canonical],
+                );
             }
             AuditLog::create([
                 'user_id' => $request->user()->id,
@@ -420,17 +430,19 @@ class ReportController extends Controller
                     ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'));
                 $affected = $contestants->count() + $teamMembers->count();
             } elseif ($kind === 'coach') {
+                $oldProfile = CoachSchool::query()->where('normalized_name', CoachSchool::key($oldName))->lockForUpdate()->first();
                 $matchingCoachEntries = Contestant::query()
                     ->get(['id', 'coach'])
                     ->filter(fn (Contestant $entry): bool => collect(CoachList::parse($entry->coach))
                         ->contains(fn (string $coach): bool => strcasecmp($coach, $oldName) === 0));
-                $affected = $matchingCoachEntries->count();
+                $affected = $matchingCoachEntries->count() + (int) ($oldProfile !== null);
             } elseif ($kind === 'role') {
+                $roleOption = RoleTaskOption::query()->where('normalized_name', RoleTaskOption::key($oldName))->lockForUpdate()->first();
                 $matchingTeamMembers = TeamMember::query()
                     ->whereHas('contestant.contest.category', fn ($category) => $category->where('type', 'group'))
                     ->get(['id', 'role'])
                     ->filter(fn (TeamMember $member): bool => RoleTaskList::contains($member->role, $oldName));
-                $affected = $matchingTeamMembers->count();
+                $affected = $matchingTeamMembers->count() + (int) ($roleOption !== null);
             } else {
                 $contestants = Contestant::query();
 
@@ -477,7 +489,6 @@ class ReportController extends Controller
                     }
                     CoachEntryIdentity::query()->whereKey($oldIdentities->modelKeys())->update(['normalized_name' => CoachSchool::key($newName)]);
                 }
-                $oldProfile = CoachSchool::query()->where('normalized_name', CoachSchool::key($oldName))->lockForUpdate()->first();
                 $newProfile = CoachSchool::query()->where('normalized_name', CoachSchool::key($newName))->lockForUpdate()->first();
                 if ($oldProfile && $newProfile && $oldProfile->id !== $newProfile->id) {
                     if ($oldProfile->school !== null && $newProfile->school !== null && strcasecmp($oldProfile->school, $newProfile->school) !== 0) {
@@ -503,6 +514,14 @@ class ReportController extends Controller
 
                 $model = Contestant::class;
             } elseif ($kind === 'role') {
+                if ($roleOption) {
+                    $existingOption = RoleTaskOption::query()->where('normalized_name', RoleTaskOption::key($newName))->lockForUpdate()->first();
+                    if ($existingOption && $existingOption->id !== $roleOption->id) {
+                        $roleOption->delete();
+                    } else {
+                        $roleOption->update(['name' => $newName, 'normalized_name' => RoleTaskOption::key($newName)]);
+                    }
+                }
                 foreach ($matchingTeamMembers as $member) {
                     $renamedRoles = RoleTaskList::rename((string) $member->role, $oldName, $newName);
                     if (mb_strlen($renamedRoles) > 255) {

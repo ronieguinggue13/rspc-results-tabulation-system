@@ -8,6 +8,7 @@ use App\Models\Contest;
 use App\Models\Contestant;
 use App\Models\Division;
 use App\Models\SchoolOfficeOption;
+use App\Models\RoleTaskOption;
 use App\Services\PlacementPointsService;
 use App\Services\Tabulation\OverallStandingsService;
 use App\Support\CoachList;
@@ -398,6 +399,24 @@ class ReportDataService
         foreach (SchoolOfficeOption::query()->orderBy('name')->pluck('name') as $name) {
             $name = trim($name);
             $schools[strtolower($name)] ??= ['name' => $name, 'entry_count' => 0, 'divisions' => []];
+        }
+        foreach ($coachSchools as $profile) {
+            $key = CoachSchool::key($profile->name);
+            $coaches[$key] ??= [
+                'name' => $profile->name,
+                'entry_count' => 0,
+                'schools' => $profile->school ? [strtolower($profile->school) => $profile->school] : [],
+                'school_counts' => $profile->school ? [strtolower($profile->school) => 0] : [],
+                'school' => $profile->school,
+            ];
+        }
+        foreach (RoleTaskOption::query()->orderBy('name')->get() as $option) {
+            $roles[$option->normalized_name] ??= [
+                'name' => $option->name,
+                'entry_count' => 0,
+                'schools' => [],
+                'school_counts' => [],
+            ];
         }
         foreach ($coachSchools as $profile) {
             $name = trim((string) $profile->school);

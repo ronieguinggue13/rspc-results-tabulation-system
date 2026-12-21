@@ -7,9 +7,11 @@ use App\Models\AuditLog;
 use App\Models\CoachSchool;
 use App\Models\Contestant;
 use App\Models\LearnerContestant;
+use App\Models\RoleTaskOption;
 use App\Models\SchoolOfficeOption;
 use App\Models\TeamMember;
 use App\Services\AcademyAttendanceService;
+use App\Support\CoachList;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +20,67 @@ use Illuminate\Validation\ValidationException;
 
 class MasterlistController extends Controller
 {
+    public function store(Request $request, string $kind): RedirectResponse
+    {
+        $validated = $request->validate(match ($kind) {
+            'school' => ['name' => ['required', 'string', 'max:255']],
+            'coach' => [
+                'name' => ['required', 'string', 'max:255', 'not_regex:/;/'],
+                'school' => ['nullable', 'string', 'max:255', 'not_regex:/[;\r\n]/'],
+            ],
+            'role' => ['name' => ['required', 'string', 'max:255', 'not_regex:/,/']],
+            'learner' => [
+                'name' => ['required', 'string', 'max:255'],
+                'lrn' => ['nullable', 'string', 'digits:12', Rule::unique('learner_contestants', 'lrn')],
+                'academy_number' => ['nullable', 'string', 'max:255'],
+            ],
+            default => abort(404),
+        });
+        $name = trim($validated['name']);
+        if ($name === '') {
+            throw ValidationException::withMessages(['name' => 'Enter a name.']);
+        }
+
+        DB::transaction(function () use ($request, $kind, $validated, $name): void {
+            if ($kind === 'school') {
+                if (SchoolOfficeOption::query()->whereRaw('LOWER(TRIM(name)) = LOWER(?)', [$name])->exists()) {
+                    throw ValidationException::withMessages(['name' => 'This school or office is already saved.']);
+                }
+                $record = SchoolOfficeOption::create(['name' => $name]);
+            } elseif ($kind === 'coach') {
+                if (CoachSchool::query()->where('normalized_name', CoachSchool::key($name))->exists()) {
+                    throw ValidationException::withMessages(['name' => 'This coach is already in the masterlist.']);
+                }
+                $record = CoachSchool::create([
+                    'name' => $name, 'normalized_name' => CoachSchool::key($name),
+                    'school' => trim((string) ($validated['school'] ?? '')) ?: null,
+                ]);
+            } elseif ($kind === 'role') {
+                if (RoleTaskOption::query()->where('normalized_name', RoleTaskOption::key($name))->exists()) {
+                    throw ValidationException::withMessages(['name' => 'This role or task is already saved.']);
+                }
+                $record = RoleTaskOption::create(['name' => $name, 'normalized_name' => RoleTaskOption::key($name)]);
+            } else {
+                $record = LearnerContestant::create([
+                    'full_name' => mb_strtoupper($name),
+                    'lrn' => $validated['lrn'] ?? null,
+                    'academy_number' => trim((string) ($validated['academy_number'] ?? '')) ?: null,
+                ]);
+            }
+            AuditLog::create([
+                'user_id' => $request->user()->id,
+                'action' => 'created_'.$kind.'_masterlist_entry',
+                'model' => $record::class,
+                'model_id' => (string) $record->id,
+                'old' => null,
+                'new' => ['name' => $name],
+                'ip' => (string) $request->ip(),
+            ]);
+        });
+
+        return to_route('admin.reports.masterlists')->with('status', ucfirst($kind).' added to the masterlist.');
+    }
+
     public function updateLearner(Request $request, Contestant $contestant, ?TeamMember $teamMember = null): RedirectResponse
     {
         $validated = $request->validate([
@@ -97,6 +160,60 @@ class MasterlistController extends Controller
         });
 
         return to_route('admin.reports.masterlists')->with('status', 'Unused school or office removed.');
+    }
+
+    public function updateUnusedLearner(Request $request, LearnerContestant $learner): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'lrn' => ['nullable', 'string', 'digits:12', Rule::unique('learner_contestants', 'lrn')->ignore($learner->id)],
+            'academy_number' => ['nullable', 'string', 'max:255'],
+        ]);
+        DB::transaction(function () use ($request, $learner, $validated): void {
+            $learner = LearnerContestant::query()->lockForUpdate()->findOrFail($learner->id);
+            if ($learner->contestants()->exists() || $learner->teamMembers()->exists() || $learner->eventHistories()->exists()) {
+                throw ValidationException::withMessages(['learner' => 'This learner now has registrations or history. Edit the linked learner instead.']);
+            }
+            $learner->update([
+                'full_name' => mb_strtoupper(trim($validated['name'])),
+                'lrn' => $validated['lrn'] ?? null,
+                'academy_number' => trim((string) ($validated['academy_number'] ?? '')) ?: null,
+            ]);
+            AuditLog::create([
+                'user_id' => $request->user()->id, 'action' => 'updated_unused_learner_masterlist_entry',
+                'model' => LearnerContestant::class, 'model_id' => (string) $learner->id,
+                'old' => null, 'new' => ['fields' => ['name', 'lrn', 'academy_number']], 'ip' => (string) $request->ip(),
+            ]);
+        });
+
+        return to_route('admin.reports.masterlists')->with('status', 'Learner details updated.');
+    }
+
+    public function removeCoach(Request $request): RedirectResponse
+    {
+        $name = trim($request->validate(['name' => ['required', 'string', 'max:255']])['name']);
+        DB::transaction(function () use ($request, $name): void {
+            $key = CoachSchool::key($name);
+            $coach = CoachSchool::query()->where('normalized_name', $key)->lockForUpdate()->first();
+            if ($coach === null) {
+                throw ValidationException::withMessages(['name' => 'This coach is no longer available.']);
+            }
+            $inUse = Contestant::query()->get(['id', 'coach'])->contains(
+                fn (Contestant $entry): bool => collect(CoachList::parse($entry->coach))
+                    ->contains(fn (string $entryCoach): bool => CoachSchool::key($entryCoach) === $key)
+            );
+            if ($inUse) {
+                throw ValidationException::withMessages(['name' => 'This coach is still used by a registration.']);
+            }
+            AuditLog::create([
+                'user_id' => $request->user()->id, 'action' => 'removed_unused_coach_masterlist_entry',
+                'model' => CoachSchool::class, 'model_id' => (string) $coach->id,
+                'old' => ['name' => $coach->name], 'new' => null, 'ip' => (string) $request->ip(),
+            ]);
+            $coach->delete();
+        });
+
+        return to_route('admin.reports.masterlists')->with('status', 'Unused coach removed.');
     }
 
     public function removeLearner(Request $request, LearnerContestant $learner): RedirectResponse

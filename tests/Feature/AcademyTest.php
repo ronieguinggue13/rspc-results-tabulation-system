@@ -247,6 +247,45 @@ class AcademyTest extends TestCase
         $this->get($sheet)->assertSee('ATTENDEE, FIRST')->assertDontSee('ATTENDEE, SECOND');
     }
 
+    public function test_meal_attendance_sheet_has_one_signature_per_attendee_each_activity_day(): void
+    {
+        foreach (['registrar', 'RTWG_admin'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $otherUser = User::factory()->create();
+        $otherUser->assignRole('RTWG_admin');
+        $activity = AcademyActivity::create(['name' => 'Workshop', 'venue' => 'Hall', 'start_date' => '2026-12-19', 'end_date' => '2026-12-21']);
+        $singleDay = AcademyActivity::create(['name' => 'Seminar', 'venue' => 'Hall', 'start_date' => '2026-12-19', 'end_date' => '2026-12-19']);
+        $included = AcademyTwg::create(['name' => 'First Attendee']);
+        $excluded = AcademyTwg::create(['name' => 'Second Attendee']);
+        $sheet = route('academy.activities.meal-attendance-sheet', $activity);
+
+        $this->get($sheet)->assertRedirect(route('login'));
+        $this->actingAs($otherUser)->get($sheet)->assertForbidden();
+        $this->actingAs($registrar)->get(route('academy.activities.show', $activity))
+            ->assertSee('Preview meal attendance sheet')->assertSee($sheet);
+        $this->post(route('academy.activities.exclude', $activity), ['participant_key' => 'twg:'.$excluded->id])->assertSessionHasNoErrors();
+        $response = $this->get($sheet)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('Workshop')->assertSee('Hall')->assertSee('Day 1')->assertSee('Day 2')->assertSee('Day 3')
+            ->assertSee('December 19, 2026')->assertSee('December 20, 2026')->assertSee('December 21, 2026')
+            ->assertSee('ATTENDEE, FIRST')->assertDontSee('ATTENDEE, SECOND')->assertDontSee('Time In');
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(3, $xpath->query('//section[contains(@class, "day")]')->length);
+        $this->assertSame(3, $xpath->query('//table/thead/tr/th[text()="Signature"]')->length);
+        $this->assertSame(3, $xpath->query('//table/tbody/tr')->length);
+        $this->assertSame(3, $xpath->query('//table/tbody/tr/td[8][not(normalize-space())]')->length);
+        $this->assertDatabaseCount('academy_activity_attendances', 0);
+
+        $this->get(route('academy.activities.meal-attendance-sheet', $singleDay))
+            ->assertSee('Day 1')->assertDontSee('Day 2')->assertSee('ATTENDEE, SECOND');
+        $this->post(route('academy.activities.exclude', $activity), ['participant_key' => 'twg:'.$included->id])->assertSessionHasNoErrors();
+        $this->get($sheet)->assertSee('No attendees in this activity.');
+    }
+
     public function test_activity_attendance_certificates_and_activity_specific_roster(): void
     {
         foreach (['super_admin', 'registrar', 'judge'] as $role) {

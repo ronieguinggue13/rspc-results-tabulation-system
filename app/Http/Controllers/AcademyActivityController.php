@@ -8,15 +8,41 @@ use App\Models\AppSetting;
 use App\Models\AuditLog;
 use App\Services\AcademyActivityRosterService;
 use App\Services\AcademyBrandingService;
+use Carbon\CarbonPeriod;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AcademyActivityController extends Controller
 {
+    private const ATTENDANCE_COLUMNS = [
+        'index' => 'Index Number',
+        'number' => 'LRN / Employee Number',
+        'name' => 'Complete Name (Last Name, First Name)',
+        'role' => 'Role and Category Code',
+        'division' => 'Division Code',
+        'school' => 'School / Office',
+        'school_paper' => 'School Paper / Station',
+        'time_in' => 'Time In',
+        'time_out' => 'Time Out',
+        'signature' => 'Signature',
+    ];
+
+    private const MEAL_COLUMNS = [
+        'index' => 'Index Number',
+        'number' => 'LRN / Employee Number',
+        'name' => 'Complete Name (Last Name, First Name)',
+        'role' => 'Role and Category Code',
+        'division' => 'Division Code',
+        'school' => 'School / Office',
+        'school_paper' => 'School Paper / Station',
+        'signature' => 'Signature',
+    ];
+
     public function index(): Response
     {
         $currentId = AppSetting::query()->findOrFail('academy_current_activity')->value['activity_id'];
@@ -75,6 +101,8 @@ class AcademyActivityController extends Controller
             'fingerprint' => $roster->fingerprint($rows),
             'statuses' => $activity->attendances()->where('date', $date)->get()->keyBy('participant_key'),
             'exclusions' => $activity->exclusions()->orderBy('participant_name')->get(),
+            'dailyColumns' => self::ATTENDANCE_COLUMNS,
+            'mealColumns' => self::MEAL_COLUMNS,
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -127,6 +155,7 @@ class AcademyActivityController extends Controller
     {
         $data = $request->validate([
             'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$activity->start_date->toDateString(), 'before_or_equal:'.$activity->end_date->toDateString()],
+            ...$this->columnRules(self::ATTENDANCE_COLUMNS),
         ]);
 
         return response()->view('academy.registrar.attendance', [
@@ -134,7 +163,35 @@ class AcademyActivityController extends Controller
             'rows' => $roster->included($activity),
             'date' => $data['date'],
             'branding' => $branding->available(),
+            'columns' => $this->selectedColumns(self::ATTENDANCE_COLUMNS, $data),
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function mealAttendanceSheet(Request $request, AcademyActivity $activity, AcademyActivityRosterService $roster, AcademyBrandingService $branding): Response
+    {
+        $data = $request->validate($this->columnRules(self::MEAL_COLUMNS));
+
+        return response()->view('academy.registrar.meal-attendance', [
+            'activity' => $activity,
+            'rows' => $roster->included($activity),
+            'days' => CarbonPeriod::create($activity->start_date, $activity->end_date),
+            'branding' => $branding->available(),
+            'columns' => $this->selectedColumns(self::MEAL_COLUMNS, $data),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function columnRules(array $columns): array
+    {
+        return [
+            'select_columns' => ['nullable', 'boolean'],
+            'columns' => ['required_if:select_columns,1', 'array', 'min:1'],
+            'columns.*' => ['required', 'string', 'distinct', Rule::in(array_keys($columns))],
+        ];
+    }
+
+    private function selectedColumns(array $columns, array $data): array
+    {
+        return isset($data['columns']) ? array_intersect_key($columns, array_flip($data['columns'])) : $columns;
     }
 
     public function exclude(Request $request, AcademyActivity $activity, AcademyActivityRosterService $roster): RedirectResponse

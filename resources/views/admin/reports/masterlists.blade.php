@@ -7,7 +7,9 @@
     </x-slot>
 
     <div class="py-8">
-        <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+        <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8"
+             x-data="{ tab: 'schools', choose(value) { this.tab = value; sessionStorage.setItem('masterlist-tab', value); history.replaceState(null, '', location.pathname + location.search + '#' + value); } }"
+             x-init="const tabs = ['schools', 'papers', 'learners', 'teams', 'group-roles', 'coaches']; const saved = sessionStorage.getItem('masterlist-tab'); tab = tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : (tabs.includes(saved) ? saved : 'schools'); sessionStorage.setItem('masterlist-tab', tab)">
             @if (session('status'))
                 <div class="rounded-md bg-green-50 p-4 text-sm text-green-800" role="status">{{ session('status') }}</div>
             @endif
@@ -21,8 +23,26 @@
                 </div>
             @endif
 
-            <section class="rounded-lg bg-white p-6 shadow-sm">
+            <nav class="flex flex-wrap gap-2" aria-label="Masterlist sections">
+                @foreach (['schools' => 'Schools and offices', 'papers' => 'School papers', 'learners' => 'Learners', 'teams' => 'Teams', 'group-roles' => 'Roles / tasks', 'coaches' => 'Coaches / advisers'] as $tabId => $tabLabel)
+                    <button type="button" @click="choose('{{ $tabId }}')" :aria-pressed="tab === '{{ $tabId }}'"
+                            :class="tab === '{{ $tabId }}' ? 'bg-indigo-700 text-white' : 'bg-white text-indigo-700'"
+                            class="rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium">{{ $tabLabel }}</button>
+                @endforeach
+            </nav>
+
+            <section x-show="tab === 'schools'" class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">Schools and offices</h3>
+                <details class="mt-4">
+                    <summary class="inline-block cursor-pointer rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Add school / office</summary>
+                    <form method="POST" action="{{ route('admin.reports.masterlists.store', 'school') }}" class="mt-3 flex flex-wrap items-end gap-3">
+                        @csrf
+                        <label class="text-sm">School / office name
+                            <input name="name" required maxlength="255" class="mt-1 block rounded-md border-gray-300">
+                        </label>
+                        <button class="rounded-md border border-indigo-700 px-4 py-2 text-sm text-indigo-700">Add school</button>
+                    </form>
+                </details>
                 <p class="mt-1 text-sm text-gray-600">Select spelling variants and enter the name to keep. Matching registrations, group members and Academy TWGs will be reassigned to that name.</p>
                 <form id="merge-schools" method="POST" action="{{ route('admin.reports.masterlists.schools.merge') }}">
                     @csrf
@@ -110,7 +130,7 @@
                 </div>
             </section>
 
-            <section class="rounded-lg bg-white p-6 shadow-sm">
+            <section x-show="tab === 'papers'" class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">School papers</h3>
                 <p class="mt-1 text-sm text-gray-600">Renaming a school paper updates its registered entries for that school. For group entries, the paper name is shared by the whole team.</p>
                 <div class="mt-4 overflow-x-auto">
@@ -153,8 +173,25 @@
                 </div>
             </section>
 
-            <section class="rounded-lg bg-white p-6 shadow-sm">
+            <section x-show="tab === 'learners'" class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">Learner-contestants</h3>
+                <details class="mt-4">
+                    <summary class="inline-block cursor-pointer rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Add learner</summary>
+                    <form method="POST" action="{{ route('admin.reports.masterlists.store', 'learner') }}" class="mt-3 flex flex-wrap items-end gap-3">
+                        @csrf
+                        <label class="text-sm">Learner name
+                            <input name="name" required maxlength="255" class="mt-1 block rounded-md border-gray-300">
+                        </label>
+                        <label class="text-sm">LRN (optional)
+                            <input name="lrn" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" class="mt-1 block rounded-md border-gray-300">
+                        </label>
+                        <label class="text-sm">Academy number (optional)
+                            <input name="academy_number" maxlength="255" class="mt-1 block rounded-md border-gray-300">
+                        </label>
+                        <button class="rounded-md border border-indigo-700 px-4 py-2 text-sm text-indigo-700">Add learner</button>
+                    </form>
+                    <p class="mt-2 text-xs text-gray-500">The learner can be selected when creating a registration.</p>
+                </details>
                 <p class="mt-1 text-sm text-gray-600">Renaming updates matching individual learner names and group roster member names across registrations.</p>
                 <div class="mt-4 overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
@@ -222,7 +259,7 @@
                 </div>
             </section>
 
-            <section class="rounded-lg bg-white p-6 shadow-sm">
+            <section x-show="tab === 'teams'" class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">Teams</h3>
                 <p class="mt-1 text-sm text-gray-600">Manage team registrations using the existing contest safeguards.</p>
                 @forelse ($masterlists['teams'] as $team)
@@ -239,22 +276,46 @@
             </section>
 
             @if ($unusedLearners->isNotEmpty())
-                <section class="rounded-lg bg-white p-6 shadow-sm">
+                <section x-show="tab === 'learners'" class="rounded-lg bg-white p-6 shadow-sm">
                     <h3 class="font-semibold text-gray-900">Learners without registrations or history</h3>
                     <p class="mt-1 text-sm text-gray-600">Learners with Academy records cannot be removed here.</p>
                     @foreach ($unusedLearners as $unusedLearner)
-                        <form method="POST" action="{{ route('admin.reports.masterlists.learners.remove', $unusedLearner) }}" class="mt-3 flex items-center gap-3 text-sm" onsubmit="return confirm('Remove this unused learner?')">
-                            @csrf
-                            @method('DELETE')
+                        <div class="mt-3 border-t border-gray-100 pt-3 text-sm">
                             <span>{{ $unusedLearner->full_name }}</span>
-                            <button type="submit" class="font-medium text-red-700">Remove unused learner</button>
-                        </form>
+                            <details class="mt-2">
+                                <summary class="cursor-pointer font-medium text-indigo-700">Edit learner</summary>
+                                <form method="POST" action="{{ route('admin.reports.masterlists.learners.update', $unusedLearner) }}" class="mt-2 flex flex-wrap items-end gap-3">
+                                    @csrf
+                                    @method('PATCH')
+                                    <label>Name <input name="name" value="{{ $unusedLearner->full_name }}" required maxlength="255" class="block rounded-md border-gray-300"></label>
+                                    <label>LRN <input name="lrn" value="{{ $unusedLearner->lrn }}" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" class="block rounded-md border-gray-300"></label>
+                                    <label>Academy number <input name="academy_number" value="{{ $unusedLearner->academy_number }}" maxlength="255" class="block rounded-md border-gray-300"></label>
+                                    <button class="font-medium text-indigo-700">Save learner</button>
+                                </form>
+                            </details>
+                            <form method="POST" action="{{ route('admin.reports.masterlists.learners.remove', $unusedLearner) }}" class="mt-2" onsubmit="return confirm('Remove this unused learner?')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="font-medium text-red-700">Remove unused learner</button>
+                            </form>
+                        </div>
                     @endforeach
                 </section>
             @endif
 
-            <section id="group-roles" class="rounded-lg bg-white p-6 shadow-sm">
+            <section id="group-roles" x-show="tab === 'group-roles'" class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">Group event roles / tasks</h3>
+                <details class="mt-4">
+                    <summary class="inline-block cursor-pointer rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Add role / task</summary>
+                    <form method="POST" action="{{ route('admin.reports.masterlists.store', 'role') }}" class="mt-3 flex flex-wrap items-end gap-3">
+                        @csrf
+                        <label class="text-sm">Role / task name
+                            <input name="name" required maxlength="255" pattern="[^,]+" class="mt-1 block rounded-md border-gray-300">
+                        </label>
+                        <button class="rounded-md border border-indigo-700 px-4 py-2 text-sm text-indigo-700">Add role</button>
+                    </form>
+                    <p class="mt-2 text-xs text-gray-500">Saved roles are available across all group categories.</p>
+                </details>
                 <p class="mt-1 text-sm text-gray-600">Includes registered broadcasting and publishing team roles. The category filter changes the list only: renames and merges update matching role tokens across all group categories, levels and media.</p>
                 <p class="mt-1 text-sm text-gray-600">Each role is a single comma-free token; other roles assigned to a team member are preserved.</p>
                 <p class="mt-1 text-sm text-amber-800">Changing roles may affect special-award eligibility and automatic qualifiers. Published award snapshots do not change automatically and must be republished if needed.</p>
@@ -346,8 +407,26 @@
                 </div>
             </section>
 
-            <section class="rounded-lg bg-white p-6 shadow-sm">
+            <section x-show="tab === 'coaches'" class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">Coaches and school paper advisers</h3>
+                <details class="mt-4">
+                    <summary class="inline-block cursor-pointer rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Add coach / adviser</summary>
+                    <form method="POST" action="{{ route('admin.reports.masterlists.store', 'coach') }}" class="mt-3 flex flex-wrap items-end gap-3">
+                        @csrf
+                        <label class="text-sm">Coach / adviser name
+                            <input name="name" required maxlength="255" pattern="[^;]+" class="mt-1 block rounded-md border-gray-300">
+                        </label>
+                        <label class="text-sm">School (optional)
+                            <input name="school" maxlength="255" list="masterlist-school-options" class="mt-1 block rounded-md border-gray-300">
+                        </label>
+                        <datalist id="masterlist-school-options">
+                            @foreach ($masterlists['schools'] as $school)
+                                <option value="{{ $school['name'] }}"></option>
+                            @endforeach
+                        </datalist>
+                        <button class="rounded-md border border-indigo-700 px-4 py-2 text-sm text-indigo-700">Add coach</button>
+                    </form>
+                </details>
                 <p class="mt-1 text-sm text-gray-600">Each coach has one school across all registrations, independent of team-member schools. Conflicting existing schools are unassigned until corrected.</p>
                 <div class="mt-4 overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
@@ -378,7 +457,17 @@
                                             </div>
                                         </form>
                                     </td>
-                                    <td class="px-3 py-2">{{ $coach['entry_count'] }}</td>
+                                    <td class="px-3 py-2">
+                                        {{ $coach['entry_count'] }}
+                                        <details class="mt-1">
+                                            <summary class="cursor-pointer font-medium text-indigo-700">Show school breakdown</summary>
+                                            @forelse ($coach['school_breakdown'] as $school)
+                                                <div class="mt-2">{{ $school['name'] }} — {{ $school['entry_count'] }} entries</div>
+                                            @empty
+                                                <div class="mt-2 text-gray-500">No school assigned.</div>
+                                            @endforelse
+                                        </details>
+                                    </td>
                                     <td class="px-3 py-2">
                                         <form id="{{ $formId }}" method="POST" action="{{ route('admin.reports.masterlists.update', 'coach') }}">
                                             @csrf
@@ -390,6 +479,14 @@
                                     </td>
                                     <td class="px-3 py-2">
                                         <button type="submit" form="{{ $formId }}" class="font-medium text-indigo-700 hover:text-indigo-900">Save</button>
+                                        @if ($coach['entry_count'] === 0)
+                                            <form method="POST" action="{{ route('admin.reports.masterlists.coaches.remove') }}" class="mt-2" onsubmit="return confirm('Remove this unused coach?')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <input type="hidden" name="name" value="{{ $coach['name'] }}">
+                                                <button type="submit" class="font-medium text-red-700">Remove unused coach</button>
+                                            </form>
+                                        @endif
                                         <details class="mt-2">
                                             <summary class="cursor-pointer font-medium text-indigo-700">Manage registrations</summary>
                                             @foreach ($coach['records'] ?? [] as $record)

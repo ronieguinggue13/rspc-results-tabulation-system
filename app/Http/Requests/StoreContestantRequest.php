@@ -42,6 +42,9 @@ class StoreContestantRequest extends FormRequest
             'lrn' => $contestType === 'individual'
                 ? ['nullable', 'string', 'digits:12']
                 : ['prohibited'],
+            'learner_contestant_id' => $contestType === 'individual' && ! $contestant instanceof Contestant
+                ? ['nullable', 'integer', Rule::exists('learner_contestants', 'id')]
+                : ['prohibited'],
             'conference_name' => [
                 'nullable',
                 'string',
@@ -73,8 +76,9 @@ class StoreContestantRequest extends FormRequest
             'team_members' => $contestType === 'group'
                 ? ['required', 'array', 'min:1']
                 : ['prohibited'],
-            'team_members.*' => ['required', 'array:id,name,role,gender,school,lrn'],
+            'team_members.*' => ['required', 'array:id,name,role,gender,school,lrn,learner_contestant_id'],
             'team_members.*.id' => [Rule::prohibitedIf(! $contestant instanceof Contestant), 'nullable', 'integer', 'distinct'],
+            'team_members.*.learner_contestant_id' => ['nullable', 'integer', Rule::exists('learner_contestants', 'id'), 'distinct'],
             'team_members.*.name' => ['required', 'string', 'max:255'],
             'team_members.*.role' => ['required', 'string', 'max:255'],
             'team_members.*.gender' => ['required', 'string', 'max:30'],

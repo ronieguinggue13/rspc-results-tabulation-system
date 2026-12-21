@@ -139,7 +139,9 @@ class ContestantRegistrationService
                 : [];
             $learner = $lockedContest->category->type !== 'individual'
                 ? null
-                : $this->resolveLearner($data['lrn'] ?? null, $data['full_name']);
+                : (! empty($data['learner_contestant_id'])
+                    ? $this->selectedLearner((int) $data['learner_contestant_id'], $data['full_name'], $data['lrn'] ?? null)
+                    : $this->resolveLearner($data['lrn'] ?? null, $data['full_name']));
             $teamSchool = $isGroup ? $this->teamSchool($teamMembers) : null;
             $coach = $isGroup
                 ? CoachList::format(CoachList::parse($data['coach']))
@@ -187,7 +189,7 @@ class ContestantRegistrationService
             $contestant->pen_name = $phaseOneCode->code;
             $contestant->saveOrFail();
 
-            if ($learner !== null) {
+            if ($learner !== null && $learner->lrn !== null) {
                 $this->recordEventHistory($learner, $contestant, $lockedContest);
             }
             if ($isGroup) {
@@ -348,7 +350,7 @@ class ContestantRegistrationService
 
             $isGroup = $lockedContest->category->type === 'group';
             $teamMembers = $isGroup
-                ? $this->prepareTeamMembers($data['team_members'] ?? [])
+                ? $this->prepareTeamMembers($data['team_members'] ?? [], true)
                 : [];
             if ($isGroup) {
                 $teamMembers = $this->preserveExistingTeamMemberData($lockedContestant, $teamMembers);
@@ -759,11 +761,17 @@ class ContestantRegistrationService
         return $learner;
     }
 
-    private function prepareTeamMembers(array $teamMembers): array
+    private function prepareTeamMembers(array $teamMembers, bool $forUpdate = false): array
     {
-        return array_map(function (array $member): array {
+        return array_map(function (array $member) use ($forUpdate): array {
             $lrn = trim((string) ($member['lrn'] ?? ''));
-            if ($lrn !== '') {
+            if (! empty($member['learner_contestant_id'])) {
+                $learner = $this->selectedLearner((int) $member['learner_contestant_id'], $member['name'], $lrn);
+                $member['learner_contestant_id'] = $learner->id;
+                if ($forUpdate) {
+                    $member['_selected_profile'] = true;
+                }
+            } elseif ($lrn !== '') {
                 $learner = $this->resolveLearner($lrn, $member['name']);
                 $member['learner_contestant_id'] = $learner?->id;
             }
@@ -782,7 +790,12 @@ class ContestantRegistrationService
         foreach ($teamMembers as &$member) {
             $learnerId = $member['learner_contestant_id'] ?? null;
             $memberId = $member['id'] ?? null;
-            unset($member['id']);
+            $selectedProfile = $member['_selected_profile'] ?? false;
+            unset($member['id'], $member['_selected_profile']);
+            if ($selectedProfile && $memberId === null
+                && $existingMembers->contains(fn (TeamMember $candidate): bool => (int) $candidate->learner_contestant_id === (int) $learnerId)) {
+                throw ValidationException::withMessages(['team_members' => 'This learner is already on the team.']);
+            }
             if ($memberId !== null && ! $existingMembers->contains('id', (int) $memberId)) {
                 throw ValidationException::withMessages(['team_members' => 'A team member no longer belongs to this entry.']);
             }
@@ -819,6 +832,9 @@ class ContestantRegistrationService
                 && (int) $learnerId !== (int) $existingMember->learner_contestant_id) {
                 throw ValidationException::withMessages(['team_members' => 'Edit an existing learner’s LRN in the masterlist instead of replacing their identity.']);
             }
+            if ($selectedProfile && $existingMember->learner_contestant_id === null) {
+                throw ValidationException::withMessages(['team_members' => 'An existing member without a learner profile cannot be linked here. Edit the learner details in the masterlist.']);
+            }
             $matchedIds[$existingMember->id] = true;
             $member['learner_contestant_id'] ??= $existingMember->learner_contestant_id;
             if ($existingMember->learner_contestant_id && $learnerId === null) {
@@ -836,6 +852,26 @@ class ContestantRegistrationService
         unset($member);
 
         return $teamMembers;
+    }
+
+    private function selectedLearner(int $id, string $name, ?string $lrn): LearnerContestant
+    {
+        $learner = LearnerContestant::query()->lockForUpdate()->findOrFail($id);
+        $user = Auth::user();
+        if ($user && $user->hasRole('registrar') && ! $user->hasAnyRole(['super_admin', 'RTWG_admin'])) {
+            $hasEntries = $learner->contestants()->exists() || $learner->teamMembers()->exists();
+            $hasAssignedEntry = $learner->contestants()->whereHas('contest.registrars', fn ($query) => $query->where('users.id', $user->id))->exists()
+                || $learner->teamMembers()->whereHas('contestant.contest.registrars', fn ($query) => $query->where('users.id', $user->id))->exists();
+            if ($hasEntries && ! $hasAssignedEntry) {
+                throw ValidationException::withMessages(['learner_contestant_id' => 'This learner is not available for your assigned contests.']);
+            }
+        }
+        if (mb_strtolower(trim($learner->full_name)) !== mb_strtolower(trim($name))
+            || trim((string) $learner->lrn) !== trim((string) $lrn)) {
+            throw ValidationException::withMessages(['learner_contestant_id' => 'The name and LRN must match the selected learner profile.']);
+        }
+
+        return $learner;
     }
 
     private function recordTeamMemberHistory(Contestant $contestant, Contest $contest): void
