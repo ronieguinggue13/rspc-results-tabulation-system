@@ -10,6 +10,7 @@ use App\Models\AcademyTwg;
 use App\Models\AuditLog;
 use App\Models\Division;
 use App\Services\AcademyAttendanceService;
+use App\Support\AcademyAttendanceColumns;
 use App\Services\AcademyBrandingService;
 use App\Services\AcademyRosterFilters;
 use App\Services\AcademyTwgService;
@@ -131,6 +132,7 @@ class AcademyRegistrarController extends Controller
             'rows' => $this->attendanceRows($cliniquing, $automatic, $attendance),
             'date' => $validated['date'],
             'branding' => $branding->available(),
+            'columns' => AcademyAttendanceColumns::ALL,
         ])->header('Cache-Control', 'private, no-store');
     }
 

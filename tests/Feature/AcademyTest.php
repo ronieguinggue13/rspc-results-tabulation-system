@@ -286,6 +286,43 @@ class AcademyTest extends TestCase
         $this->get($sheet)->assertSee('No attendees in this activity.');
     }
 
+    public function test_activity_attendance_sheets_print_only_selected_columns(): void
+    {
+        $registrar = User::factory()->create();
+        $registrar->assignRole(Role::findOrCreate('registrar', 'web'));
+        $activity = AcademyActivity::create(['name' => 'Workshop', 'venue' => 'Hall', 'start_date' => '2026-12-19', 'end_date' => '2026-12-21']);
+        $twg = AcademyTwg::create(['name' => 'First Attendee', 'school_office' => 'School A']);
+        $this->actingAs($registrar)->get(route('academy.activities.show', $activity))
+            ->assertSee('Choose daily attendance columns')->assertSee('Choose meal attendance columns')
+            ->assertSee('name="columns[]"', false);
+        $daily = route('academy.activities.attendance-sheet', $activity);
+        $meal = route('academy.activities.meal-attendance-sheet', $activity);
+        $selection = ['select_columns' => 1, 'columns' => ['signature', 'name']];
+        $response = $this->get($daily.'?'.http_build_query($selection + ['date' => '2026-12-19']))
+            ->assertOk()->assertSee('ATTENDEE, FIRST')->assertDontSee('School A');
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(2, $xpath->query('//table/thead/tr/th')->length);
+        $this->assertSame('Complete Name (Last Name, First Name)', trim($xpath->query('//table/thead/tr/th')->item(0)->textContent));
+        $this->assertSame('Signature', trim($xpath->query('//table/thead/tr/th')->item(1)->textContent));
+        $this->assertSame(2, $xpath->query('//table/tbody/tr/td')->length);
+
+        $response = $this->get($meal.'?'.http_build_query($selection))->assertOk()->assertDontSee('School A');
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(6, $xpath->query('//table/thead/tr/th')->length);
+        $this->assertSame(6, $xpath->query('//table/tbody/tr/td')->length);
+        $this->assertSame(3, $xpath->query('//table/tbody/tr/td[1][contains(., "ATTENDEE, FIRST")]')->length);
+
+        $this->from(route('academy.activities.show', $activity))
+            ->get($daily.'?date=2026-12-19&select_columns=1')->assertSessionHasErrors('columns');
+        $this->get($meal.'?select_columns=1')->assertSessionHasErrors('columns');
+        $this->get($meal.'?'.http_build_query(['columns' => ['time_in']]))->assertSessionHasErrors('columns.0');
+        $this->post(route('academy.activities.exclude', $activity), ['participant_key' => 'twg:'.$twg->id])->assertSessionHasNoErrors();
+        $this->get($meal.'?'.http_build_query($selection))->assertSee('colspan="2"', false);
+    }
+
     public function test_activity_attendance_certificates_and_activity_specific_roster(): void
     {
         foreach (['super_admin', 'registrar', 'judge'] as $role) {

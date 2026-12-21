@@ -39,25 +39,18 @@
     </header>
     <p>Source: enhancement cliniquing list, including provisional results, enrolled Academy TWGs and judges as external resource speakers.@isset($activity) Attendees removed from this activity are excluded.@endisset Names without a comma use the last word as the surname; coach employee numbers are unavailable.</p>
     <table>
-        <thead><tr><th>Index Number</th><th>LRN / Employee Number</th><th>Complete Name (Last Name, First Name)</th><th>Role and Category Code</th><th>Division Code</th><th>School / Office</th><th>School Paper / Station</th><th>Time In</th><th>Time Out</th><th class="signature">Signature</th></tr></thead>
+        <thead><tr>@foreach ($columns as $key => $label)<th @class(['signature' => $key === 'signature'])>{{ $label }}</th>@endforeach</tr></thead>
         <tbody>
             @forelse ($rows as $row)
                 <tr>
-                    <td>{{ $loop->iteration }}</td>
-                    <td>{{ $row['number'] ?? '—' }}</td>
-                    <td>{{ $row['name'] }}</td>
-                    <td>{{ $row['role'] }}@if ($row['category_code']) · {{ $row['category_code'] }}@endif</td>
-                    <td>{{ $row['division'] }}</td>
-                    <td>{{ $row['school'] }}</td>
-                    <td>{{ $row['school_paper'] ?: '—' }}</td>
-                    <td></td><td></td><td></td>
+                    @include('academy.registrar.partials.attendance-cells', ['index' => $loop->iteration])
                 </tr>
             @empty
-                <tr><td colspan="10">@isset($activity) No attendees in this activity. @else No learners selected for enhancement cliniquing or TWGs enrolled. @endisset</td></tr>
+                <tr><td colspan="{{ count($columns) }}">@isset($activity) No attendees in this activity. @else No learners selected for enhancement cliniquing or TWGs enrolled. @endisset</td></tr>
             @endforelse
         </tbody>
         @if ($branding['footer'])
-            <tfoot><tr><td class="footer-cell" colspan="10"><img class="footer-image" src="{{ route('academy.branding.show', 'footer') }}" alt="Academy footer"></td></tr></tfoot>
+            <tfoot><tr><td class="footer-cell" colspan="{{ count($columns) }}"><img class="footer-image" src="{{ route('academy.branding.show', 'footer') }}" alt="Academy footer"></td></tr></tfoot>
         @endif
     </table>
 </body>

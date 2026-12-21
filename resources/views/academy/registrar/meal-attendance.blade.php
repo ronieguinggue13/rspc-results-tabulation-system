@@ -44,25 +44,18 @@
                 <p>Date: {{ $day->format('F j, Y') }}</p>
             </header>
             <table>
-                <thead><tr><th>Index Number</th><th>LRN / Employee Number</th><th>Complete Name (Last Name, First Name)</th><th>Role and Category Code</th><th>Division Code</th><th>School / Office</th><th>School Paper / Station</th><th class="signature">Signature</th></tr></thead>
+                <thead><tr>@foreach ($columns as $key => $label)<th @class(['signature' => $key === 'signature'])>{{ $label }}</th>@endforeach</tr></thead>
                 <tbody>
                     @forelse ($rows as $row)
                         <tr>
-                            <td>{{ $loop->iteration }}</td>
-                            <td>{{ $row['number'] ?? '—' }}</td>
-                            <td>{{ $row['name'] }}</td>
-                            <td>{{ $row['role'] }}@if ($row['category_code']) · {{ $row['category_code'] }}@endif</td>
-                            <td>{{ $row['division'] }}</td>
-                            <td>{{ $row['school'] }}</td>
-                            <td>{{ $row['school_paper'] ?: '—' }}</td>
-                            <td></td>
+                            @include('academy.registrar.partials.attendance-cells', ['index' => $loop->iteration])
                         </tr>
                     @empty
-                        <tr><td colspan="8">No attendees in this activity.</td></tr>
+                        <tr><td colspan="{{ count($columns) }}">No attendees in this activity.</td></tr>
                     @endforelse
                 </tbody>
                 @if ($branding['footer'])
-                    <tfoot><tr><td class="footer-cell" colspan="8"><img class="footer-image" src="{{ route('academy.branding.show', 'footer') }}" alt="Academy footer"></td></tr></tfoot>
+                    <tfoot><tr><td class="footer-cell" colspan="{{ count($columns) }}"><img class="footer-image" src="{{ route('academy.branding.show', 'footer') }}" alt="Academy footer"></td></tr></tfoot>
                 @endif
             </table>
         </section>
