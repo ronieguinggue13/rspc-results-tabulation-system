@@ -61,7 +61,7 @@ Route::middleware(['auth', 'verified', 'role:super_admin|registrar'])->prefix('a
     Route::post('/activities/{activity}/current', [AcademyActivityController::class, 'setCurrent'])->name('activities.current');
     Route::post('/activities/{activity}/attendance', [AcademyActivityController::class, 'attendance'])->name('activities.attendance');
     Route::get('/activities/{activity}/attendance-sheet', [AcademyActivityController::class, 'attendanceSheet'])->name('activities.attendance-sheet');
-    Route::get('/activities/{activity}/meal-attendance-sheet', [AcademyActivityController::class, 'mealAttendanceSheet'])->name('activities.meal-attendance-sheet');
+    Route::match(['get', 'post'], '/activities/{activity}/meal-attendance-sheet', [AcademyActivityController::class, 'mealAttendanceSheet'])->name('activities.meal-attendance-sheet');
     Route::post('/activities/{activity}/exclude', [AcademyActivityController::class, 'exclude'])->name('activities.exclude');
     Route::post('/activities/{activity}/restore', [AcademyActivityController::class, 'restore'])->name('activities.restore');
     Route::get('/registrar', [AcademyRegistrarController::class, 'index'])->name('registrar.index');

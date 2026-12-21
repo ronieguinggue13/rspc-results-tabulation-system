@@ -39,6 +39,7 @@
         <h2>Meal Attendance Sheet</h2>
         <p>Activity: {{ $activity->name }} · {{ $activity->venue }}</p>
         <p>Dates: {{ $activity->start_date->format('F j, Y') }} – {{ $activity->end_date->format('F j, Y') }}</p>
+        <p>Participants: {{ $rows->count() }}</p>
     </header>
     <p>Sign in the column for each activity day.</p>
     <table>
@@ -49,7 +50,7 @@
                     @include('academy.registrar.partials.attendance-cells', ['index' => $loop->iteration])
                 </tr>
             @empty
-                <tr><td colspan="{{ count($columns) }}">No attendees in this activity.</td></tr>
+                <tr><td colspan="{{ count($columns) }}">{{ $selectionApplied ? 'No participants selected for this sheet.' : 'No attendees in this activity.' }}</td></tr>
             @endforelse
         </tbody>
         @if ($branding['footer'])

@@ -339,6 +339,87 @@ class AcademyTest extends TestCase
         $this->get($meal.'?'.http_build_query($mealSelection))->assertSee('colspan="2"', false);
     }
 
+    public function test_meal_sheet_includes_only_the_chosen_number_of_current_participants(): void
+    {
+        foreach (['registrar', 'RTWG_admin'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
+        $registrar = User::factory()->create();
+        $registrar->assignRole('registrar');
+        $otherUser = User::factory()->create();
+        $otherUser->assignRole('RTWG_admin');
+        $activity = AcademyActivity::create(['name' => 'Workshop', 'venue' => 'Hall', 'start_date' => '2026-12-19', 'end_date' => '2026-12-21']);
+        $first = AcademyTwg::create(['name' => 'First Attendee']);
+        $second = AcademyTwg::create(['name' => 'Second Attendee']);
+        $third = AcademyTwg::create(['name' => 'Third Attendee']);
+        $url = route('academy.activities.meal-attendance-sheet', $activity);
+        $payload = [
+            'participant_count' => 2,
+            'participants' => ['twg:'.$third->id, 'twg:'.$first->id],
+            'select_columns' => 1,
+            'columns' => ['name', 'day_1', 'day_3'],
+        ];
+
+        $this->post($url, $payload)->assertRedirect(route('login'));
+        $this->actingAs($otherUser)->post($url, $payload)->assertForbidden();
+        $this->actingAs($registrar)->get(route('academy.activities.show', $activity))
+            ->assertSee('Number of participants')->assertSee('Select exactly that many participants')
+            ->assertSee('name="participant_count"', false)->assertSee('name="participants[]"', false);
+        $response = $this->post($url, $payload)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('Participants: 2')->assertSeeInOrder(['ATTENDEE, FIRST', 'ATTENDEE, THIRD'])
+            ->assertDontSee('ATTENDEE, SECOND')->assertSee('Day 1')->assertDontSee('Day 2')->assertSee('Day 3');
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(2, $xpath->query('//table/tbody/tr')->length);
+        $this->assertSame(3, $xpath->query('//table/thead/tr/th')->length);
+        $this->assertDatabaseCount('academy_activity_attendances', 0);
+        $jsonPayload = $payload;
+        unset($jsonPayload['participants']);
+        $jsonPayload['participants_json'] = json_encode($payload['participants']);
+        $this->post($url, $jsonPayload)->assertOk()
+            ->assertSee('ATTENDEE, FIRST')->assertSee('ATTENDEE, THIRD')->assertDontSee('ATTENDEE, SECOND');
+        $this->get($url)->assertSee('ATTENDEE, FIRST')->assertSee('ATTENDEE, SECOND')->assertSee('ATTENDEE, THIRD');
+        $this->post($url, ['participant_count' => 0])->assertOk()
+            ->assertSee('Participants: 0')->assertSee('No participants selected for this sheet.')->assertDontSee('ATTENDEE, FIRST');
+
+        $this->post($url, ['participant_count' => 1, 'participants' => $payload['participants']])->assertSessionHasErrors('participants');
+        $this->post($url, ['participants' => ['twg:'.$first->id]])->assertSessionHasErrors('participant_count');
+        $this->post($url, ['participant_count' => -1])->assertSessionHasErrors('participant_count');
+        $this->post($url, ['participant_count' => 4])->assertSessionHasErrors('participant_count');
+        $this->post($url, ['participant_count' => 2, 'participants' => ['twg:'.$first->id, 'twg:'.$first->id]])->assertSessionHasErrors('participants.0');
+        $this->post($url, ['participant_count' => 1, 'participants_json' => '{'])->assertSessionHasErrors('participants');
+        $this->post($url, ['participant_count' => 1, 'participants_json' => '[]', 'participants' => ['twg:'.$first->id]])->assertSessionHasErrors('participants');
+        $this->post($url, ['participant_count' => 1, 'participants' => ['twg:999999']])->assertSessionHasErrors('participants');
+        $this->post(route('academy.activities.exclude', $activity), ['participant_key' => 'twg:'.$second->id])->assertSessionHasNoErrors();
+        $this->post($url, ['participant_count' => 1, 'participants' => ['twg:'.$second->id]])->assertSessionHasErrors('participants');
+        $this->get(route('academy.activities.show', $activity))->assertDontSee('name="participants[]" value="twg:'.$second->id.'"', false);
+    }
+
+    public function test_meal_selection_is_restored_after_a_validation_error(): void
+    {
+        $registrar = User::factory()->create();
+        $registrar->assignRole(Role::findOrCreate('registrar', 'web'));
+        $activity = AcademyActivity::create(['name' => 'Workshop', 'venue' => 'Hall', 'start_date' => '2026-12-19', 'end_date' => '2026-12-21']);
+        $first = AcademyTwg::create(['name' => 'First Attendee']);
+        $second = AcademyTwg::create(['name' => 'Second Attendee']);
+        AcademyTwg::create(['name' => 'Third Attendee']);
+        $page = route('academy.activities.show', $activity);
+        $this->actingAs($registrar)->from($page)->post(route('academy.activities.meal-attendance-sheet', $activity), [
+            '_meal_selection' => '1',
+            'participant_count' => 1,
+            'participants_json' => json_encode(['twg:'.$first->id, 'twg:'.$second->id]),
+            'select_columns' => 1,
+            'columns' => ['name', 'day_1', 'day_3'],
+        ])->assertSessionHasErrors('participants');
+        $form = $this->get($page)->assertOk();
+        $document = new \DOMDocument;
+        @$document->loadHTML($form->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(2, $xpath->query('//input[@name="participants[]" and @checked]')->length);
+        $this->assertSame(3, $xpath->query('//form[input[@name="_meal_selection"]]//input[@name="columns[]" and @checked]')->length);
+    }
+
     public function test_activity_attendance_certificates_and_activity_specific_roster(): void
     {
         foreach (['super_admin', 'registrar', 'judge'] as $role) {

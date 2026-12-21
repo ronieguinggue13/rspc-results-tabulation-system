@@ -26,10 +26,43 @@
                     <button type="submit" formaction="{{ route('academy.activities.attendance-sheet', $activity) }}" formtarget="_blank" class="mt-3 rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white">Preview attendance sheet</button>
                 </details>
             </form>
-            <form method="GET" action="{{ route('academy.activities.meal-attendance-sheet', $activity) }}" target="_blank" class="mt-3">
-                <details>
+            @php
+                $restoreMealSelection = old('_meal_selection') === '1';
+                $selectedMealParticipants = $restoreMealSelection
+                    ? (is_array(old('participants')) ? old('participants') : [])
+                    : $rows->pluck('participant_key')->all();
+            @endphp
+            <form method="POST" action="{{ route('academy.activities.meal-attendance-sheet', $activity) }}" target="_blank" class="mt-3"
+                  x-data="{ selected: @js($selectedMealParticipants), all: @js($rows->pluck('participant_key')->all()), mismatch: false }"
+                  @submit="if (selected.length !== Number($refs.participantCount.value)) { $event.preventDefault(); mismatch = true; } else { mismatch = false; $refs.participantsJson.value = JSON.stringify(selected); $refs.participantsJson.disabled = false; $el.querySelectorAll('[data-meal-participant]').forEach(input => input.removeAttribute('name')); }">
+                @csrf
+                <input type="hidden" name="_meal_selection" value="1">
+                <input type="hidden" name="participants_json" x-ref="participantsJson" disabled>
+                <details @if ($restoreMealSelection) open @endif>
                     <summary class="inline-block cursor-pointer rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700">Choose meal attendance columns</summary>
-                    @include('academy.activities.partials.attendance-columns', ['columns' => $mealColumns])
+                    @include('academy.activities.partials.attendance-columns', ['columns' => $mealColumns, 'selectedColumns' => $restoreMealSelection ? (is_array(old('columns')) ? old('columns') : []) : null])
+                    <label class="mt-4 block text-sm font-medium text-gray-700">Number of participants
+                        <input type="number" name="participant_count" x-ref="participantCount" min="0" max="{{ $rows->count() }}" required value="{{ $restoreMealSelection ? old('participant_count') : $rows->count() }}" class="mt-1 block w-32 rounded-md border-gray-300">
+                    </label>
+                    <p hidden :hidden="!mismatch" role="alert" class="mt-2 text-sm text-red-700">Select exactly the number of participants entered.</p>
+                    <fieldset class="mt-3">
+                        <legend class="text-sm font-medium text-gray-700">Select exactly that many participants</legend>
+                        <p class="mt-1 text-sm text-gray-600"><span x-text="selected.length">{{ count($selectedMealParticipants) }}</span> selected. Selection affects only this meal sheet.</p>
+                        <div class="mt-2 flex gap-3 text-sm">
+                            <button type="button" @click="selected = all.slice()" class="font-medium text-indigo-700">Select all</button>
+                            <button type="button" @click="selected = []" class="font-medium text-indigo-700">Clear selection</button>
+                        </div>
+                        <div class="mt-2 max-h-64 space-y-2 overflow-y-auto rounded-md border border-gray-200 p-3">
+                            @forelse ($rows as $row)
+                                <label class="block text-sm text-gray-700">
+                                    <input type="checkbox" name="participants[]" value="{{ $row['participant_key'] }}" data-meal-participant x-model="selected" @checked(in_array($row['participant_key'], $selectedMealParticipants, true))>
+                                    {{ $row['name'] }} — {{ $row['role'] }} · {{ $row['division'] }} · {{ $row['school'] }}
+                                </label>
+                            @empty
+                                <p class="text-sm text-gray-600">No attendees in this activity.</p>
+                            @endforelse
+                        </div>
+                    </fieldset>
                     <button class="mt-3 rounded-md border border-indigo-700 px-4 py-2 text-sm font-medium text-indigo-700">Preview meal attendance sheet</button>
                 </details>
             </form>

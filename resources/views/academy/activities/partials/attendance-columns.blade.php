@@ -4,7 +4,7 @@
     <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         @foreach ($columns as $key => $label)
             <label class="text-sm text-gray-700">
-                <input type="checkbox" name="columns[]" value="{{ $key }}" checked>
+                <input type="checkbox" name="columns[]" value="{{ $key }}" @checked(! isset($selectedColumns) || in_array($key, $selectedColumns, true))>
                 {{ $label }}
             </label>
         @endforeach

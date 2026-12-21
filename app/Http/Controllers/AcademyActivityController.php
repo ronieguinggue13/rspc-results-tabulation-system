@@ -146,7 +146,36 @@ class AcademyActivityController extends Controller
     public function mealAttendanceSheet(Request $request, AcademyActivity $activity, AcademyActivityRosterService $roster, AcademyBrandingService $branding): Response
     {
         $columns = AcademyAttendanceColumns::meal($activity);
-        $data = $request->validate($this->columnRules($columns + ['signature' => 'Signature']));
+        $rows = $roster->included($activity);
+        if ($request->has('participants_json')) {
+            $encoded = $request->input('participants_json');
+            $participants = is_string($encoded) ? json_decode($encoded, true) : null;
+            if ($request->has('participants') || ! is_array($participants) || ! array_is_list($participants)) {
+                throw ValidationException::withMessages(['participants' => 'The participant selection is invalid. Refresh and select again.']);
+            }
+            $request->merge(['participants' => $participants]);
+        }
+        $data = $request->validate([
+            ...$this->columnRules($columns + ['signature' => 'Signature']),
+            'participant_count' => ['sometimes', 'required', 'required_with:participants', 'integer', 'min:0', 'max:'.$rows->count()],
+            'participants' => ['nullable', 'array'],
+            'participants.*' => ['required', 'string', 'max:255', 'distinct'],
+        ]);
+        if (array_key_exists('participants', $data) && ! array_key_exists('participant_count', $data)) {
+            throw ValidationException::withMessages(['participant_count' => 'Enter the number of participants to include.']);
+        }
+        $selectionApplied = array_key_exists('participant_count', $data);
+        if ($selectionApplied) {
+            $selected = $data['participants'] ?? [];
+            if (count($selected) !== (int) $data['participant_count']) {
+                throw ValidationException::withMessages(['participants' => 'Select exactly the number of participants entered.']);
+            }
+            $selectedKeys = array_fill_keys($selected, true);
+            $rows = $rows->filter(fn (array $row): bool => isset($selectedKeys[$row['participant_key']]))->values();
+            if ($rows->count() !== count($selected)) {
+                throw ValidationException::withMessages(['participants' => 'The activity roster changed or the selection is invalid. Refresh and select again.']);
+            }
+        }
         if (isset($data['columns']) && in_array('signature', $data['columns'], true)) {
             $data['columns'] = array_merge($data['columns'], array_filter(
                 array_keys($columns),
@@ -156,7 +185,8 @@ class AcademyActivityController extends Controller
 
         return response()->view('academy.registrar.meal-attendance', [
             'activity' => $activity,
-            'rows' => $roster->included($activity),
+            'rows' => $rows,
+            'selectionApplied' => $selectionApplied,
             'branding' => $branding->available(),
             'columns' => $this->selectedColumns($columns, $data),
         ])->header('Cache-Control', 'private, no-store');
