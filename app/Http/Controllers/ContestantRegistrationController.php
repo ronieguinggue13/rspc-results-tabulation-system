@@ -414,6 +414,7 @@ class ContestantRegistrationController extends Controller
         $conferenceName = old('conference_name', $contestant->conference_name ?? '');
         $teamMembers = $contestant->teamMembers
             ->map(fn ($member): array => [
+                'id' => $member->id,
                 'name' => $member->name,
                 'role' => $member->role,
                 'gender' => $member->gender ?? $contestant->gender ?? '',

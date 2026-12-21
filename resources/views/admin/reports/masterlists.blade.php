@@ -67,7 +67,15 @@
                                         <details class="mt-1">
                                             <summary class="cursor-pointer font-medium text-indigo-700">Show participants / entries</summary>
                                             @forelse ($school['breakdown'] as $entry)
-                                                <div class="mt-2">{{ $entry['name'] }} — {{ $entry['type'] }}@if ($entry['event']) ({{ $entry['event'] }})@endif</div>
+                                                <div class="mt-2">
+                                                    {{ $entry['name'] }} — {{ $entry['type'] }}@if ($entry['event']) ({{ $entry['event'] }})@endif
+                                                    @if (isset($entry['registration']))
+                                                        @if ($entry['registration']['open'])
+                                                            <a class="font-medium text-indigo-700" href="{{ route('admin.registrations.edit', [$entry['registration']['contest_id'], $entry['registration']['contestant_id']]) }}">Edit</a>
+                                                        @endif
+                                                        <a class="font-medium text-indigo-700" href="{{ route('admin.registrations.show', $entry['registration']['contest_id']) }}">Manage / remove</a>
+                                                    @endif
+                                                </div>
                                             @empty
                                                 <div class="mt-2 text-gray-500">No participants or entries.</div>
                                             @endforelse
@@ -84,6 +92,14 @@
                                     </td>
                                     <td class="px-3 py-2">
                                         <button type="submit" form="{{ $formId }}" class="font-medium text-indigo-700 hover:text-indigo-900">Save</button>
+                                        @if ($school['entry_count'] === 0)
+                                            <form method="POST" action="{{ route('admin.reports.masterlists.schools.remove') }}" class="mt-2" onsubmit="return confirm('Remove this unused school or office?')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <input type="hidden" name="name" value="{{ $school['name'] }}">
+                                                <button type="submit" class="font-medium text-red-700 hover:text-red-900">Remove unused</button>
+                                            </form>
+                                        @endif
                                     </td>
                                 </tr>
                             @empty
@@ -157,7 +173,34 @@
                                 <tr>
                                     <td class="px-3 py-2">{{ $learner['name'] }}</td>
                                     <td class="px-3 py-2">{{ $learner['schools'] === [] ? '—' : implode(', ', $learner['schools']) }}</td>
-                                    <td class="px-3 py-2">{{ $learner['entry_count'] }}</td>
+                                    <td class="px-3 py-2">
+                                        {{ $learner['entry_count'] }}
+                                        @if (! empty($learner['records']))
+                                            <details class="mt-1">
+                                                <summary class="cursor-pointer font-medium text-indigo-700">Edit learner details / registrations</summary>
+                                                @foreach ($learner['records'] as $record)
+                                                    <div class="mt-3 min-w-72 rounded-md border border-gray-200 p-3">
+                                                        <p>{{ $record['event'] }} — {{ $record['name'] }}</p>
+                                                        <form method="POST" action="{{ route('admin.reports.masterlists.learners.details', array_filter(['contestant' => $record['contestant_id'], 'teamMember' => $record['member_id']])) }}" class="mt-2 space-y-2">
+                                                            @csrf
+                                                            @method('PATCH')
+                                                            <label class="block">LRN
+                                                                <input name="lrn" value="{{ $record['lrn'] }}" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" class="block w-full rounded-md border-gray-300">
+                                                            </label>
+                                                            <label class="block">Academy number
+                                                                <input name="academy_number" value="{{ $record['academy_number'] }}" maxlength="255" class="block w-full rounded-md border-gray-300">
+                                                            </label>
+                                                            <button type="submit" class="font-medium text-indigo-700">Save learner details</button>
+                                                        </form>
+                                                        @if ($record['open'])
+                                                            <a class="mt-2 inline-block font-medium text-indigo-700" href="{{ route('admin.registrations.edit', [$record['contest_id'], $record['contestant_id']]) }}">Edit registration</a>
+                                                        @endif
+                                                        <a class="mt-2 inline-block font-medium text-indigo-700" href="{{ route('admin.registrations.show', $record['contest_id']) }}">Manage / remove registration</a>
+                                                    </div>
+                                                @endforeach
+                                            </details>
+                                        @endif
+                                    </td>
                                     <td class="px-3 py-2">
                                         <form id="{{ $formId }}" method="POST" action="{{ route('admin.reports.masterlists.update', 'learner') }}">
                                             @csrf
@@ -178,6 +221,37 @@
                     </table>
                 </div>
             </section>
+
+            <section class="rounded-lg bg-white p-6 shadow-sm">
+                <h3 class="font-semibold text-gray-900">Teams</h3>
+                <p class="mt-1 text-sm text-gray-600">Manage team registrations using the existing contest safeguards.</p>
+                @forelse ($masterlists['teams'] as $team)
+                    <div class="mt-3 flex flex-wrap items-center gap-3 border-t border-gray-100 pt-3 text-sm">
+                        <span>{{ $team['name'] }} — {{ $team['event'] }}</span>
+                        @if ($team['open'])
+                            <a class="font-medium text-indigo-700" href="{{ route('admin.registrations.edit', [$team['contest_id'], $team['contestant_id']]) }}">Edit team</a>
+                        @endif
+                        <a class="font-medium text-indigo-700" href="{{ route('admin.registrations.show', $team['contest_id']) }}">Manage / remove team</a>
+                    </div>
+                @empty
+                    <p class="mt-3 text-sm text-gray-500">No team registrations found.</p>
+                @endforelse
+            </section>
+
+            @if ($unusedLearners->isNotEmpty())
+                <section class="rounded-lg bg-white p-6 shadow-sm">
+                    <h3 class="font-semibold text-gray-900">Learners without registrations or history</h3>
+                    <p class="mt-1 text-sm text-gray-600">Learners with Academy records cannot be removed here.</p>
+                    @foreach ($unusedLearners as $unusedLearner)
+                        <form method="POST" action="{{ route('admin.reports.masterlists.learners.remove', $unusedLearner) }}" class="mt-3 flex items-center gap-3 text-sm" onsubmit="return confirm('Remove this unused learner?')">
+                            @csrf
+                            @method('DELETE')
+                            <span>{{ $unusedLearner->full_name }}</span>
+                            <button type="submit" class="font-medium text-red-700">Remove unused learner</button>
+                        </form>
+                    @endforeach
+                </section>
+            @endif
 
             <section id="group-roles" class="rounded-lg bg-white p-6 shadow-sm">
                 <h3 class="font-semibold text-gray-900">Group event roles / tasks</h3>
@@ -313,6 +387,18 @@
                                     </td>
                                     <td class="px-3 py-2">
                                         <button type="submit" form="{{ $formId }}" class="font-medium text-indigo-700 hover:text-indigo-900">Save</button>
+                                        <details class="mt-2">
+                                            <summary class="cursor-pointer font-medium text-indigo-700">Manage registrations</summary>
+                                            @foreach ($coach['records'] ?? [] as $record)
+                                                <div class="mt-2">
+                                                    {{ $record['name'] }} — {{ $record['event'] }}
+                                                    @if ($record['open'])
+                                                        <a class="font-medium text-indigo-700" href="{{ route('admin.registrations.edit', [$record['contest_id'], $record['contestant_id']]) }}">Edit</a>
+                                                    @endif
+                                                    <a class="font-medium text-indigo-700" href="{{ route('admin.registrations.show', $record['contest_id']) }}">Manage / remove</a>
+                                                </div>
+                                            @endforeach
+                                        </details>
                                     </td>
                                 </tr>
                             @empty

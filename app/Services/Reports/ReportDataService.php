@@ -243,16 +243,17 @@ class ReportDataService
     public function editableMasterlists(?int $roleCategoryId = null): array
     {
         $contestants = Contestant::query()
-            ->with(['contest.category', 'division', 'teamMembers'])
+            ->with(['contest.category', 'division', 'learnerContestant', 'teamMembers.learnerContestant'])
             ->orderBy('school')
             ->orderBy('full_name')
-            ->get(['id', 'contest_id', 'division_id', 'school', 'school_paper_name', 'full_name', 'coach']);
+            ->get(['id', 'contest_id', 'division_id', 'learner_contestant_id', 'school', 'school_paper_name', 'full_name', 'coach']);
         $schools = [];
         $schoolPapers = [];
         $learners = [];
         $coaches = [];
         $roles = [];
         $roleAssignments = ['single' => [], 'multiple' => []];
+        $teams = [];
 
         $addPerson = static function (array &$list, string $name, string $school): void {
             $name = trim($name);
@@ -289,6 +290,16 @@ class ReportDataService
                 $contestant->contest->level,
                 $contestant->contest->language,
             ]));
+            $reference = [
+                'contest_id' => $contestant->contest_id,
+                'contestant_id' => $contestant->id,
+                'name' => $contestant->full_name,
+                'event' => $event,
+                'open' => ! in_array($contestant->contest->status, ['locked', 'published'], true),
+            ];
+            if ($contestant->contest->category->type === 'group') {
+                $teams[] = $reference;
+            }
 
             if ($contestant->contest->category->type === 'group' && $contestant->teamMembers->isNotEmpty()) {
                 foreach ($contestant->teamMembers as $member) {
@@ -300,8 +311,15 @@ class ReportDataService
                         'entry_count' => 0,
                     ];
                     $schools[$schoolKey]['entry_count']++;
-                    $schools[$schoolKey]['breakdown'][] = ['name' => $member->name, 'type' => 'Group member', 'event' => $event];
+                    $schools[$schoolKey]['breakdown'][] = ['name' => $member->name, 'type' => 'Group member', 'event' => $event, 'registration' => $reference];
                     $addPerson($learners, $member->name, $memberSchool);
+                    if (trim($member->name) !== '') {
+                        $learners[strtolower(trim($member->name))]['records'][] = $reference + [
+                            'member_id' => $member->id,
+                            'lrn' => $member->learnerContestant?->lrn,
+                            'academy_number' => $member->learnerContestant?->academy_number,
+                        ];
+                    }
                     if ($roleCategoryId === null || (int) $contestant->contest->category_id === $roleCategoryId) {
                         $memberRoles = RoleTaskList::parse($member->role);
                         foreach ($memberRoles as $roleName) {
@@ -325,7 +343,7 @@ class ReportDataService
                     'entry_count' => 0,
                 ];
                 $schools[$schoolKey]['entry_count']++;
-                $schools[$schoolKey]['breakdown'][] = ['name' => $contestant->full_name, 'type' => 'Group entry', 'event' => $event];
+                $schools[$schoolKey]['breakdown'][] = ['name' => $contestant->full_name, 'type' => 'Group entry', 'event' => $event, 'registration' => $reference];
             } else {
                 $schoolKey = strtolower($schoolName);
                 $schoolOccurrences[$schoolKey] = $schoolName;
@@ -338,8 +356,16 @@ class ReportDataService
                     'name' => $contestant->full_name,
                     'type' => $contestant->contest->category->type === 'school_paper' ? 'School paper entry' : 'Individual entry',
                     'event' => $event,
+                    'registration' => $reference,
                 ];
                 $addPerson($learners, $contestant->full_name, $schoolName);
+                if ($contestant->contest->category->type === 'individual' && trim($contestant->full_name) !== '') {
+                    $learners[strtolower(trim($contestant->full_name))]['records'][] = $reference + [
+                        'member_id' => null,
+                        'lrn' => $contestant->learnerContestant?->lrn,
+                        'academy_number' => $contestant->learnerContestant?->academy_number,
+                    ];
+                }
             }
 
             foreach ($schoolOccurrences as $schoolKey => $associatedSchool) {
@@ -350,10 +376,14 @@ class ReportDataService
                 foreach (CoachList::parse($contestant->coach) as $coachName) {
                     foreach ($schoolOccurrences as $associatedSchool) {
                         $addPerson($coaches, $coachName, $associatedSchool);
+                        $coaches[strtolower(trim($coachName))]['records'][$contestant->id] = $reference;
                     }
                 }
             } else {
                 $addPerson($coaches, (string) $contestant->coach, $schoolName);
+                if (trim((string) $contestant->coach) !== '') {
+                    $coaches[strtolower(trim($contestant->coach))]['records'][$contestant->id] = $reference;
+                }
             }
 
             $paperName = trim((string) $contestant->school_paper_name);
@@ -429,6 +459,7 @@ class ReportDataService
             'coaches' => $coaches,
             'roles' => $roles,
             'role_assignments' => $roleAssignments,
+            'teams' => $teams,
         ];
     }
 }

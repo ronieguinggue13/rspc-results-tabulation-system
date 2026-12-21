@@ -368,15 +368,18 @@ class ContestantRegistrationService
             if (
                 ! $isGroup
                 && $existingLearner !== null
-                && $newLrn !== $existingLearner->lrn
+                && $newLrn !== trim((string) $existingLearner->lrn)
             ) {
                 throw ValidationException::withMessages([
                     'lrn' => 'To replace a learner, remove the old entry first, then register the replacement as a new learner.',
                 ]);
             }
             $learner = $lockedContest->category->type === 'individual'
-                ? $this->resolveLearner($data['lrn'] ?? null, $data['full_name'])
+                ? ($newLrn === '' && $existingLearner ? $existingLearner : $this->resolveLearner($data['lrn'] ?? null, $data['full_name']))
                 : null;
+            if ($learner !== null && $learner->lrn === null) {
+                $learner->update(['full_name' => Str::upper(trim($data['full_name']))]);
+            }
 
             $lockedContestant->fill([
                 'registration_id' => $data['registration_id'] ?? $lockedContestant->registration_id,
@@ -413,7 +416,7 @@ class ContestantRegistrationService
                 $lockedContestant->teamMembers()->delete();
                 $lockedContestant->teamMembers()->createMany($teamMembers);
                 $this->recordTeamMemberHistory($lockedContestant, $lockedContest);
-            } elseif ($learner !== null) {
+            } elseif ($learner !== null && $learner->lrn !== null) {
                 $this->recordEventHistory($learner, $lockedContestant, $lockedContest);
             }
 
@@ -773,20 +776,29 @@ class ContestantRegistrationService
 
     private function preserveExistingTeamMemberData(Contestant $contestant, array $teamMembers): array
     {
-        $existingMembers = $contestant->teamMembers()->get();
+        $existingMembers = $contestant->teamMembers()->with('learnerContestant')->get();
         $matchedIds = [];
 
         foreach ($teamMembers as &$member) {
             $learnerId = $member['learner_contestant_id'] ?? null;
+            $memberId = $member['id'] ?? null;
+            unset($member['id']);
+            if ($memberId !== null && ! $existingMembers->contains('id', (int) $memberId)) {
+                throw ValidationException::withMessages(['team_members' => 'A team member no longer belongs to this entry.']);
+            }
             $existingMember = $existingMembers->first(function (TeamMember $candidate) use (
                 $member,
                 $learnerId,
+                $memberId,
                 &$matchedIds
             ): bool {
                 if (isset($matchedIds[$candidate->id])) {
                     return false;
                 }
 
+                if ($memberId !== null) {
+                    return $candidate->id === (int) $memberId;
+                }
                 if ($learnerId !== null) {
                     return (int) $candidate->learner_contestant_id === (int) $learnerId;
                 }
@@ -797,11 +809,24 @@ class ContestantRegistrationService
             });
 
             if ($existingMember === null) {
+                if ($memberId !== null) {
+                    throw ValidationException::withMessages(['team_members' => 'A team member was selected more than once.']);
+                }
                 continue;
             }
 
+            if ($learnerId !== null && $existingMember->learner_contestant_id !== null
+                && (int) $learnerId !== (int) $existingMember->learner_contestant_id) {
+                throw ValidationException::withMessages(['team_members' => 'Edit an existing learner’s LRN in the masterlist instead of replacing their identity.']);
+            }
             $matchedIds[$existingMember->id] = true;
             $member['learner_contestant_id'] ??= $existingMember->learner_contestant_id;
+            if ($existingMember->learner_contestant_id && $learnerId === null) {
+                $learner = $existingMember->learnerContestant;
+                if ($learner !== null && $learner->lrn === null) {
+                    $learner->update(['full_name' => Str::upper(trim($member['name']))]);
+                }
+            }
             if ($existingMember->absent_at !== null) {
                 $member['absence_reason'] = $existingMember->absence_reason;
                 $member['absent_at'] = $existingMember->absent_at;
@@ -816,7 +841,7 @@ class ContestantRegistrationService
     private function recordTeamMemberHistory(Contestant $contestant, Contest $contest): void
     {
         foreach ($contestant->teamMembers()->with('learnerContestant')->get() as $member) {
-            if ($member->learnerContestant !== null) {
+            if ($member->learnerContestant?->lrn !== null) {
                 $this->recordEventHistory($member->learnerContestant, $contestant, $contest);
             }
         }

@@ -17,6 +17,7 @@ use App\Models\Contestant;
 use App\Models\ContestCategory;
 use App\Models\Division;
 use App\Models\Judge;
+use App\Models\LearnerContestant;
 use App\Models\PrintLog;
 use App\Models\SchoolOfficeOption;
 use App\Models\TeamMember;
@@ -230,6 +231,8 @@ class ReportController extends Controller
             'masterlists' => $reports->editableMasterlists($roleCategoryId),
             'roleCategories' => ContestCategory::query()->where('type', 'group')->orderBy('name')->get(),
             'roleCategoryId' => $roleCategoryId,
+            'unusedLearners' => LearnerContestant::query()->doesntHave('contestants')->doesntHave('teamMembers')
+                ->doesntHave('eventHistories')->orderBy('full_name')->get(),
         ]);
     }
 
@@ -734,7 +737,7 @@ class ReportController extends Controller
 
         if (in_array($selectedRole, [null, 'learner_contestant', 'coach'], true)) {
             $contestantsQuery = Contestant::query()
-                ->with(['division', 'contest.category', 'teamMembers'])
+                ->with(['division', 'contest.category', 'learnerContestant', 'teamMembers.learnerContestant'])
                 ->where('full_name', '!=', 'NO ENTRY')
                 ->orderBy('full_name');
 

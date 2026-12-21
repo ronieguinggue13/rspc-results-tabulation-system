@@ -19,6 +19,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EventStandingDashboardController;
 use App\Http\Controllers\JudgeScoreSheetController;
 use App\Http\Controllers\LearnerContestantController;
+use App\Http\Controllers\MasterlistController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicResultsController;
 use App\Http\Controllers\ReportController;
@@ -354,6 +355,12 @@ Route::middleware(['auth', 'verified', 'role:super_admin|RTWG_admin'])
         });
         Route::get('/reports/masterlists', [ReportController::class, 'masterlists'])
             ->name('reports.masterlists');
+        Route::patch('/reports/masterlists/learner-details/{contestant}/{teamMember?}', [MasterlistController::class, 'updateLearner'])
+            ->name('reports.masterlists.learners.details');
+        Route::delete('/reports/masterlists/schools', [MasterlistController::class, 'removeSchool'])
+            ->name('reports.masterlists.schools.remove');
+        Route::delete('/reports/masterlists/learners/{learner}', [MasterlistController::class, 'removeLearner'])
+            ->name('reports.masterlists.learners.remove');
         Route::patch('/reports/masterlists/schools/merge', [ReportController::class, 'mergeSchools'])
             ->name('reports.masterlists.schools.merge');
         Route::patch('/reports/masterlists/roles/merge', [ReportController::class, 'mergeRoles'])

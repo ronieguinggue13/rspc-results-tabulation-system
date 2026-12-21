@@ -240,6 +240,7 @@
                             <div class="grid gap-3 border-b border-gray-100 pb-4 sm:grid-cols-2">
                                 <div>
                                     <label :for="`member-name-${index}`" class="block text-xs font-medium text-gray-700">Member name</label>
+                                    <input type="hidden" :name="`team_members[${index}][id]`" :value="member.id || ''">
                                     <input :id="`member-name-${index}`" x-model="member.name" :name="`team_members[${index}][name]`" required maxlength="255"
                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                                 </div>

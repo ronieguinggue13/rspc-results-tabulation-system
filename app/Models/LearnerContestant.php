@@ -13,6 +13,8 @@ class LearnerContestant extends Model
     protected $fillable = [
         'lrn',
         'full_name',
+        'academy_number',
+        'academy_participant_key',
     ];
 
     public function eventHistories(): HasMany

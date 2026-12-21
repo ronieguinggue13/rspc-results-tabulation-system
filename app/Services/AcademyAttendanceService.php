@@ -14,7 +14,7 @@ class AcademyAttendanceService
     public static function learnerKey(Contestant|TeamMember $learner): string
     {
         return $learner->learner_contestant_id
-            ? 'learner:'.$learner->learner_contestant_id
+            ? ($learner->learnerContestant?->academy_participant_key ?: 'learner:'.$learner->learner_contestant_id)
             : ($learner instanceof TeamMember ? 'member:' : 'contestant:').$learner->id;
     }
 
